@@ -5,7 +5,8 @@
 | 工單 | 狀態 | 範圍與證據 | 追蹤 |
 |---|---|---|---|
 | WO-000 | PASS | 依 WO-001 所附驗收結論登錄。美術工坊交付紅線見 [F01](DECISION_LOG.md)。 | forge-approved 指定交付批次 8 PNG + 3 JSON 待製作人評圖。通過後另開工單授權導入 01，本次未導入。 |
-| WO-001 | 工程 PASS，容器連通待驗 | 2026-12-15。分流、UI 索引、憲法與雙帳本、TypeScript 工程、門禁、資料庫環境。 | 驗收紀錄見下。 |
+| WO-001 | COMPLETE（Docker PostgreSQL 16 與 Redis 7 實機 `/health` HTTP 200 綠燈已驗收） | 2026-12-15。分流、UI 索引、憲法與雙帳本、TypeScript 工程、門禁、資料庫環境。 | 初驗與 WO-001B 補驗分列如下。 |
+| WO-001B | COMPLETE | 2026-12-15。01 本機容器與後端實測、五道門禁、A08-1 決策入帳、Phase 0 稽核及換串交接。 | Phase 0 結案。Phase 1 尚未建表，Phase 2 美術及 UI 待拍板。 |
 
 ## WO-001 追溯
 
@@ -25,7 +26,34 @@
 | test | PASS | Vitest 4 檔 17/17，失敗 0、跳過 0。時鐘、UUIDv7、連線設定、四種模擬健康狀態、素材、喚醒、字典、ESLint 及正式包檢查。 |
 | build | PASS | 後端與前端 2/2，0 警告、0 錯誤。重查正式產物 5 個文字檔，調試標記 0。 |
 | 城景預覽 | PASS | 1440×810 實機開啟正式產物，八棟名稱切換與重新對時正常。 |
-| PostgreSQL 16、Redis 7 | 待環境 | Compose YAML、埠、映像、健康檢查及具名卷已靜態核對，未啟動容器。實際 HTTP 503，postgresql 與 redis 均 error。回應版本 0.1.0，UTC 2026-12-15T06:31:39.902Z，下一次日切 16:00Z、週切 12 月 18 日 07:00Z。待本機啟動後重驗 HTTP 200 與兩欄 ok。 |
+| PostgreSQL 16、Redis 7 | 初驗 HTTP 503，WO-001B 補驗 PASS | 初驗時未啟動容器，兩欄均為 error。回應版本 0.1.0，UTC 2026-12-15T06:31:39.902Z。補驗結果見下。 |
+
+## WO-001B 驗收證據（2026-12-15）
+
+### 容器與 HTTP 實測
+
+Node.js 26.13.1、npm 11.20.0、Docker Engine 29.10.1（Linux）、Compose v5.8.1。依專案 Compose 啟動兩個具名卷服務，執行 `docker compose up -d --wait` 後以 `docker compose ps` 及容器內唯讀查詢核對。
+
+| 服務 | 狀態 | 實測 |
+|---|---|---|
+| PostgreSQL 16.16 | running / healthy | 僅綁定 127.0.0.1:5432，`SELECT 1` 回傳 1，時區 UTC，使用者資料表 0 張。 |
+| Redis 7.4.12 | running / healthy | 僅綁定 127.0.0.1:6379，`PING` 回傳 `PONG`，預設資料庫 0 鍵。 |
+| Fastify 後端（應用程式 v0.1.0） | HTTP 200 OK | 正式建置後實際請求 `GET http://127.0.0.1:3000/health`，UTC `2026-12-15T09:03:42.961Z`、`2026-12-15T09:03:57.036Z` 均回傳 `postgresql: "ok"`、`redis: "ok"` 及 `Cache-Control: no-store`。 |
+
+### 工程門禁與結案稽核
+
+| 指令 | 結果 | 證據 |
+|---|---|---|
+| `npm run typecheck` | PASS | tsc、vue-tsc、後端 tsc 共 3/3，0 錯誤。 |
+| `npm run lint` | PASS | ESLint 0 錯誤、0 警告。 |
+| `npm run deadcode` | PASS | Knip 未用檔案、匯出、相依及未列相依各 0。 |
+| `npm run test` | PASS | Vitest 4 檔 17/17，失敗 0、跳過 0。含 4 組注入探針的模擬健康狀態，實機連線另見上表。 |
+| `npm run build` | PASS | 後端與前端 2/2，0 錯誤、0 警告。正式前端產物未見調試面板標記。 |
+
+- **邊界**　本單限 01，未讀寫 02、03、99。99 的 503 檔與前後摘要相同為 WO-001 既有證據，本單未重新盤點或雜湊。
+- **機密與殘檔**　本機設定已由 Git 排除。工作樹、建置產物、Git 索引及版本歷史未檢出本機密碼外洩。備份殘檔（`*.old`、`*.bak`）0，專案未列管檔案 0。原型 28/28 與素材清單大小、SHA-256 及正式包逐檔相符，孤立素材 0。
+- **決策**　製作人核定[決策紀錄 A08-1](DECISION_LOG.md)，常設任務跨日保留待領資格，按領取時最新配置結算。D6 依新口徑待驗，41 項玩法驗收仍為 PENDING。
+- **交接**　Phase 1 從 UUIDv7、多服及八城資料切分、升冪鎖序、不可變流水與 Outbox、`GameClock` 及惰性資源結算開始。Phase 2 待確認光影、投影、描邊、Version C 色票、長數字縮寫與超長名稱截斷，另追蹤 WO-000 評圖及 WO-001 記錄的 32 項 UI 待確認事項。
 
 ## 41 項自動化防作弊／實機驗收總表
 
@@ -67,7 +95,7 @@
 | D3 | 自動收隊一次 | PENDING | — |
 | D4 | 領獎一次 | PENDING | — |
 | D5 | 離線中完工或結算 | PENDING | — |
-| D6 | 台灣時間 00:00 日切 | PENDING | — |
+| D6 | 台灣時間 00:00 日切 | PENDING | WO-001B 依 A08-1 修訂常設任務驗收條件，跨日換版領獎及重送待實測。 |
 | D7 | 兵源不足時的恢復支線 | PENDING | — |
 | D8 | 超過三小時的續接 | PENDING | — |
 | E1 | 正常首輪各跑步兵及弓兵一條 | PENDING | — |
