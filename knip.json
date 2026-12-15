@@ -1,0 +1,18 @@
+{
+  "includeEntryExports": true,
+  "workspaces": {
+    ".": {
+      "entry": ["tests/**/*.test.ts"],
+      "project": ["tests/**/*.{ts,js}", "*.{ts,js,mjs,cjs}"]
+    },
+    "apps/server": {
+      "project": ["src/**/*.ts"]
+    },
+    "apps/client": {
+      "project": ["src/**/*.{ts,vue}"]
+    },
+    "packages/shared": {
+      "project": ["src/**/*.ts"]
+    }
+  }
+}

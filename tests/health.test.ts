@@ -1,0 +1,49 @@
+import { expect, it, vi } from 'vitest'
+import { randomUUID } from 'node:crypto'
+import { postgresOptions } from '../apps/server/src/connections.ts'
+import { createApp } from '../apps/server/src/app.ts'
+import { ManualGameClock } from '../apps/server/src/game-time.ts'
+import metadata from '../apps/server/package.json' with { type: 'json' }
+
+it('passes the local Compose credential to the pool without forwarding it to another host', () => {
+  const local = { POSTGRES_PASSWORD: randomUUID() }
+  const options = postgresOptions(local)
+  expect(options.password).toBe(local.POSTGRES_PASSWORD)
+  expect(options.connectionString).toBeUndefined()
+  expect(options.options).toBe('-c timezone=UTC')
+  expect(options.host).toBe('127.0.0.1')
+  const external = postgresOptions({ ...local, DATABASE_URL: 'postgresql://kingdom@example.invalid/kingdom' })
+  expect(external.password).toBeUndefined()
+})
+
+it.each([
+  ['ok', 'ok', 200],
+  ['error', 'ok', 503],
+  ['ok', 'error', 503],
+  ['error', 'error', 503],
+] as const)('GET /health with PostgreSQL %s and Redis %s returns %i', async (postgresql, redis, code) => {
+  const probe = (result: string) => async () => {
+    if (result !== 'ok') throw new Error('private connection detail')
+  }
+  const close = vi.fn(async () => {})
+  const clock = new ManualGameClock(new Date('2026-12-18T06:59:59Z'))
+  const app = createApp(clock, { postgresql: probe(postgresql), redis: probe(redis), close })
+  try {
+    const response = await app.inject({ method: 'GET', url: '/health' })
+    expect(response.statusCode).toBe(code)
+    expect(response.headers['cache-control']).toBe('no-store')
+    expect(response.json()).toEqual({
+      version: metadata.version,
+      world_timezone: 'Asia/Taipei',
+      serverNow: '2026-12-18T06:59:59.000Z',
+      nextDailyReset: '2026-12-18T16:00:00.000Z',
+      nextWeeklyReset: '2026-12-18T07:00:00.000Z',
+      postgresql, redis,
+    })
+    clock.advance(1000)
+    expect((await app.inject('/health')).json().nextWeeklyReset).toBe('2026-12-25T07:00:00.000Z')
+  } finally {
+    await app.close()
+  }
+  expect(close).toHaveBeenCalledOnce()
+})

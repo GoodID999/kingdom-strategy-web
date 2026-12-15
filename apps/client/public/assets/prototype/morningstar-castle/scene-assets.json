@@ -1,0 +1,227 @@
+{
+  "schemaVersion": 1,
+  "packageId": "morningstar.castle.opening-art.v1",
+  "camera": {
+    "sizePx": [
+      1440,
+      810
+    ],
+    "originPx": [
+      0,
+      0
+    ],
+    "zoom": 1,
+    "coordinates": "same_camera_preview_pixels"
+  },
+  "textureScale": 2,
+  "scope": "opening_art_batch_1",
+  "terrain": {
+    "assetId": "morningstar.terrain.opening.v1",
+    "file": "morningstar-terrain.webp",
+    "bytes": 1437128,
+    "sha256": "8a9668c186eabe968ee6679932e0b1d817e9f4e4ea6726d07502ba9b8cfb7fe4",
+    "texturePx": [
+      1440,
+      810
+    ],
+    "art_source": "existing",
+    "source": {
+      "file": "morningstar-terrain-master.png",
+      "bytes": 2753283,
+      "sha256": "ab138e7055f949bb3ba3e13cefc4c64e0106b16639a7d5b1316f74bc7bd6f460"
+    }
+  },
+  "drawOrder": [
+    "terrain",
+    "groundShadows",
+    "buildingBodies"
+  ],
+  "buildings": [
+    {
+      "slotId": "town-hall",
+      "assetId": "morningstar.building.town-hall.lv1",
+      "name": "政務廳",
+      "level": 1,
+      "sceneAnchorPx": [
+        282,
+        292
+      ],
+      "artDisplayRectPx": {
+        "x": 220,
+        "y": 168,
+        "width": 124,
+        "height": 124
+      },
+      "body": {
+        "file": "town-hall-lv1.png",
+        "bytes": 97928,
+        "sha256": "a8341c08e807793b308eec202a071b519d199df468098d4a9e190ef994cb1548",
+        "displayRectPx": {
+          "x": 218,
+          "y": 166,
+          "width": 128,
+          "height": 128
+        },
+        "texturePx": [
+          256,
+          256
+        ],
+        "anchorPx": [
+          128,
+          252
+        ]
+      },
+      "groundShadow": {
+        "file": "town-hall-lv1-shadow.png",
+        "bytes": 1550,
+        "sha256": "b3d06d657de4efe9bdb61e291b008905a20c768dc6c8550504eb15d5fde8a474",
+        "displayRectPx": {
+          "x": 217,
+          "y": 273,
+          "width": 136,
+          "height": 30
+        },
+        "texturePx": [
+          272,
+          60
+        ],
+        "anchorPx": [
+          130,
+          38
+        ]
+      },
+      "source": {
+        "file": "town-hall-lv1-master.png",
+        "bytes": 948874,
+        "sha256": "952919bd1b92995ec913a2ac606bd459f8dae09ee710f1c2b25ff46ff3ff0ba6",
+        "art_source": "existing",
+        "origin": "art-0-1.png",
+        "reference": "05-morningstar-confirmed-layout-three-stages.png"
+      }
+    },
+    {
+      "slotId": "morningstar.house.01",
+      "assetId": "morningstar.building.house.lv1",
+      "name": "民房",
+      "level": 1,
+      "sceneAnchorPx": [
+        205,
+        433
+      ],
+      "artDisplayRectPx": {
+        "x": 180,
+        "y": 393,
+        "width": 49,
+        "height": 40
+      },
+      "body": {
+        "file": "house-lv1.png",
+        "bytes": 19839,
+        "sha256": "890ff84f13b526fe9cabb585a8f4c498e003043566e465f8fab4f24cf566261a",
+        "displayRectPx": {
+          "x": 178,
+          "y": 391,
+          "width": 53,
+          "height": 44
+        },
+        "texturePx": [
+          106,
+          88
+        ],
+        "anchorPx": [
+          54,
+          84
+        ]
+      },
+      "groundShadow": {
+        "file": "house-lv1-shadow.png",
+        "bytes": 829,
+        "sha256": "0ceda7931c38cf4fe6c5c70cbe9b2faf7de3b3a14d6897d6f455a8dde896d89a",
+        "displayRectPx": {
+          "x": 175,
+          "y": 421,
+          "width": 62,
+          "height": 18
+        },
+        "texturePx": [
+          124,
+          36
+        ],
+        "anchorPx": [
+          60,
+          24
+        ]
+      },
+      "source": {
+        "file": "house-lv1-master.png",
+        "bytes": 526819,
+        "sha256": "26d424d8ab07c3c12a6ea22775b24feefa87183149135d168259f1be50b77afd",
+        "art_source": "existing",
+        "origin": "house-1.png",
+        "reference": "06-housing-warehouse-granary-review.png"
+      }
+    },
+    {
+      "slotId": "morningstar.lumberyard.01",
+      "assetId": "morningstar.building.lumberyard.lv1",
+      "name": "伐木場",
+      "level": 1,
+      "sceneAnchorPx": [
+        1101,
+        445
+      ],
+      "artDisplayRectPx": {
+        "x": 1073,
+        "y": 408,
+        "width": 55,
+        "height": 37
+      },
+      "body": {
+        "file": "lumberyard-lv1.png",
+        "bytes": 17897,
+        "sha256": "e37966cbbd498074fcd62637ae72ea8c31c0b5f10718404b8063cec84fee2de0",
+        "displayRectPx": {
+          "x": 1071,
+          "y": 406,
+          "width": 59,
+          "height": 41
+        },
+        "texturePx": [
+          118,
+          82
+        ],
+        "anchorPx": [
+          60,
+          78
+        ]
+      },
+      "groundShadow": {
+        "file": "lumberyard-lv1-shadow.png",
+        "bytes": 1005,
+        "sha256": "6f39229e2d607b129d3b53feac10c7c852bf47b29ea10138202a954067e3ad90",
+        "displayRectPx": {
+          "x": 1068,
+          "y": 431,
+          "width": 69,
+          "height": 22
+        },
+        "texturePx": [
+          138,
+          44
+        ],
+        "anchorPx": [
+          66,
+          28
+        ]
+      },
+      "source": {
+        "file": "lumberyard-lv1-master.png",
+        "bytes": 886113,
+        "sha256": "e04432f6b975905bd55439ebb1916911268a68d474dd5660c80b0a65de7737e3",
+        "art_source": "existing",
+        "origin": "exec-4c516d93-6473-4173-b2bc-d17ce2d63f0e.png",
+        "reference": "77a-morningstar-resource-first-two-stages-concepts.png"
+      }
+    }
+  ]
+}

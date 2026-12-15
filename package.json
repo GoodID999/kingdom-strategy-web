@@ -1,0 +1,40 @@
+{
+  "name": "kingdom-strategy-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit && vue-tsc --noEmit -p apps/client && tsc --noEmit -p apps/server",
+    "lint": "eslint . --max-warnings 0",
+    "deadcode": "knip",
+    "test": "vitest run",
+    "build": "tsc -p apps/server && npm run build -w @kingdom/client",
+    "start": "node --env-file-if-exists=.env apps/server/dist/main.js",
+    "dev:server": "node --env-file-if-exists=.env --watch apps/server/src/main.ts",
+    "dev:client": "npm run dev -w @kingdom/client",
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down",
+    "check": "npm run typecheck && npm run lint && npm run deadcode && npm test && npm run build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@kingdom/shared": "^0.1.0",
+    "@types/node": "^24.10.0",
+    "eslint": "^10.0.0",
+    "eslint-plugin-vue": "^10.5.1",
+    "knip": "^5.70.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.48.0",
+    "vite": "^8.4.3",
+    "vitest": "^4.0.15",
+    "vue-eslint-parser": "^10.2.0",
+    "vue-tsc": "^3.1.6"
+  }
+}

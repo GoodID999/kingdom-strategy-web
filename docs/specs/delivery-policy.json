@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "confirmedOn": "2026-11-04",
+  "status": "confirmed_requirements_pending_integration",
+  "independentProjectRules": true,
+  "primaryPlayerEntry": "open_web_url_without_installing_development_tools",
+  "futureCommerceRequired": true,
+  "platformPaymentAndApiAdaptersRequired": true,
+  "onDemandDataAndAssetLoadingRequired": true,
+  "boundedPredictivePrefetchRequired": true,
+  "formalProgressMustRejectClientTampering": true,
+  "longSessionPerformanceManagementRequired": true,
+  "extensibleObservationEventsRequired": true,
+  "remoteObservationCollectionEnabled": false,
+  "observationSpecification": "../specs/CANONICAL_DATA_CONTRACTS.md#observability",
+  "formalAuthorityProposal": "trusted_server_state_time_rules_and_verified_entitlements",
+  "notImplemented": [
+    "public_player_deployment",
+    "account_backend",
+    "authoritative_online_world",
+    "real_payment",
+    "verified_entitlement_ledger",
+    "complete_image_audio_streaming_pipeline"
+  ],
+  "notYetSelected": [
+    "guest_or_account_entry_flow",
+    "target_payment_providers",
+    "product_types_and_prices",
+    "refund_policy",
+    "production_performance_SLOs"
+  ],
+  "localSaveTrustedForFormalPlay": false,
+  "specification": "../specs/CANONICAL_RULES_SUMMARY.md",
+  "policySnapshot": "2026-12-13"
+}

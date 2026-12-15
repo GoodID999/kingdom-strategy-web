@@ -1,0 +1,10 @@
+{
+  "name": "@kingdom/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./asset-manifest.json": "./src/assets/asset-manifest.json"
+  }
+}

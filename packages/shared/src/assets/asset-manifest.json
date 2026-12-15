@@ -1,0 +1,176 @@
+{
+  "schemaVersion": 1,
+  "version": "2026-12-13",
+  "collection": "morningstar-castle",
+  "artTier": "prototype",
+  "assets": [
+    {
+      "id": "morningstar.terrain.opening",
+      "path": "/assets/prototype/morningstar-castle/morningstar-terrain.webp",
+      "bytes": 1437128,
+      "sha256": "8a9668c186eabe968ee6679932e0b1d817e9f4e4ea6726d07502ba9b8cfb7fe4"
+    },
+    {
+      "id": "morningstar.terrain.master",
+      "path": "/assets/prototype/morningstar-castle/morningstar-terrain-master.png",
+      "bytes": 2753283,
+      "sha256": "ab138e7055f949bb3ba3e13cefc4c64e0106b16639a7d5b1316f74bc7bd6f460"
+    },
+    {
+      "id": "morningstar.scene.opening",
+      "path": "/assets/prototype/morningstar-castle/scene-assets-opening-eight.json",
+      "bytes": 12956,
+      "sha256": "1a1ce03d5e41dd8defb639338cf5bccfbccb6d7f3a4a474eb3e2e8a229572695"
+    },
+    {
+      "id": "morningstar.scene.batch-one",
+      "path": "/assets/prototype/morningstar-castle/scene-assets.json",
+      "bytes": 5376,
+      "sha256": "76c8459e863027ebbea47453c24f30581517fce698eb6aac6411f3897d11bb6a"
+    },
+    {
+      "id": "morningstar.building.quarry.lv1",
+      "path": "/assets/prototype/morningstar-castle/quarry-lv1.png",
+      "bytes": 17467,
+      "sha256": "30500d15874b2abfa314db3892fb0349b01cbc0b36c8445311b8a04784239d07"
+    },
+    {
+      "id": "morningstar.building.quarry.lv1.shadow",
+      "path": "/assets/prototype/morningstar-castle/quarry-lv1-shadow.png",
+      "bytes": 908,
+      "sha256": "dd353f62822ef966044c69eef50fd268c0d6df79b8c628ed821e7f3a7e8a8852"
+    },
+    {
+      "id": "morningstar.building.quarry.lv1.master",
+      "path": "/assets/prototype/morningstar-castle/quarry-lv1-master.png",
+      "bytes": 988159,
+      "sha256": "cb466da22e2ef35fdcd93db3f50633f3e43650b0935e604631eba64b83949f1e"
+    },
+    {
+      "id": "morningstar.building.warehouse.lv1",
+      "path": "/assets/prototype/morningstar-castle/warehouse-lv1.png",
+      "bytes": 24429,
+      "sha256": "ba1ebfaab05142828b506db89e7ff72b89766f07d54e3066e25e792cf8522725"
+    },
+    {
+      "id": "morningstar.building.warehouse.lv1.shadow",
+      "path": "/assets/prototype/morningstar-castle/warehouse-lv1-shadow.png",
+      "bytes": 962,
+      "sha256": "6dcaafe1a5de19cb0a876a22f9d42644bd78e4b506fc66f4c74b0bb16bd817bf"
+    },
+    {
+      "id": "morningstar.building.warehouse.lv1.master",
+      "path": "/assets/prototype/morningstar-castle/warehouse-lv1-master.png",
+      "bytes": 461197,
+      "sha256": "433a2a3d61a57594def36420e948bc1f2302d40889235974778c78eb231241e5"
+    },
+    {
+      "id": "morningstar.building.granary.lv1",
+      "path": "/assets/prototype/morningstar-castle/granary-lv1.png",
+      "bytes": 27099,
+      "sha256": "a8f5496ae68b8b0517b737f48fe1901314c68bb92be7a0950fd37488cfeb7010"
+    },
+    {
+      "id": "morningstar.building.granary.lv1.shadow",
+      "path": "/assets/prototype/morningstar-castle/granary-lv1-shadow.png",
+      "bytes": 989,
+      "sha256": "c8fe3a0e4badf3df279b6f3b90226b06a2eedfad16bde6abc9c3138e34855e66"
+    },
+    {
+      "id": "morningstar.building.granary.lv1.master",
+      "path": "/assets/prototype/morningstar-castle/granary-lv1-master.png",
+      "bytes": 458189,
+      "sha256": "e2c4794f51339e9d270374b71223b33e73330bf45a3e0f7dde0580689ea6058a"
+    },
+    {
+      "id": "morningstar.building.town-hall.lv1",
+      "path": "/assets/prototype/morningstar-castle/town-hall-lv1.png",
+      "bytes": 97928,
+      "sha256": "a8341c08e807793b308eec202a071b519d199df468098d4a9e190ef994cb1548"
+    },
+    {
+      "id": "morningstar.building.town-hall.lv1.shadow",
+      "path": "/assets/prototype/morningstar-castle/town-hall-lv1-shadow.png",
+      "bytes": 1550,
+      "sha256": "b3d06d657de4efe9bdb61e291b008905a20c768dc6c8550504eb15d5fde8a474"
+    },
+    {
+      "id": "morningstar.building.town-hall.lv1.master",
+      "path": "/assets/prototype/morningstar-castle/town-hall-lv1-master.png",
+      "bytes": 948874,
+      "sha256": "952919bd1b92995ec913a2ac606bd459f8dae09ee710f1c2b25ff46ff3ff0ba6"
+    },
+    {
+      "id": "morningstar.building.forge.lv1",
+      "path": "/assets/prototype/morningstar-castle/forge-lv1.png",
+      "bytes": 17438,
+      "sha256": "b43030b131001507a993836688cd922fd0d701657c8583ab3774427f28e6533c"
+    },
+    {
+      "id": "morningstar.building.forge.lv1.shadow",
+      "path": "/assets/prototype/morningstar-castle/forge-lv1-shadow.png",
+      "bytes": 964,
+      "sha256": "1859d35de8a11251e9dcc35b267f7c62080fb4f4f0780fb3c631c6f26cb02fb4"
+    },
+    {
+      "id": "morningstar.building.forge.lv1.master",
+      "path": "/assets/prototype/morningstar-castle/forge-lv1-master.png",
+      "bytes": 750107,
+      "sha256": "4983445b0ea1141b846c2657a728d67c9847b74db3a3073fed8fd995b89e5018"
+    },
+    {
+      "id": "morningstar.building.house.lv1",
+      "path": "/assets/prototype/morningstar-castle/house-lv1.png",
+      "bytes": 19839,
+      "sha256": "890ff84f13b526fe9cabb585a8f4c498e003043566e465f8fab4f24cf566261a"
+    },
+    {
+      "id": "morningstar.building.house.lv1.shadow",
+      "path": "/assets/prototype/morningstar-castle/house-lv1-shadow.png",
+      "bytes": 829,
+      "sha256": "0ceda7931c38cf4fe6c5c70cbe9b2faf7de3b3a14d6897d6f455a8dde896d89a"
+    },
+    {
+      "id": "morningstar.building.house.lv1.master",
+      "path": "/assets/prototype/morningstar-castle/house-lv1-master.png",
+      "bytes": 526819,
+      "sha256": "26d424d8ab07c3c12a6ea22775b24feefa87183149135d168259f1be50b77afd"
+    },
+    {
+      "id": "morningstar.building.lumberyard.lv1",
+      "path": "/assets/prototype/morningstar-castle/lumberyard-lv1.png",
+      "bytes": 17897,
+      "sha256": "e37966cbbd498074fcd62637ae72ea8c31c0b5f10718404b8063cec84fee2de0"
+    },
+    {
+      "id": "morningstar.building.lumberyard.lv1.shadow",
+      "path": "/assets/prototype/morningstar-castle/lumberyard-lv1-shadow.png",
+      "bytes": 1005,
+      "sha256": "6f39229e2d607b129d3b53feac10c7c852bf47b29ea10138202a954067e3ad90"
+    },
+    {
+      "id": "morningstar.building.lumberyard.lv1.master",
+      "path": "/assets/prototype/morningstar-castle/lumberyard-lv1-master.png",
+      "bytes": 886113,
+      "sha256": "e04432f6b975905bd55439ebb1916911268a68d474dd5660c80b0a65de7737e3"
+    },
+    {
+      "id": "morningstar.building.farm.lv1",
+      "path": "/assets/prototype/morningstar-castle/farm-lv1.png",
+      "bytes": 18175,
+      "sha256": "604872b8b2a5880f5c5db6e2b146e8d9850c0af3fa93e2b6233c74f10c81cb94"
+    },
+    {
+      "id": "morningstar.building.farm.lv1.shadow",
+      "path": "/assets/prototype/morningstar-castle/farm-lv1-shadow.png",
+      "bytes": 873,
+      "sha256": "17dc04f8d518551537946fd2a03c079ac7955c8c06e427d9e700f998e7b185c8"
+    },
+    {
+      "id": "morningstar.building.farm.lv1.master",
+      "path": "/assets/prototype/morningstar-castle/farm-lv1-master.png",
+      "bytes": 541174,
+      "sha256": "e9550c2d623321d0a3fa7c3c80bf2ee17397be612da6d3a9045efa46438e1e73"
+    }
+  ]
+}

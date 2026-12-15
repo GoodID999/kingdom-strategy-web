@@ -1,0 +1,36 @@
+import js from '@eslint/js'
+import ts from 'typescript-eslint'
+import vue from 'eslint-plugin-vue'
+import vueParser from 'vue-eslint-parser'
+
+export default [
+  { ignores: ['**/dist/**', '**/coverage/**', '**/public/**', '.cache/**', 'node-compile-cache/**'] },
+  js.configs.recommended,
+  ...ts.configs.recommended,
+  ...vue.configs['flat/essential'],
+  {
+    files: ['**/*.vue'],
+    languageOptions: {
+      parser: vueParser,
+      parserOptions: { parser: ts.parser },
+      globals: { AbortController: 'readonly', AbortSignal: 'readonly', fetch: 'readonly' },
+    },
+  },
+  {
+    files: ['apps/server/src/**/*.{ts,js,mts,mjs,cts,cjs,tsx}'],
+    ignores: ['apps/server/src/system-game-clock.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CallExpression[callee.object.name='Date']:matches([callee.property.name='now'],[callee.property.value='now'])",
+          message: 'Inject GameClock instead of reading Date.now().',
+        },
+        {
+          selector: "NewExpression[callee.name='Date'][arguments.length=0]",
+          message: 'Use GameClock.now() for the current time.',
+        },
+      ],
+    },
+  },
+]

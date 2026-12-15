@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "status": "confirmed_design_policy_not_runtime_config",
+  "confirmedOn": "2026-11-04",
+  "authority": "current_user_explicit_reply",
+  "sourceQuote": "禁止直接攻擊或間接攻擊 不可以攻城掠奪；其餘規則玩法基本都與PVP完全相同；設一個開關來控制這個限制就好",
+  "runtimeIntegrated": false,
+  "switchName": "allowPlayerHostility",
+  "modes": {
+    "pvp": {"allowPlayerHostility": true},
+    "pve": {"allowPlayerHostility": false}
+  },
+  "otherGameplayRules": "shared_between_modes_unless_user_confirms_a_future_change",
+  "blockedInPvE": ["direct_player_attack", "indirect_or_proxy_player_attack", "player_city_siege", "player_plunder"],
+  "enforcementProposal": "one_shared_backend_policy_guard_for_all_hostile_routes_not_only_UI_visibility",
+  "doesNotAuthorize": ["unconditional_attacks_in_pvp", "automatic_transfer_of_local_saves_to_live_worlds", "unapproved_multiplayer_features"]
+}

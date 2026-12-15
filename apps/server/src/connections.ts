@@ -1,0 +1,48 @@
+import { Redis } from 'ioredis'
+import { Pool, type PoolConfig } from 'pg'
+import { parseIntoClientConfig } from 'pg-connection-string'
+
+export function postgresOptions(env: NodeJS.ProcessEnv): PoolConfig {
+  const config = parseIntoClientConfig(env.DATABASE_URL || 'postgresql://kingdom@127.0.0.1:5432/kingdom')
+  const local = config.host === 'localhost' || config.host === '127.0.0.1' || config.host === '::1'
+  return {
+    ...config,
+    password: config.password || (local ? env.POSTGRES_PASSWORD : undefined),
+    connectionTimeoutMillis: 2000,
+    query_timeout: 2000,
+    options: '-c timezone=UTC',
+  }
+}
+
+export function openConnections(env: NodeJS.ProcessEnv) {
+  const pool = new Pool(postgresOptions(env))
+  pool.on('error', () => console.warn('PostgreSQL idle connection lost'))
+
+  const redis = new Redis(env.REDIS_URL || 'redis://127.0.0.1:6379', {
+    lazyConnect: true,
+    enableOfflineQueue: false,
+    maxRetriesPerRequest: 0,
+    connectTimeout: 2000,
+    commandTimeout: 2000,
+    retryStrategy: () => null,
+  })
+  redis.on('error', () => console.warn('Redis connection unavailable'))
+  let connecting: Promise<void> | undefined
+
+  return {
+    async postgresql() {
+      await pool.query('SELECT 1')
+    },
+    async redis() {
+      if (redis.status !== 'ready') {
+        connecting ??= redis.connect().finally(() => { connecting = undefined })
+        await connecting
+      }
+      if (await redis.ping() !== 'PONG') throw new Error('Unexpected Redis response')
+    },
+    async close() {
+      redis.disconnect()
+      await pool.end()
+    },
+  }
+}
