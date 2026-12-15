@@ -1,0 +1,51 @@
+import type { Pool, PoolClient } from 'pg'
+import type { GameClock, WorldConfig } from '@kingdom/shared'
+import { resetSchedule } from './game-time.ts'
+
+export async function readWorld(pool: Pool, clock: GameClock, worldId: string) {
+  const { rows: [world] } = await pool.query<WorldConfig & { configVersion: string }>(
+    `SELECT world_id, origin_world_id, world_timezone, config_version AS "configVersion",
+            json_build_object('width', map_width, 'height', map_height, 'regionWidth', region_width,
+                              'regionHeight', region_height, 'openRegions', open_regions) AS map
+       FROM worlds WHERE world_id = $1`,
+    [worldId],
+  )
+  if (!world) throw new Error('Unknown world')
+  const now = clock.now()
+  return { ...world, serverNow: now.toISOString(), ...resetSchedule(now, world.world_timezone) }
+}
+
+export async function inTransaction<T>(pool: Pool, work: (client: PoolClient) => Promise<T>) {
+  const client = await pool.connect()
+  let discard = false
+  try {
+    await client.query('BEGIN')
+    const result = await work(client)
+    await client.query('COMMIT')
+    return result
+  } catch (error) {
+    try {
+      await client.query('ROLLBACK')
+    } catch {
+      discard = true
+    }
+    throw error
+  } finally {
+    client.release(discard)
+  }
+}
+
+export async function lockCities(
+  client: PoolClient, worldId: string, playerId: string, cityIds: readonly string[],
+) {
+  const ids = [...new Set(cityIds)]
+  if (ids.length === 0) return []
+  const locked = await client.query<{ city_id: string }>(
+    `SELECT city_id FROM cities
+     WHERE world_id = $1 AND player_id = $2 AND city_id = ANY($3::uuid[])
+     ORDER BY city_id ASC FOR UPDATE`,
+    [worldId, playerId, ids],
+  )
+  if (locked.rowCount !== ids.length) throw new Error('City ownership mismatch')
+  return locked.rows.map(row => row.city_id)
+}

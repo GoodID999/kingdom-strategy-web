@@ -1,6 +1,6 @@
 # 王國戰略 · 晨星城
 
-WO-001 提供 Vue 3 城景預覽、Fastify 健康檢查、共用型別與素材清單。施工依 [AGENTS.md](AGENTS.md)，核可範圍、差異及證據見 [決策紀錄](docs/governance/DECISION_LOG.md) 與 [施工帳本](docs/governance/WORK_ORDER_LEDGER.md)。
+WO-001 提供 Vue 3 城景預覽、Fastify 健康檢查、共用型別與素材清單。WO-002 加入 PostgreSQL 資料模型與伺服器內部結算模組。施工依 [AGENTS.md](AGENTS.md)，核可範圍、差異及證據見 [決策紀錄](docs/governance/DECISION_LOG.md) 與 [施工帳本](docs/governance/WORK_ORDER_LEDGER.md)。
 
 ## 本機啟動
 
@@ -11,6 +11,7 @@ WO-001 提供 Vue 3 城景預覽、Fastify 健康檢查、共用型別與素材�
 ```powershell
 $env:POSTGRES_PASSWORD = Read-Host '本機 PostgreSQL 密碼' -MaskInput
 npm run db:up
+npm run db:migrate
 npm run dev:server
 ```
 
@@ -26,20 +27,28 @@ npm run dev:client
 開啟 Vite 印出的本機網址。預設為 [localhost:5173](http://localhost:5173/)。可切換八棟建築名稱，右上角可重新對時。切回分頁也會更新伺服器時間。靜態城景只作原型預覽，尚無遊戲進度或玩家指令。
 
 - HTTP 200 需 PostgreSQL 執行 SELECT 1、Redis 回應 PONG，兩欄均為 `ok`。任一探測失敗回傳 HTTP 503，失敗欄為 `error`。後端離線與依賴服務未就緒分別顯示。
-- 未啟動 Docker 也能跑兩個開發指令及全部工程門禁。測試以注入探針驗證四種組合，真實連線另查端點。
+- 未啟動資料服務仍可跑兩個開發指令及 `npm run test:unit`。完整測試需要本機 PostgreSQL 16 及 Redis 7。
 - [變數範本](.env.example) 列出本機非機密預設。PORT 預設 3000，前後端須一致。WORLD_TIMEZONE 預設 Asia/Taipei。世界時間以 UTC 傳輸，日切與週五 15:00 取下一個嚴格晚於當下的重置時點。
 - 在前端啟動前以環境變數 `VITE_ENABLE_DESIGNER_DEBUG=true` 開啟本機企劃面板入口。只預留入口，未開放遊戲狀態修改。正式編譯固定剔除。VITE_ 變數一律視為公開資訊。
 
+## 資料庫與核心交易
+
+- `npm run db:migrate` 依序套用 [SQL 版本檔](apps/server/migrations)。整批在同一交易取得 advisory lock，核對已套用的檔名及 SHA-256 後才執行新版本。重跑不重建資料，已套用版本若需修正請另加下一號 SQL。啟動 Fastify 不自動變更資料庫。
+- 帳號可先存在。初次建立領主與主城須同一交易，提交時核對主城歸屬。城位 1～8 按帳號唯一，休眠時清空 `cell_id`。資產以 `assets` 定義歸屬與分堆，從 `asset_balances` 查詢餘額。
+- [結算模組](apps/server/src/settlement.ts) 接受 PostgreSQL 連線池、已連線的 Redis、`GameClock` 及依版本解析常設任務獎勵的函式。由可信伺服器規則取得變動明細，禁止把客戶端數量直接交給 `post`。請求帶世界、領主、工作階段、`requestId` 與領主的 `expectedRevision`。重送沿用原請求，收據的提交版號只代表當次結果。
+- `domain_events` 保存原因碼、請求、版本和結算證據，寫入時一併產生 `asset_ledger` 和 `outbox`。以 `event_id` 串接查核，各訂閱端後續依同一識別去重。本期未啟動投遞程序或公開遊戲指令。
+- `settleProduction` 適用固定產率區間，分子／分母表示每分鐘產量，`carry` 為餘數。跨容量、庫存或產率變更前先按舊條件結算。此函式只計算，實際入帳需與時間戳、餘數在同一交易保存。
+
 ## 工程門禁
 
-`npm run check` 依序執行下表。單元測試不需資料庫或 Docker。
+`npm run check` 依序執行下表。`npm run test:db` 可單跑實機整合測試，使用獨立的隨機 schema 及請求鎖，結束時清理測試 schema。測試連線只接受本機回環位址，資料庫使用者需有建立 schema 的權限。
 
 | 指令 | 檢查 |
 |---|---|
 | `npm run typecheck` | tsc 涵蓋共用型別、測試與 NodeNext 後端，vue-tsc 檢查前端和模板。 |
 | `npm run lint` | ESLint 零警告，後端取時僅豁免 SystemGameClock 檔。 |
 | `npm run deadcode` | Knip 掃描所有工作區、入口匯出與相依。 |
-| `npm run test` | Vitest 驗證時鐘、UUIDv7、連線設定、健康路由、禁用語法、素材雜湊、繁中字典、喚醒及正式包剔除。 |
+| `npm run test` | Vitest 驗證時鐘、UUIDv7、惰性結算、連線、健康路由、前端與正式包門禁，並實跑 Migration、八城隔離、鎖序、流水、回滾、重送及跨日領獎。 |
 | `npm run build` | 產出 apps/server/dist 與 apps/client/dist。 |
 
 正式建置後以 `npm start` 啟動後端。前端是獨立靜態站，部署時將同源的 `/health` 轉送後端。開發伺服器內建轉送。

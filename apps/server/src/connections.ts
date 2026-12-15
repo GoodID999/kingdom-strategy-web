@@ -14,10 +14,7 @@ export function postgresOptions(env: NodeJS.ProcessEnv): PoolConfig {
   }
 }
 
-export function openConnections(env: NodeJS.ProcessEnv) {
-  const pool = new Pool(postgresOptions(env))
-  pool.on('error', () => console.warn('PostgreSQL idle connection lost'))
-
+export function createRedis(env: NodeJS.ProcessEnv) {
   const redis = new Redis(env.REDIS_URL || 'redis://127.0.0.1:6379', {
     lazyConnect: true,
     enableOfflineQueue: false,
@@ -27,6 +24,18 @@ export function openConnections(env: NodeJS.ProcessEnv) {
     retryStrategy: () => null,
   })
   redis.on('error', () => console.warn('Redis connection unavailable'))
+  return redis
+}
+
+export function createPostgres(config: PoolConfig) {
+  const pool = new Pool(config)
+  pool.on('error', () => console.warn('PostgreSQL idle connection lost'))
+  return pool
+}
+
+export function openConnections(env: NodeJS.ProcessEnv) {
+  const pool = createPostgres(postgresOptions(env))
+  const redis = createRedis(env)
   let connecting: Promise<void> | undefined
 
   return {

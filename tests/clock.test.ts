@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { ManualGameClock, resetSchedule } from '../apps/server/src/game-time.ts'
+import { ManualGameClock, resetSchedule, settleProduction, startJob } from '../apps/server/src/game-time.ts'
 import { SystemGameClock } from '../apps/server/src/system-game-clock.ts'
 import { createUuidV7 } from '../apps/server/src/uuid.ts'
 import type { WorldConfig } from '@kingdom/shared'
@@ -40,6 +40,56 @@ it('uses world-local calendar boundaries across daylight saving time', () => {
     nextWeeklyReset: '2026-03-13T19:00:00.000Z',
   })
   expect(() => resetSchedule(new Date(0), 'Unknown/Zone')).toThrow()
+})
+
+it('rolls the Friday supply boundary over a DST weekend using the world calendar', () => {
+  const clock = new ManualGameClock(new Date('2026-03-06T19:59:59.999Z'))
+  const zone = 'America/New_York'
+  expect(resetSchedule(clock.now(), zone).nextWeeklyReset).toBe('2026-03-06T20:00:00.000Z')
+  clock.advance(1)
+  expect(resetSchedule(clock.now(), zone).nextWeeklyReset).toBe('2026-03-13T19:00:00.000Z')
+  expect(resetSchedule(clock.now()).nextWeeklyReset).toBe('2026-03-13T07:00:00.000Z')
+})
+
+it('settles only whole minutes, carrying fractional units and unfinished time across reads', () => {
+  const clock = new ManualGameClock(new Date(0))
+  const initial = {
+    settledThrough: clock.now(), balance: 1n, capacity: 99n,
+    rateNumerator: 5n, rateDenominator: 3n, carry: 0n,
+  }
+  clock.advance(59_999)
+  expect(settleProduction(clock, initial)).toEqual(initial)
+  clock.advance(22_001)
+  const first = settleProduction(clock, initial)
+  expect(first).toMatchObject({ settledThrough: new Date(60_000), balance: 2n, carry: 2n })
+  expect(settleProduction(clock, first)).toEqual(first)
+  clock.advance(98_000)
+  expect(settleProduction(clock, first)).toEqual(settleProduction(clock, initial))
+  expect(settleProduction(clock, first)).toMatchObject({ balance: 6n, carry: 0n })
+})
+
+it('caps natural production, preserves overflow and never banks time spent full', () => {
+  const clock = new ManualGameClock(new Date(0))
+  const initial = {
+    settledThrough: clock.now(), balance: 1n, capacity: 5n,
+    rateNumerator: 1n, rateDenominator: 3n, carry: 0n,
+  }
+  clock.advance(31 * 86_400_000)
+  const full = settleProduction(clock, initial)
+  expect(full).toMatchObject({ balance: 5n, carry: 0n, settledThrough: clock.now() })
+  expect(settleProduction(clock, { ...initial, balance: 7n }).balance).toBe(7n)
+  expect(settleProduction(clock, { ...full, balance: 0n }).balance).toBe(0n)
+  expect(settleProduction(clock, { ...initial, capacity: 1_000_000n }).balance).toBe(14_881n)
+  expect(() => settleProduction(clock, { ...initial, rateDenominator: 0n })).toThrow()
+  expect(() => settleProduction(new ManualGameClock(new Date(0)), full)).toThrow()
+})
+
+it('fixes the deadline at job start and rejects invalid durations', () => {
+  const clock = new ManualGameClock(new Date(0))
+  const job = startJob(clock, 123_456)
+  clock.advance(1000)
+  expect(job).toEqual({ startedAt: new Date(0), endsAt: new Date(123_456) })
+  for (const value of [0, -1, 0.5, Infinity]) expect(() => startJob(clock, value)).toThrow()
 })
 
 it('generates strictly increasing UUIDv7 values on a frozen clock, on advance and on rollback', () => {
