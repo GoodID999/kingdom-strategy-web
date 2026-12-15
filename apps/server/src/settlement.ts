@@ -2,16 +2,9 @@ import { createHash } from 'node:crypto'
 import type { GameClock } from '@kingdom/shared'
 import type { Redis } from 'ioredis'
 import type { Pool, PoolClient } from 'pg'
-import { inTransaction, lockCities } from './database.ts'
+import { inTransaction, lockCities, type PlayerRequest as Request } from './database.ts'
+import { lockSession } from './identity.ts'
 import { createUuidV7 } from './uuid.ts'
-
-interface Request {
-  worldId: string
-  playerId: string
-  sessionId: string
-  requestId: string
-  expectedRevision: number
-}
 
 interface Change {
   assetId: string
@@ -25,7 +18,9 @@ type Settlement =
 
 type RewardResolver = (configVersion: string, definitionId: string, playerId: string) => readonly Change[]
 
-interface Line extends Change {
+interface Line {
+  assetId: string
+  delta: number | string
   entryId: string
   revision: number
   balanceAfter: string
@@ -58,25 +53,6 @@ function normalize(changes: readonly Change[], reward: boolean) {
   }).sort((a, b) => a.assetId === b.assetId ? 0 : a.assetId < b.assetId ? -1 : 1)
 }
 
-async function lockPlayer(client: PoolClient, request: Request, clock: GameClock) {
-  const { worldId, playerId, sessionId } = request
-  const { rows: [player] } = await client.query<{
-    revision: number, expires_at: Date, config_version: string, origin_world_id: string
-  }>(
-    `SELECT p.revision, p.origin_world_id, s.expires_at, w.config_version
-       FROM players p
-       JOIN player_sessions s USING (world_id, player_id)
-       JOIN accounts a ON a.account_id = p.account_id
-       JOIN worlds w ON w.world_id = p.world_id
-      WHERE p.world_id = $1 AND p.player_id = $2 AND s.session_id = $3
-        AND s.revoked_at IS NULL AND a.deleted_at IS NULL
-      FOR UPDATE OF p FOR SHARE OF s, a, w`,
-    [worldId, playerId, sessionId],
-  )
-  if (!player || player.expires_at <= clock.now()) throw new Error('Invalid session')
-  return player
-}
-
 async function lockQuest(client: PoolClient, request: Request, questId: string, clock: GameClock) {
   const { rows: [quest] } = await client.query<{
     achieved_at: Date | null, definition_id: string, result_snapshot: Result | null
@@ -91,7 +67,7 @@ async function lockQuest(client: PoolClient, request: Request, questId: string, 
 }
 
 async function prepareLines(
-  client: PoolClient, request: Request, changes: Change[], uuid: () => string,
+  client: PoolClient, request: Request, changes: Change[], uuid: () => string, now: Date,
 ) {
   const { worldId, playerId } = request
   const params = [worldId, playerId, changes.map(change => change.assetId)]
@@ -101,6 +77,12 @@ async function prepareLines(
   )
   if (assets.rowCount !== changes.length) throw new Error('Asset ownership mismatch')
   const cityIds = await lockCities(client, worldId, playerId, assets.rows.flatMap(row => row.city_id ?? []))
+  const production = await client.query<{ asset_id: string, capacity: string, settled_through: Date }>(
+    `SELECT asset_id, capacity, settled_through FROM resource_production
+      WHERE world_id = $1 AND asset_id = ANY($2::uuid[]) ORDER BY asset_id FOR UPDATE`,
+    [worldId, changes.map(change => change.assetId)])
+  const limits = new Map(production.rows.map(row => [row.asset_id, row]))
+  const reset: string[] = []
   const balances = await client.query<{ asset_id: string, balance: string, revision: number }>(
     'SELECT asset_id, balance, revision FROM asset_balances WHERE ' + scope, params,
   )
@@ -109,14 +91,29 @@ async function prepareLines(
     const asset = current.get(change.assetId)
     if (!asset) throw new Error('Unknown asset')
     const balance = BigInt(asset.balance) + BigInt(change.delta)
+    const source = limits.get(change.assetId)
+    if (source) {
+      const elapsed = now.getTime() - source.settled_through.getTime()
+      if (elapsed < 0 || elapsed >= 60_000) throw new Error('Production settlement required')
+      // Discard partial time at capacity before spending, including overflow.
+      if (BigInt(asset.balance) >= BigInt(source.capacity) || balance >= BigInt(source.capacity)) {
+        reset.push(change.assetId)
+      }
+    }
     if (balance < 0n) throw new Error('Insufficient balance')
     return { ...change, entryId: uuid(), revision: asset.revision + 1, balanceAfter: balance.toString() }
   })
+  if (reset.length) {
+    await client.query(
+      `UPDATE resource_production SET carry = 0, settled_through = $2, updated_at = $2, revision = revision + 1
+        WHERE asset_id = ANY($1::uuid[])`, [reset, now])
+  }
   return { cityIds, lines }
 }
 
-async function recordEvent(
-  client: PoolClient, request: Request, origin: string, result: Result, cityIds: string[],
+export async function recordEvent(
+  client: PoolClient, request: Omit<Request, 'sessionId'>, origin: string, result: Result, cityIds: string[],
+  kind = result.rewardSnapshot ? 'quest.claimed' : 'assets.changed',
 ) {
   const { worldId, playerId } = request
   const { eventId, occurredAt, committedRevision, rewardSnapshot } = result
@@ -126,7 +123,7 @@ async function recordEvent(
        config_version, committed_revision, occurred_at, result_snapshot)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
     [eventId, worldId, origin, playerId, request.requestId,
-      rewardSnapshot ? 'quest.claimed' : 'assets.changed', result.reasonCode,
+      kind, result.reasonCode,
       result.configVersion, committedRevision, occurredAt, result],
   )
   if (rewardSnapshot) {
@@ -167,7 +164,7 @@ export function createSettlementService(pool: Pool, redis: Redis, clock: GameClo
     let acquired = false
     try {
       return await inTransaction(pool, async client => {
-        const player = await lockPlayer(client, request, clock)
+        const player = await lockSession(client, request, clock)
         const { rows: [previous] } = await client.query<{ payload_hash: string, result_snapshot: Result }>(
           `SELECT r.payload_hash, e.result_snapshot FROM operation_receipts r
              JOIN domain_events e USING (world_id, player_id, event_id)
@@ -189,7 +186,7 @@ export function createSettlementService(pool: Pool, redis: Redis, clock: GameClo
           const changes = plan.kind === 'claim'
             ? normalize(resolveReward(configVersion, plan.definition_id, playerId), true)
             : plan.changes
-          const { cityIds, lines } = await prepareLines(client, request, changes, uuid)
+          const { cityIds, lines } = await prepareLines(client, request, changes, uuid, clock.now())
           const eventId = uuid()
           const now = clock.now()
           if (player.expires_at <= now) throw new Error('Invalid session')

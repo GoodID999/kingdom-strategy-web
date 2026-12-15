@@ -1,6 +1,7 @@
 export const DEFAULT_WORLD_TIMEZONE = 'Asia/Taipei'
 
 export interface WorldConfig {
+  code: string
   world_id: string
   origin_world_id: string
   world_timezone: string
@@ -9,6 +10,8 @@ export interface WorldConfig {
     height: number
     regionWidth: number
     regionHeight: number
+    chunkWidth: number
+    chunkHeight: number
     openRegions: readonly string[]
   }
 }

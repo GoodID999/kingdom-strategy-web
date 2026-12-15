@@ -36,8 +36,17 @@ npm run dev:client
 - `npm run db:migrate` 依序套用 [SQL 版本檔](apps/server/migrations)。整批在同一交易取得 advisory lock，核對已套用的檔名及 SHA-256 後才執行新版本。重跑不重建資料，已套用版本若需修正請另加下一號 SQL。啟動 Fastify 不自動變更資料庫。
 - 帳號可先存在。初次建立領主與主城須同一交易，提交時核對主城歸屬。城位 1～8 按帳號唯一，休眠時清空 `cell_id`。資產以 `assets` 定義歸屬與分堆，從 `asset_balances` 查詢餘額。
 - [結算模組](apps/server/src/settlement.ts) 接受 PostgreSQL 連線池、已連線的 Redis、`GameClock` 及依版本解析常設任務獎勵的函式。由可信伺服器規則取得變動明細，禁止把客戶端數量直接交給 `post`。請求帶世界、領主、工作階段、`requestId` 與領主的 `expectedRevision`。重送沿用原請求，收據的提交版號只代表當次結果。
-- `domain_events` 保存原因碼、請求、版本和結算證據，寫入時一併產生 `asset_ledger` 和 `outbox`。以 `event_id` 串接查核，各訂閱端後續依同一識別去重。本期未啟動投遞程序或公開遊戲指令。
-- `settleProduction` 適用固定產率區間，分子／分母表示每分鐘產量，`carry` 為餘數。跨容量、庫存或產率變更前先按舊條件結算。此函式只計算，實際入帳需與時間戳、餘數在同一交易保存。
+- `domain_events` 保存原因碼、請求、版本和結算證據，寫入時一併產生 `asset_ledger` 和 `outbox`。各訂閱端依事件識別與頻道去重。
+
+## WO-003 世界與離線處理
+
+- [0003](apps/server/migrations/0003_world_map.sql) 新增世界格位外鍵。WO-002 清空的開發庫可直接升級。若舊庫已有在圖城池及尚無地圖資料對應的 `cell_id`，外鍵驗證會使整批回滾，需先規劃正式格位對照。此版未附正式地圖資料。
+- [地圖查詢](apps/server/src/world-map.ts) 採零起算、左上含右下不含的視窗。只取已配置、世界區域與格位均開放的格子，回傳依 `chunk_x,chunk_y` 分組的地形及本人動態物件。區塊尺寸未指定時沿用該世界分區尺寸。查野地用原 `targetId`，到期即失效，回收後再生成會配發新 ID。
+- [內部指令](apps/server/src/world-commands.ts) 接受已驗證的身分與伺服器規則輸入。創角由介面注入 IP 限流及 Turnstile 檢查，轉綁只接收已驗證的 Email 或 Google 識別雜湊。正式登入、憑證簽發及外部驗證服務尚未接入。禁止將野地模板、守軍、時限及休眠門檻交由客戶端決定。
+- `hibernate` 供伺服器離線工作呼叫。時間自最後工作階段失效或撤銷起算，無紀錄時拒絕。回流以有效工作階段送 `return` 和選區，按格位 ID 升冪挑選可鎖定的空格，格位不足整批回滾。選址尚待正式出生、備援及距離條件接入。
+- [差量查詢](apps/server/src/offline.ts) 以 `readPlayerDelta` 取領主事件、已到期工作與待補算旗標。以 `nextRevision` 續取至當前版號。固定產率的資源在變更前若有完整分鐘尚未結算，先以 `catchUp` 獨立入帳，再依新版號送出異動。產量、餘數、游標、流水及事件同交易完成。工作清單沿用原到期時間，尚未派發完工獎勵。
+- [Outbox](apps/server/src/outbox.ts) 以相同的訂閱集合建立 `createDispatcher`，每次傳世界 ID，投遞一筆事件給一個待處理頻道，無可鎖定事件時回傳 null。訂閱者使用傳入的交易連線，失敗回滾後重試。外部效果另以事件與頻道去重。尚未啟動常駐消費者或排程。
+- 匿名預覽在掛載和手動更新時讀取 `/health`。切回可見分頁時若有上次成功的伺服器毫秒時間，改以 `/health/time?since=…` 計算時間差，沿用同源轉送。此請求不驗證資料服務健康、不讀寫玩家資產。
 
 ## 工程門禁
 

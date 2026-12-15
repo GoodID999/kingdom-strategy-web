@@ -2,11 +2,21 @@ import type { Pool, PoolClient } from 'pg'
 import type { GameClock, WorldConfig } from '@kingdom/shared'
 import { resetSchedule } from './game-time.ts'
 
+export interface PlayerRequest {
+  worldId: string
+  playerId: string
+  sessionId: string
+  requestId: string
+  expectedRevision: number
+}
+
 export async function readWorld(pool: Pool, clock: GameClock, worldId: string) {
   const { rows: [world] } = await pool.query<WorldConfig & { configVersion: string }>(
-    `SELECT world_id, origin_world_id, world_timezone, config_version AS "configVersion",
+    `SELECT code, world_id, origin_world_id, world_timezone, config_version AS "configVersion",
             json_build_object('width', map_width, 'height', map_height, 'regionWidth', region_width,
-                              'regionHeight', region_height, 'openRegions', open_regions) AS map
+                              'regionHeight', region_height, 'openRegions', open_regions,
+                              'chunkWidth', coalesce(chunk_width, region_width),
+                              'chunkHeight', coalesce(chunk_height, region_height)) AS map
        FROM worlds WHERE world_id = $1`,
     [worldId],
   )

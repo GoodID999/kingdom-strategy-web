@@ -22,6 +22,15 @@ export function createApp(
   new Intl.DateTimeFormat('en', { timeZone: timezone })
   const app = Fastify({ genReqId: createUuidV7(clock), requestIdHeader: false })
   app.addHook('onClose', connections.close)
+  app.get<{ Querystring: { since: string } }>('/health/time', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    const since = request.query.since
+    if (typeof since !== 'string' || !/^\d{1,16}$/.test(since) || !Number.isSafeInteger(Number(since))) {
+      return reply.code(400).send({ error: 'Invalid clock cursor' })
+    }
+    const deltaMs = clock.now().getTime() - Number(since)
+    return { deltaMs, world_timezone: timezone }
+  })
   app.get<{ Reply: HealthResponse }>('/health', async (_request, reply) => {
     const [postgresql, redis] = await Promise.all([probe(connections.postgresql), probe(connections.redis)])
     const now = clock.now()

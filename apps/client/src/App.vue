@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
-import type { HealthResponse } from '@kingdom/shared'
 import manifest from '@kingdom/shared/asset-manifest.json'
 import { assetUrl, loadScene } from './assets'
 import { zhTW as t } from './i18n/zh-TW'
-import { onWake } from './visibility'
+import { onWake, syncClock } from './visibility'
 
 const city = ref<Awaited<ReturnType<typeof loadScene>>>([])
 const labels = ref(false)
@@ -15,23 +14,24 @@ const time = ref('')
 let request: AbortController | undefined
 let detach: (() => void) | undefined
 
-async function sync() {
+let lastSync: number | undefined
+
+async function sync(since?: number) {
   request?.abort()
   const current = new AbortController()
   request = current
   status.value = 'syncing'
   try {
-    const response = await fetch('/health', {
-      cache: 'no-store', signal: AbortSignal.any([current.signal, AbortSignal.timeout(5000)]),
-    })
-    const health: HealthResponse = await response.json()
+    const result = await syncClock(AbortSignal.any([current.signal, AbortSignal.timeout(5000)]), since)
     if (current.signal.aborted) return
     time.value = new Intl.DateTimeFormat('zh-TW', {
-      timeZone: health.world_timezone, timeStyle: 'medium', hour12: false,
-    }).format(new Date(health.serverNow))
-    status.value = response.ok ? 'online' : 'degraded'
+      timeZone: result.timezone, timeStyle: 'medium', hour12: false,
+    }).format(result.timestamp)
+    lastSync = result.ok ? result.timestamp : undefined
+    status.value = result.ok ? 'online' : 'degraded'
   } catch {
     if (!current.signal.aborted) {
+      lastSync = undefined
       time.value = ''
       status.value = 'offline'
     }
@@ -49,7 +49,7 @@ async function showCity() {
 }
 
 onMounted(() => {
-  detach = onWake(sync)
+  detach = onWake(() => { void sync(lastSync) })
   void sync()
   void showCity()
 })
@@ -80,7 +80,7 @@ onUnmounted(() => {
       <div class="connection" :data-status="status" aria-live="polite">
         <span>{{ t[status] }}</span>
         <time v-if="time" :title="t.time">{{ time }}</time>
-        <button :disabled="status === 'syncing'" :aria-label="t.sync" :title="t.sync" @click="sync">
+        <button :disabled="status === 'syncing'" :aria-label="t.sync" :title="t.sync" @click="sync()">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/>
           </svg>

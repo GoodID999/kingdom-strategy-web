@@ -3,7 +3,9 @@ import { createHash } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import manifest from '@kingdom/shared/asset-manifest.json'
 import { assetUrl, loadScene, validateManifest } from '../apps/client/src/assets.ts'
-import { onWake } from '../apps/client/src/visibility.ts'
+import { onWake, syncClock } from '../apps/client/src/visibility.ts'
+import { createApp } from '../apps/server/src/app.ts'
+import { ManualGameClock } from '../apps/server/src/game-time.ts'
 import { zhTW } from '../apps/client/src/i18n/zh-TW.ts'
 
 const root = 'apps/client/public'
@@ -60,4 +62,37 @@ it('synchronizes only on visible and unregisters the listener', () => {
   remove()
   page.dispatchEvent(new Event('visibilitychange'))
   expect(sync).toHaveBeenCalledOnce()
+})
+
+it('uses the last server instant for a visible-only Fastify clock delta without repeating health probes', async () => {
+  const time = new ManualGameClock(new Date('2026-12-15T15:59:00Z'))
+  const probe = vi.fn(async () => {})
+  const app = createApp(time, { postgresql: probe, redis: probe, close: async () => {} })
+  const request = vi.fn(async (url: string) => {
+    const response = await app.inject(url)
+    expect(response.headers['cache-control']).toBe('no-store')
+    return new Response(response.body, { status: response.statusCode })
+  })
+  vi.stubGlobal('fetch', request)
+  const page = Object.assign(new EventTarget(), { visibilityState: 'hidden' })
+  const signal = new AbortController().signal
+  let detach: (() => void) | undefined
+  try {
+    const initial = await syncClock(signal)
+    let pending: ReturnType<typeof syncClock> | undefined
+    detach = onWake(() => { pending = syncClock(signal, initial.timestamp) }, page as Document)
+    page.dispatchEvent(new Event('visibilitychange'))
+    expect(request).toHaveBeenCalledOnce()
+    time.advance(83_456)
+    page.visibilityState = 'visible'
+    page.dispatchEvent(new Event('visibilitychange'))
+    expect(await pending).toEqual({ timestamp: time.now().getTime(), timezone: 'Asia/Taipei', ok: true })
+    expect(request).toHaveBeenLastCalledWith('/health/time?since=' + initial.timestamp, { cache: 'no-store', signal })
+    expect(probe).toHaveBeenCalledTimes(2)
+    expect((await app.inject('/health/time?since=invalid')).statusCode).toBe(400)
+  } finally {
+    detach?.()
+    vi.unstubAllGlobals()
+    await app.close()
+  }
 })

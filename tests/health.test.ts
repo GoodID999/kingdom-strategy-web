@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { postgresOptions } from '../apps/server/src/connections.ts'
 import { createApp } from '../apps/server/src/app.ts'
 import { ManualGameClock } from '../apps/server/src/game-time.ts'
+import { checkGuest } from '../apps/server/src/identity.ts'
 import metadata from '../apps/server/package.json' with { type: 'json' }
 
 it('passes the local Compose credential to the pool without forwarding it to another host', () => {
@@ -14,6 +15,22 @@ it('passes the local Compose credential to the pool without forwarding it to ano
   expect(options.host).toBe('127.0.0.1')
   const external = postgresOptions({ ...local, DATABASE_URL: 'postgresql://kingdom@example.invalid/kingdom' })
   expect(external.password).toBeUndefined()
+})
+
+it('rejects malformed guest intents and enforces IP admission before Turnstile', async () => {
+  const guest = { worldId: randomUUID(), requestId: randomUUID(), expectedRevision: 0 as const,
+    subjectHash: randomUUID(), region: 'A', ipHash: randomUUID() }
+  const allowIp = vi.fn(async () => false)
+  const verifyTurnstile = vi.fn(async () => true)
+  const checks = { allowIp, verifyTurnstile }
+  await expect(checkGuest({ ...guest, subjectHash: ' ' }, checks)).rejects.toThrow('Invalid guest')
+  expect(allowIp).not.toHaveBeenCalled()
+  await expect(checkGuest(guest, checks)).rejects.toThrow('Guest rejected')
+  expect(allowIp).toHaveBeenCalledWith(guest.ipHash)
+  expect(verifyTurnstile).not.toHaveBeenCalled()
+  allowIp.mockResolvedValue(true)
+  await checkGuest(guest, checks)
+  expect(verifyTurnstile).toHaveBeenCalledOnce()
 })
 
 it.each([

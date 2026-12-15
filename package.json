@@ -21,8 +21,8 @@
     "dev:client": "npm run dev -w @kingdom/client",
     "db:up": "docker compose up -d --wait",
     "db:migrate": "node --env-file-if-exists=.env apps/server/src/migrate.ts",
-    "test:db": "vitest run tests/database.test.ts",
-    "test:unit": "vitest run --exclude tests/database.test.ts",
+    "test:db": "vitest run database.test.ts",
+    "test:unit": "vitest run --exclude \"**/*database.test.ts\"",
     "db:down": "docker compose down",
     "check": "npm run typecheck && npm run lint && npm run deadcode && npm test && npm run build"
   },
