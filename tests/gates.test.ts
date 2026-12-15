@@ -1,8 +1,9 @@
 import { readFile, readdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { ESLint } from 'eslint'
 import { build } from 'vite'
 import { expect, it, vi } from 'vitest'
-import { designerTitle } from '../apps/client/src/i18n/zh-TW.ts'
+import { designerCopy } from '../apps/client/src/i18n/zh-TW.ts'
 
 it('rejects direct system time in server source with exactly one file exception', async () => {
   const eslint = new ESLint()
@@ -23,24 +24,40 @@ it('keeps all client Chinese copy in the zh-TW dictionary', async () => {
   expect(await readFile('apps/client/index.html', 'utf8')).not.toMatch(/\p{Script=Han}/u)
 })
 
-it('physically removes the debug panel from a production Vite build even when opted in', async () => {
+it('uses the approved guild terminology in client source and the localized dictionary', async () => {
+  const src = 'apps/client/src'
+  const files = (await readdir(src, { recursive: true })).filter(file => /\.(ts|css|vue)$/.test(file))
+  for (const file of files) expect(await readFile(join(src, file), 'utf8'), file).not.toContain('聯盟')
+  expect(await readFile(join(src, 'i18n/zh-TW.ts'), 'utf8')).toContain('公會')
+})
+
+it('physically removes the debug drawer and all its control copy from client dist even when opted in', async () => {
   const marker = 'kingdom-designer-debug-panel'
-  expect(await readFile('apps/client/src/designer-panel.ts', 'utf8')).toContain(marker)
+  const drawer = await readFile('apps/client/src/components/DesignerDebugDrawer.vue', 'utf8')
+  expect(drawer).toContain(marker)
+  expect(drawer).toContain('t.nextRecruitment')
+  const labels = Object.values(designerCopy).flatMap(value => typeof value === 'string' ? [value] : Object.values(value))
+  const excluded = [marker, 'designer-controls', 'DesignerDebugDrawer', 'designer-panel', ...labels]
   vi.stubEnv('NODE_ENV', 'production')
   vi.stubEnv('VITE_ENABLE_DESIGNER_DEBUG', 'true')
   try {
-    const result = await build({
-      root: 'apps/client', mode: 'production', logLevel: 'warn', build: { write: false },
-    })
-    const outputs = Array.isArray(result) ? result : [result]
-    const content = outputs.flatMap(output => {
-      if (!('output' in output)) throw new Error('Missing build output')
-      return output.output.map(item => item.type === 'chunk' ? item.code : item.source)
-    }).join('\n')
-    expect(content).toContain('morningstar.scene.opening')
-    expect(content).not.toContain(marker)
-    expect(content).not.toContain(designerTitle)
-    expect(content).not.toContain('designer-panel')
+    await build({ root: 'apps/client', mode: 'production', logLevel: 'warn' })
+    const dist = 'apps/client/dist'
+    const files = (await readdir(dist, { recursive: true, withFileTypes: true })).filter(file => file.isFile())
+    expect(files.map(file => file.name)).toContain('index.html')
+    expect(files.some(file => file.name.endsWith('.js'))).toBe(true)
+    let cityPresent = false
+    for (const file of files) {
+      const content = await readFile(join(file.parentPath, file.name))
+      for (const token of excluded) {
+        expect(file.name, token).not.toContain(token)
+        expect(content.includes(token), file.name + ' · ' + token).toBe(false)
+        const literal = token.split(/(\{\w+\})/).filter(part => /\p{Script=Han}/u.test(part))
+        for (const part of literal) expect(content.includes(part), file.name + ' · ' + part).toBe(false)
+      }
+      cityPresent ||= content.includes('morningstar.scene.opening')
+    }
+    expect(cityPresent).toBe(true)
   } finally {
     vi.unstubAllEnvs()
   }

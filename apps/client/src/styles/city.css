@@ -1,22 +1,9 @@
-:root {
-  color-scheme: dark;
-  --obsidian: #11151c;
-  --gold: #d4af6a;
-  --ivory: #fff3d9;
-  font-family: "Microsoft JhengHei", sans-serif;
-  color: var(--ivory);
-  background: #090c10;
-}
-
-* { box-sizing: border-box }
-body, h1 { margin: 0 }
-#app { min-height: 100dvh; display: grid; place-items: center }
 .viewport {
-  width: min(100vw, 177.78dvh);
-  aspect-ratio: 16 / 9;
+  width: min(100vw, calc(100dvh * var(--ks-desktop-ratio)));
+  aspect-ratio: var(--ks-desktop-ratio);
   position: relative;
   isolation: isolate;
-  background-color: var(--obsidian);
+  background-color: var(--ks-bg-obsidian);
   container-type: inline-size;
 }
 
@@ -26,7 +13,7 @@ body, h1 { margin: 0 }
   width: 100%;
   height: 100%;
 }
-.scene { z-index: -1 }
+.scene { z-index: var(--ks-z-canvas) }
 .scene::after {
   content: "";
   background:
@@ -38,34 +25,36 @@ body, h1 { margin: 0 }
 .site img { width: 100%; height: 100%; display: block }
 .site span {
   position: absolute;
-  z-index: 1;
+  z-index: var(--ks-z-hud);
   bottom: calc(100% + 0.42cqw);
   left: 50%;
   transform: translateX(-50%);
   white-space: nowrap;
   font-size: clamp(9px, 0.95cqw, 19px);
   padding: 0.22em 0.77em;
-  color: var(--ivory);
+  color: var(--ks-text-primary);
   background: #101621ed;
   border: 1px solid #d4af6ab8;
   box-shadow: 0 2px 6px #0006;
 }
 
-header, .brand, .connection, button, footer, .eyebrow {
+header, .brand, .connection, footer, .eyebrow {
   display: flex;
   align-items: center;
 }
 header {
+  position: relative;
+  z-index: var(--ks-z-hud);
   justify-content: space-between;
   height: 8.8%;
   padding: 0 3.5%;
   background: linear-gradient(90deg, #0e131dec, #101620c9, #0e131dec);
-  border-bottom: 1px solid var(--gold);
+  border-bottom: 1px solid var(--ks-gold-primary);
   box-shadow: 0 3px 0 #11151c99, 0 4px 0 #d4af6a7a, 0 8px 24px #0003;
-  backdrop-filter: blur(8px);
+  backdrop-filter: blur(var(--ks-blur-hud));
 }
-svg { fill: none; stroke: var(--gold); stroke-width: 1.5 }
-.brand, h1 { font-family: "Noto Serif TC", "PMingLiU", serif }
+svg { fill: none; stroke: var(--ks-gold-primary); stroke-width: 1.5 }
+.brand, h1 { font-family: var(--ks-font-display) }
 .brand { gap: 0.85cqw; letter-spacing: 0.25em; font-size: 1.5cqw; font-weight: bold }
 .brand svg { width: 2.26cqw }
 .connection, footer { font-size: clamp(10px, 0.98cqw, 18px); letter-spacing: 0.08em; gap: 0.85em }
@@ -73,27 +62,17 @@ svg { fill: none; stroke: var(--gold); stroke-width: 1.5 }
   content: "";
   width: 0.48em;
   aspect-ratio: 1;
-  background: var(--gold);
+  background: var(--ks-gold-primary);
   transform: rotate(45deg);
 }
-.connection[data-status="online"]::before { background: #84debc }
-.connection[data-status="offline"]::before { background: #ef9286 }
-time { color: #e8cf9e; font-variant-numeric: tabular-nums }
-button {
-  background: transparent;
-  border: 0;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  justify-content: center;
-}
-button:disabled { opacity: 0.65; cursor: wait }
-button:focus-visible { outline: 2px solid white; outline-offset: 4px }
+.connection[data-status="online"]::before { background: var(--ks-success-text) }
+.connection[data-status="offline"]::before { background: var(--ks-danger-text) }
+time { color: #e8cf9e; font-variant-numeric: var(--ks-font-numeric) }
 button svg { width: 1.34em }
 .connection button { width: 2.35em; height: 2.35em }
 .connection button:hover svg { stroke: white }
 
-.intro { position: absolute; left: 6%; bottom: 10.5%; text-shadow: 0 3px 12px #080b12aa }
+.intro { position: absolute; z-index: var(--ks-z-hud); left: 6%; bottom: 10.5%; text-shadow: 0 3px 12px #080b12aa }
 .eyebrow {
   text-transform: uppercase;
   color: #f2d699;
@@ -105,16 +84,16 @@ button svg { width: 1.34em }
   content: "";
   width: 0.45em;
   height: 0.45em;
-  background: var(--gold);
+  background: var(--ks-gold-primary);
   transform: rotate(45deg);
-  box-shadow: 0 0 0 3px #11151c99, 0 0 0 4px var(--gold);
+  box-shadow: 0 0 0 3px #11151c99, 0 0 0 4px var(--ks-gold-primary);
   margin-left: 0.3em;
 }
 .eyebrow::after {
   content: "";
   height: 1px;
   width: 6cqw;
-  background: linear-gradient(90deg, var(--gold), transparent);
+  background: linear-gradient(90deg, var(--ks-gold-primary), transparent);
 }
 h1 { font-size: 5.5cqw; letter-spacing: 0.18em; line-height: 1.5; margin: 0.6cqw 0 1.4cqw }
 .action {
@@ -123,16 +102,16 @@ h1 { font-size: 5.5cqw; letter-spacing: 0.18em; line-height: 1.5; margin: 0.6cqw
   padding: 0.65em 1.6em;
   font-size: clamp(11px, 1.13cqw, 22px);
   letter-spacing: 0.12em;
-  border: 1px solid var(--gold);
-  background: linear-gradient(#205149, #15352f);
-  outline: 1px solid #efd39966;
-  outline-offset: -4px;
-  box-shadow: 0 4px 15px #0005;
+  border: 1px solid var(--ks-gold-primary);
+
+  box-shadow: inset 0 0 0 3px var(--ks-bg-panel), inset 0 0 0 4px var(--ks-gold-muted), var(--ks-shadow);
+
+
 }
-.action:hover { background: #256258 }
+
 .action:focus-visible { outline-offset: 3px }
-footer { position: absolute; bottom: 3.2%; right: 3.5%; color: #e9dcc0 }
-footer span { border-left: 1px solid var(--gold); padding-left: 0.85em }
+footer { position: absolute; z-index: var(--ks-z-hud); bottom: 3.2%; right: 3.5%; color: #e9dcc0 }
+footer span { border-left: 1px solid var(--ks-gold-primary); padding-left: 0.85em }
 
 @media (max-aspect-ratio: 1/1) {
   .viewport { margin-bottom: 16vh }
@@ -141,4 +120,8 @@ footer span { border-left: 1px solid var(--gold); padding-left: 0.85em }
   .intro { bottom: 6% }
   .action { min-height: 32px }
   .site span { padding: 0.1em 0.35em }
+}
+
+@media (hover: none) {
+  header { background: var(--ks-bg-hud-mobile); backdrop-filter: none }
 }

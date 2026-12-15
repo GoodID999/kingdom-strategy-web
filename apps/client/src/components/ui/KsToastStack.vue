@@ -1,0 +1,53 @@
+<script setup lang="ts">
+import { zhTW as t } from '../../i18n/zh-TW'
+import KsButton from './KsButton.vue'
+
+defineProps<{ items: readonly { id: string | number, message: string, tone?: 'success' | 'warning' | 'danger' | 'info' }[] }>()
+defineEmits<{ dismiss: [id: string | number] }>()
+</script>
+
+<template>
+  <Teleport to="body">
+    <div class="ks-toasts" role="status" aria-live="polite" :aria-label="t.ui.notifications">
+      <div v-for="item in items" :key="item.id" class="ks-toast" :data-tone="item.tone">
+        <p>{{ item.message }}</p>
+        <KsButton variant="ghost" size="sm" :aria-label="t.ui.dismiss" @click="$emit('dismiss', item.id)">
+          <span aria-hidden="true">×</span>
+        </KsButton>
+      </div>
+    </div>
+  </Teleport>
+</template>
+
+<style scoped>
+.ks-toasts {
+  position: fixed;
+  z-index: var(--ks-z-toast);
+  inset-inline-end: var(--ks-safe-inline);
+  inset-block-end: var(--ks-safe-block);
+  display: grid;
+  gap: var(--ks-space-2);
+  inline-size: min(360px, calc(100% - 2 * var(--ks-safe-inline)));
+  max-block-size: 50dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ks-toast {
+  --ks-toast-color: var(--ks-info-text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ks-space-2);
+  padding: var(--ks-space-2) var(--ks-space-3);
+  border: 1px solid var(--ks-border);
+  border-inline-start: 3px solid var(--ks-toast-color);
+  border-radius: var(--ks-radius-sm);
+  background: var(--ks-bg-floating);
+  box-shadow: var(--ks-shadow);
+  font-size: var(--ks-font-sm);
+}
+p { overflow-wrap: anywhere }
+.ks-toast[data-tone="success"] { --ks-toast-color: var(--ks-success-text) }
+.ks-toast[data-tone="warning"] { --ks-toast-color: var(--ks-warning-text) }
+.ks-toast[data-tone="danger"] { --ks-toast-color: var(--ks-danger-text) }
+</style>

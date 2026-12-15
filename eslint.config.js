@@ -13,7 +13,12 @@ export default [
     languageOptions: {
       parser: vueParser,
       parserOptions: { parser: ts.parser },
-      globals: { AbortController: 'readonly', AbortSignal: 'readonly', fetch: 'readonly' },
+      globals: {
+        AbortController: 'readonly', AbortSignal: 'readonly', document: 'readonly',
+        Event: 'readonly', FocusEvent: 'readonly', fetch: 'readonly', getComputedStyle: 'readonly',
+        HTMLElement: 'readonly', KeyboardEvent: 'readonly', MouseEvent: 'readonly',
+        setTimeout: 'readonly', clearTimeout: 'readonly',
+      },
     },
   },
   {

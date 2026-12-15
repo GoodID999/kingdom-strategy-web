@@ -1,9 +1,16 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
 import manifest from '@kingdom/shared/asset-manifest.json'
 import { assetUrl, loadScene } from './assets'
-import { zhTW as t } from './i18n/zh-TW'
+import KsButton from './components/ui/KsButton.vue'
+import { showcaseCopy, zhTW as t } from './i18n/zh-TW'
 import { onWake, syncClock } from './visibility'
+
+const Showcase = import.meta.env.DEV
+  ? defineAsyncComponent(() => import('./components/DesignSystemShowcase.vue')) : undefined
+const showDesign = ref(Boolean(Showcase))
+const latestSync = ref('')
+let simulatedOffline = false
 
 const city = ref<Awaited<ReturnType<typeof loadScene>>>([])
 const labels = ref(false)
@@ -17,6 +24,7 @@ let detach: (() => void) | undefined
 let lastSync: number | undefined
 
 async function sync(since?: number) {
+  if (simulatedOffline) return
   request?.abort()
   const current = new AbortController()
   request = current
@@ -28,6 +36,11 @@ async function sync(since?: number) {
       timeZone: result.timezone, timeStyle: 'medium', hour12: false,
     }).format(result.timestamp)
     lastSync = result.ok ? result.timestamp : undefined
+    if (result.ok) {
+      latestSync.value = new Intl.DateTimeFormat('zh-TW', {
+        timeZone: result.timezone, dateStyle: 'short', timeStyle: 'medium', hourCycle: 'h23',
+      }).format(result.timestamp)
+    }
     status.value = result.ok ? 'online' : 'degraded'
   } catch {
     if (!current.signal.aborted) {
@@ -36,6 +49,27 @@ async function sync(since?: number) {
       status.value = 'offline'
     }
   }
+}
+
+function wakeClock() {
+  void sync(lastSync)
+}
+
+function disconnectPreview() {
+  simulatedOffline = true
+  request?.abort()
+  time.value = ''
+  status.value = 'offline'
+}
+
+function wakePreview() {
+  simulatedOffline = false
+  document.dispatchEvent(new Event('visibilitychange'))
+}
+
+function togglePreview() {
+  if (simulatedOffline) wakePreview()
+  showDesign.value = !showDesign.value
 }
 
 async function showCity() {
@@ -49,7 +83,7 @@ async function showCity() {
 }
 
 onMounted(() => {
-  detach = onWake(() => { void sync(lastSync) })
+  detach = onWake(wakeClock)
   void sync()
   void showCity()
 })
@@ -60,7 +94,9 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <main :key="sceneKey" class="viewport">
+  <Showcase v-if="Showcase && showDesign" :connection="t[status]" :last-sync="latestSync"
+    @city="togglePreview" @disconnect="disconnectPreview" @wake="wakePreview" />
+  <main v-else :key="sceneKey" class="viewport">
     <section class="scene" :aria-label="t.city">
       <img class="terrain" :src="assetUrl('morningstar.terrain.opening')" alt="" @error="failed = true">
       <img v-for="b in city" :key="b.shadow" :src="b.shadow" :style="b.shadowBounds" alt="">
@@ -80,11 +116,11 @@ onUnmounted(() => {
       <div class="connection" :data-status="status" aria-live="polite">
         <span>{{ t[status] }}</span>
         <time v-if="time" :title="t.time">{{ time }}</time>
-        <button :disabled="status === 'syncing'" :aria-label="t.sync" :title="t.sync" @click="sync()">
+        <KsButton size="sm" variant="ghost" :loading="status === 'syncing'" :aria-label="t.sync" :title="t.sync" @click="sync()">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/>
           </svg>
-        </button>
+        </KsButton>
       </div>
     </header>
     <div class="intro">
@@ -92,16 +128,18 @@ onUnmounted(() => {
       <h1>{{ t.city }}</h1>
       <template v-if="failed">
         <p role="alert">{{ t.error }}</p>
-        <button class="action" @click="showCity">{{ t.retry }}</button>
+        <KsButton class="action" @click="showCity">{{ t.retry }}</KsButton>
       </template>
-      <button v-else class="action" :disabled="!city.length" :aria-pressed="labels" @click="labels = !labels">
+      <KsButton v-else class="action" variant="primary" :disabled="!city.length" :aria-pressed="labels" @click="labels = !labels">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 22S4 14 4 9a8 8 0 0 1 16 0q0 5-8 13Z"/>
           <circle cx="12" cy="9" r="3"/>
         </svg>
         {{ labels ? t.hide : t.show }}
-      </button>
+      </KsButton>
     </div>
-    <footer>{{ t.prototype }} <span>{{ t.version }} {{ manifest.version }}</span></footer>
+    <footer><KsButton v-if="Showcase" size="sm" @click="togglePreview">{{ showcaseCopy.title }}</KsButton> {{ t.prototype }} <span>{{ t.version }} {{ manifest.version }}</span></footer>
   </main>
 </template>
+
+<style scoped src='./styles/city.css'></style>

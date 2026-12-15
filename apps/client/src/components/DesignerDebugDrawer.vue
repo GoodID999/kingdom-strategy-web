@@ -1,0 +1,162 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import manifest from '@kingdom/shared/asset-manifest.json'
+import { nextPreviewReset } from '../designer-panel'
+import { interpolate } from '../i18n/interpolate'
+import { designerCopy as t } from '../i18n/zh-TW'
+import KsButton from './ui/KsButton.vue'
+
+defineProps<{ lastSync: string }>()
+const emit = defineEmits<{
+  grant: [amount: number]
+  clearQueues: []
+  disconnect: []
+  wake: []
+}>()
+
+const open = ref(false)
+const simulatedTime = ref(Date.now())
+const clock = new Intl.DateTimeFormat('zh-TW', {
+  timeZone: 'Asia/Taipei', dateStyle: 'short', timeStyle: 'medium', hourCycle: 'h23',
+})
+const displayTime = computed(() => clock.format(simulatedTime.value))
+const history = ref<{ id: number, message: string }[]>([])
+let sequence = 0
+const x = ref<number | ''>(0)
+const y = ref<number | ''>(0)
+const kind = ref<keyof typeof t.kinds>('resource')
+const wilds = new Map<string, keyof typeof t.kinds>()
+
+function record(message: string) {
+  history.value = [{ id: ++sequence, message }, ...history.value.slice(0, 7)]
+}
+
+function shift(step: number | 'daily' | 'recruitment', message: string) {
+  simulatedTime.value = typeof step === 'number'
+    ? simulatedTime.value + step : nextPreviewReset(simulatedTime.value, step)
+  record(message + ' · ' + displayTime.value)
+}
+
+function spawn() {
+  if (typeof x.value !== 'number' || typeof y.value !== 'number' ||
+      !Number.isSafeInteger(x.value) || !Number.isSafeInteger(y.value) || x.value < 0 || y.value < 0) return
+  const point = [x.value, y.value].join(',')
+  const values = { x: x.value, y: y.value, kind: t.kinds[kind.value] }
+  if (wilds.has(point)) {
+    record(interpolate(t.occupied, values))
+    return
+  }
+  wilds.set(point, kind.value)
+  record(interpolate(t.spawned, values))
+}
+</script>
+
+<template>
+  <aside id="kingdom-designer-debug-panel" class="designer">
+    <KsButton size="sm" :aria-expanded="open" :aria-controls="open ? 'designer-controls' : undefined" @click="open = !open">
+      {{ t.title }}
+    </KsButton>
+    <div v-if="open" id="designer-controls" class="designer__controls" :aria-label="t.title">
+      <p class="designer__muted">{{ t.preview }}</p>
+      <section>
+        <h2>{{ t.time }}</h2>
+        <time class="ks-numeric" :datetime="new Date(simulatedTime).toISOString()">{{ displayTime }}</time>
+        <div class="designer__row">
+          <KsButton size="sm" @click="shift(300_000, t.forwardFive)">{{ t.forwardFive }}</KsButton>
+          <KsButton size="sm" @click="shift(3_600_000, t.forwardHour)">{{ t.forwardHour }}</KsButton>
+          <KsButton size="sm" @click="shift('daily', t.nextDay)">{{ t.nextDay }}</KsButton>
+          <KsButton size="sm" @click="shift('recruitment', t.nextRecruitment)">{{ t.nextRecruitment }}</KsButton>
+        </div>
+      </section>
+      <section>
+        <h2>{{ t.resources }}</h2>
+        <KsButton size="sm" @click="emit('grant', 1000); record(t.grant)">{{ t.grant }}</KsButton>
+      </section>
+      <section>
+        <h2>{{ t.queues }}</h2>
+        <KsButton size="sm" @click="emit('clearQueues'); record(t.clear)">{{ t.clear }}</KsButton>
+      </section>
+      <form @submit.prevent="spawn">
+        <h2>{{ t.wilds }}</h2>
+        <div class="designer__fields">
+          <label>{{ t.x }}<input v-model.number="x" type="number" min="0" step="1" required></label>
+          <label>{{ t.y }}<input v-model.number="y" type="number" min="0" step="1" required></label>
+          <label>{{ t.kind }}
+            <select v-model="kind">
+              <option v-for="(name, key) in t.kinds" :key="key" :value="key">{{ name }}</option>
+            </select>
+          </label>
+        </div>
+        <KsButton size="sm" type="submit">{{ t.spawn }}</KsButton>
+      </form>
+      <section>
+        <h2>{{ t.connection }}</h2>
+        <div class="designer__row">
+          <KsButton size="sm" @click="emit('disconnect'); record(t.disconnect)">{{ t.disconnect }}</KsButton>
+          <KsButton size="sm" @click="emit('wake'); record(t.wake)">{{ t.wake }}</KsButton>
+        </div>
+        <dl class="designer__status ks-numeric" aria-live="polite">
+          <dt>{{ t.lastSync }}</dt><dd>{{ lastSync || t.never }}</dd>
+        </dl>
+        <p>{{ interpolate(t.manifest, { version: manifest.version }) }}</p>
+      </section>
+      <section>
+        <h2>{{ t.log }}</h2>
+        <ol v-if="history.length" class="ks-numeric">
+          <li v-for="entry in history" :key="entry.id">{{ entry.message }}</li>
+        </ol>
+        <p v-else class="designer__muted">{{ t.noCommands }}</p>
+      </section>
+    </div>
+  </aside>
+</template>
+
+<style scoped>
+.designer {
+  position: fixed;
+  z-index: var(--ks-z-designer);
+  inset-inline-start: var(--ks-safe-inline);
+  inset-block-end: var(--ks-safe-block);
+  display: grid;
+  justify-items: start;
+  gap: var(--ks-space-2);
+  inline-size: min(400px, calc(100% - 2 * var(--ks-safe-inline)));
+  pointer-events: none;
+  font-size: var(--ks-font-xs);
+}
+.designer > * { pointer-events: auto }
+.designer__controls {
+  grid-row: 1;
+  inline-size: 100%;
+  max-block-size: min(68dvh, 680px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--ks-space-4);
+  background: var(--ks-bg-floating);
+  border: 1px solid var(--ks-gold-muted);
+  border-radius: var(--ks-radius-md);
+  box-shadow: var(--ks-shadow);
+}
+section, form { padding-block: var(--ks-space-2); border-top: 1px solid var(--ks-border) }
+h2 { margin-block-end: var(--ks-space-1); font-size: var(--ks-font-sm) }
+.designer__muted { color: var(--ks-text-secondary) }
+.designer__row { display: flex; flex-wrap: wrap; gap: var(--ks-space-2) }
+.designer__fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.5fr;
+  gap: var(--ks-space-2);
+  margin-block-end: var(--ks-space-2);
+}
+label { min-inline-size: 0 }
+input, select {
+  display: block;
+  inline-size: 100%;
+  min-block-size: 32px;
+  border-radius: var(--ks-radius-sm);
+  border: 1px solid var(--ks-border);
+  background: var(--ks-bg-recessed);
+  color: var(--ks-text-primary);
+}
+.designer__status { display: flex; gap: var(--ks-space-2); margin-block: var(--ks-space-2) }
+dd, ol { margin: 0 }
+</style>
