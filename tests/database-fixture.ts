@@ -18,7 +18,8 @@ if (!local.includes(config.host ?? '') ||
 export const clock = new ManualGameClock(new Date('2026-12-17T15:59:59.999Z'))
 export const uuid = createUuidV7(clock)
 const schema = 'kingdom_test_' + uuid().replaceAll('-', '')
-export const pool = createPostgres({ ...config, options: config.options + ' -c search_path=' + schema })
+export const testDatabase = { ...config, options: config.options + ' -c search_path=' + schema }
+export const pool = createPostgres(testDatabase)
 export const redis = createRedis(process.env)
 let created = false
 export let applied: string[]

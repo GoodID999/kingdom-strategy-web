@@ -33,20 +33,25 @@ export function createPostgres(config: PoolConfig) {
   return pool
 }
 
-export function openConnections(env: NodeJS.ProcessEnv) {
-  const pool = createPostgres(postgresOptions(env))
+export function openConnections(env: NodeJS.ProcessEnv, config = postgresOptions(env)) {
+  const pool = createPostgres(config)
   const redis = createRedis(env)
   let connecting: Promise<void> | undefined
 
+  async function connectRedis() {
+    if (redis.status !== 'ready') {
+      connecting ??= redis.connect().finally(() => { connecting = undefined })
+      await connecting
+    }
+  }
+
   return {
+    game: { pool, redis, connectRedis },
     async postgresql() {
       await pool.query('SELECT 1')
     },
     async redis() {
-      if (redis.status !== 'ready') {
-        connecting ??= redis.connect().finally(() => { connecting = undefined })
-        await connecting
-      }
+      await connectRedis()
       if (await redis.ping() !== 'PONG') throw new Error('Unexpected Redis response')
     },
     async close() {

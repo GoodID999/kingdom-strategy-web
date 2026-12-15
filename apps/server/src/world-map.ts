@@ -44,7 +44,7 @@ export async function readTarget(pool: Pool, clock: GameClock, viewer: Viewer, t
 
 // The open-cell view clips the half-open viewport to this world's playable area.
 // Until vision is available, only the viewer's own objects accompany public terrain.
-export async function readWindow(pool: Pool, clock: GameClock, viewer: Viewer, area: Window) {
+export async function readWindow(pool: Pool | PoolClient, clock: GameClock, viewer: Viewer, area: Window) {
   const { x, y, width, height } = area
   if (![x, y, width, height, x + width, y + height].every(Number.isSafeInteger) || width <= 0 || height <= 0) {
     throw new RangeError('Invalid viewport')
@@ -78,12 +78,18 @@ export type MapIntent =
       templateId: string, tier: number, guards: Record<string, number>, expiresAt: string }
   | { kind: 'retire', targetId: string }
 
-export async function selectLanding(db: PoolClient, worldId: string, region: string, count: number) {
+export async function selectLanding(
+  db: PoolClient, worldId: string, region: string, count: number, order: 'cell-id' | 'row-major' = 'cell-id',
+) {
+  // Pick by geography when configured, but lock the final candidate set in UUID order.
   const { rows } = await db.query<{ cell_id: string }>(
     `SELECT c.cell_id FROM map_cells c JOIN worlds w USING (world_id)
       WHERE c.world_id = $1 AND c.region_id = $2 AND c.region_id = ANY(w.open_regions)
         AND c.x < w.map_width AND c.y < w.map_height
         AND c.is_open AND c.allows_city AND c.occupant_id IS NULL
+        ${order === 'row-major' ? `AND c.cell_id IN (
+          SELECT cell_id FROM open_map_cells WHERE world_id = $1 AND region_id = $2
+            AND allows_city AND occupant_id IS NULL ORDER BY y, x LIMIT $3)` : ''}
       ORDER BY c.cell_id LIMIT $3 FOR UPDATE OF c SKIP LOCKED`, [worldId, region, count])
   if (!count || rows.length !== count) throw new Error('No landing available')
   return rows.map(row => row.cell_id)
@@ -91,6 +97,7 @@ export async function selectLanding(db: PoolClient, worldId: string, region: str
 
 export async function changeMap(
   db: PoolClient, worldId: string, playerId: string, intent: MapIntent, now: Date, uuid: () => string,
+  order?: 'cell-id' | 'row-major',
 ) {
   if (intent.kind === 'hibernate' || intent.kind === 'return') {
     const landing = intent.kind === 'return'
@@ -99,7 +106,7 @@ export async function changeMap(
        ORDER BY city_id ASC FOR UPDATE`, [worldId, playerId, landing ? 'dormant' : 'on_map'])
     if (!rows.length) throw new Error('No cities to transition')
     const cityIds = rows.map(row => row.city_id)
-    const cells = landing ? await selectLanding(db, worldId, intent.region, rows.length) : []
+    const cells = landing ? await selectLanding(db, worldId, intent.region, rows.length, order) : []
     const status = landing ? 'on_map' : 'dormant'
     await db.query(
       `UPDATE cities SET city_map_status = $3, cell_id = placed.cell

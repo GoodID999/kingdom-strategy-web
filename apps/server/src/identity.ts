@@ -14,7 +14,15 @@ interface Player {
   level: number
 }
 
-export async function lockSession(db: PoolClient, viewer: Viewer, clock: GameClock) {
+export class StaleRevision extends Error {
+  readonly revision: number
+  constructor(revision: number) {
+    super('Stale revision')
+    this.revision = revision
+  }
+}
+
+export async function lockSession(db: PoolClient, viewer: Viewer, clock: GameClock, expectedRevision?: number) {
   const { rows: [player] } = await db.query<Player & { expires_at: Date }>(
     `SELECT p.revision, p.origin_world_id, p.account_id, p.level, s.expires_at, w.config_version
        FROM players p JOIN player_sessions s USING (world_id, player_id)
@@ -24,6 +32,7 @@ export async function lockSession(db: PoolClient, viewer: Viewer, clock: GameClo
       FOR UPDATE OF p FOR SHARE OF s, a, w`,
     [viewer.worldId, viewer.playerId, viewer.sessionId])
   if (!player || player.expires_at <= clock.now()) throw new Error('Invalid session')
+  if (expectedRevision !== undefined && player.revision !== expectedRevision) throw new StaleRevision(player.revision)
   return player
 }
 

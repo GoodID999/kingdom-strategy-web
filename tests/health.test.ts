@@ -4,7 +4,18 @@ import { postgresOptions } from '../apps/server/src/connections.ts'
 import { createApp } from '../apps/server/src/app.ts'
 import { ManualGameClock } from '../apps/server/src/game-time.ts'
 import { checkGuest } from '../apps/server/src/identity.ts'
+import { worldPolicy } from '../apps/server/src/world-policy.ts'
 import metadata from '../apps/server/package.json' with { type: 'json' }
+
+it('validates the provisional server-only world settings before startup', () => {
+  expect(worldPolicy()).toEqual({
+    guestIdleMs: 604_800_000, noviceIdleMs: 2_592_000_000, maxNoviceLevel: 3, landing: 'cell-id',
+  })
+  for (const settings of [{ GUEST_IDLE_MS: '0' }, { NOVICE_IDLE_MS: '-1' }, { MAX_NOVICE_LEVEL: '1.5' },
+    { GUEST_IDLE_MS: 'Infinity' }, { RETURN_LANDING: 'other' }]) {
+    expect(() => worldPolicy(settings)).toThrow('Invalid world policy')
+  }
+})
 
 it('passes the local Compose credential to the pool without forwarding it to another host', () => {
   const local = { POSTGRES_PASSWORD: randomUUID() }

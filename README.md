@@ -48,6 +48,28 @@ npm run dev:client
 - [Outbox](apps/server/src/outbox.ts) 以相同的訂閱集合建立 `createDispatcher`，每次傳世界 ID，投遞一筆事件給一個待處理頻道，無可鎖定事件時回傳 null。訂閱者使用傳入的交易連線，失敗回滾後重試。外部效果另以事件與頻道去重。尚未啟動常駐消費者或排程。
 - 匿名預覽在掛載和手動更新時讀取 `/health`。切回可見分頁時若有上次成功的伺服器毫秒時間，改以 `/health/time?since=…` 計算時間差，沿用同源轉送。此請求不驗證資料服務健康、不讀寫玩家資產。
 
+## WO-004 核心 HTTP API
+
+啟動前執行 `npm run db:migrate`。開發庫需另有核可的世界與可用格位，Migration 不載入地圖或開局資產。開發伺服器轉送 `/api`。九條路由均採 POST JSON，回應禁止快取。請求上限 4096 位元組，未知欄位及數字字串均拒絕。
+
+共用欄位為 `worldId`、`requestId`、`expectedRevision`，創角以外另帶 `playerId`。世界及領主 ID 用小寫 UUIDv7。請求鍵限 1～128 個英數字、底線、點、冒號或連字號。版號使用非負整數。玩家工作階段以 Authorization 標頭的 Bearer 方式傳送，創角及離線工作使用各自的伺服器授權。不得將授權、憑證或工作階段識別寫入 URL 或記錄。
+
+| 路徑 | 授權與附加輸入 | 回應或效果 |
+|---|---|---|
+| `/api/guests` | 訪客 X-Admission、版號 0、region | 主城、領主及首個 sessionId 同筆建立。 |
+| `/api/guests/bind` | 玩家及轉綁 X-Admission | 依已驗證的服務商與主體雜湊綁定，撤銷訪客憑證。 |
+| `/api/session/check` | 玩家 | 工作階段到期點、領主版號及伺服器時間。 |
+| `/api/world` | 玩家 | 世界配置、區塊大小、開放區域與重置時間。 |
+| `/api/world/aoi` | 玩家、x、y、width、height | 半開視窗，單次查詢寬高各 1～1024，地圖邊界依世界配置裁切。 |
+| `/api/internal/cities/hibernate` | 離線工作 X-Admission | 核對離線期限與資格後整批釋地。玩家工作階段無此權限。 |
+| `/api/cities/return` | 玩家、region | 將休眠城池整批落回所選開放區。 |
+| `/api/offline/delta` | 玩家、sinceRevision | 回傳至多 50 筆事件、到期提示與 productionDue。以 nextRevision 續頁。 |
+| `/api/offline/catch-up` | 玩家 | 依資料庫產率與 GameClock 結算完整分鐘，回傳分錄與餘數。 |
+
+[授權介面](apps/server/src/admissions.ts) 只供可信伺服器呼叫。連線 Redis 後以 `createAdmissions(redis, clock)` 建立簽發端。訪客入口完成 IP 准入與 Turnstile 後呼叫 `guest`，轉綁入口完成供應商驗證後呼叫 `bind`，離線工作呼叫 `hibernate`。傳給對應路由的 X-Admission 限原世界、請求鍵、版號及該操作身分，有效 5 分鐘，可用 `revoke` 撤銷。服務未提供公開簽票路由，外部供應商及常駐工作未接入。正式代理部署需讓可信入口與 API 對請求來源 IP 有一致判定。
+
+失效或撤銷的工作階段回 401，授權不符回 403。異動重送沿用同一請求鍵與內容，`committedRevision` 屬於原收據，`revision` 是鎖內核對的領主版號。若操作已提交但回應遺失，先以原請求重試。新版號衝突回 409 `STALE_REVISION` 及目前版號。用此版號搭配上次已同步的 sinceRevision 查差量後再送新意圖。查詢不產生收據。暫行門檻與覆寫方式見[決策紀錄](docs/governance/DECISION_LOG.md)。
+
 ## 工程門禁
 
 `npm run check` 依序執行下表。`npm run test:db` 可單跑實機整合測試，使用獨立的隨機 schema 及請求鎖，結束時清理測試 schema。測試連線只接受本機回環位址，資料庫使用者需有建立 schema 的權限。
@@ -60,7 +82,7 @@ npm run dev:client
 | `npm run test` | Vitest 驗證時鐘、UUIDv7、惰性結算、連線、健康路由、前端與正式包門禁，並實跑 Migration、八城隔離、鎖序、流水、回滾、重送及跨日領獎。 |
 | `npm run build` | 產出 apps/server/dist 與 apps/client/dist。 |
 
-正式建置後以 `npm start` 啟動後端。前端是獨立靜態站，部署時將同源的 `/health` 轉送後端。開發伺服器內建轉送。
+正式建置後以 `npm start` 啟動後端。前端是獨立靜態站，部署時將同源的 `/health` 及玩家 `/api` 路徑轉送後端，內部工作路徑留給伺服器。開發伺服器內建轉送。
 
 ## 素材交付
 

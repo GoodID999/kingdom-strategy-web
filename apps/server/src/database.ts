@@ -10,7 +10,7 @@ export interface PlayerRequest {
   expectedRevision: number
 }
 
-export async function readWorld(pool: Pool, clock: GameClock, worldId: string) {
+export async function readWorld(pool: Pool | PoolClient, clock: GameClock, worldId: string) {
   const { rows: [world] } = await pool.query<WorldConfig & { configVersion: string }>(
     `SELECT code, world_id, origin_world_id, world_timezone, config_version AS "configVersion",
             json_build_object('width', map_width, 'height', map_height, 'regionWidth', region_width,

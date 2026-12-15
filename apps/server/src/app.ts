@@ -3,6 +3,8 @@ import { DEFAULT_WORLD_TIMEZONE, type GameClock, type HealthResponse } from '@ki
 import { resetSchedule } from './game-time.ts'
 import { createUuidV7 } from './uuid.ts'
 import type { openConnections } from './connections.ts'
+import { registerGameApi } from './game-api.ts'
+import { worldPolicy } from './world-policy.ts'
 import metadata from '../package.json' with { type: 'json' }
 
 async function probe(check: () => Promise<void>) {
@@ -16,12 +18,18 @@ async function probe(check: () => Promise<void>) {
 
 export function createApp(
   clock: GameClock,
-  connections: ReturnType<typeof openConnections>,
+  connections: Omit<ReturnType<typeof openConnections>, 'game'> & {
+    game?: ReturnType<typeof openConnections>['game']
+  },
   timezone = DEFAULT_WORLD_TIMEZONE,
+  policy = worldPolicy(),
 ) {
   new Intl.DateTimeFormat('en', { timeZone: timezone })
-  const app = Fastify({ genReqId: createUuidV7(clock), requestIdHeader: false })
+  const app = Fastify({ genReqId: createUuidV7(clock), requestIdHeader: false,
+    ajv: { customOptions: { coerceTypes: false, removeAdditional: false } } })
   app.addHook('onClose', connections.close)
+  const game = connections.game
+  if (game) app.register(async api => registerGameApi(api, game, clock, policy), { prefix: '/api' })
   app.get<{ Querystring: { since: string } }>('/health/time', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')
     const since = request.query.since

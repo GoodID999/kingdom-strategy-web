@@ -7,9 +7,11 @@ import { lockSession } from './identity.ts'
 type Viewer = Pick<PlayerRequest, 'worldId' | 'playerId' | 'sessionId'>
 
 // A wake cursor only selects changes. It never supplies a settlement timestamp.
-export async function readPlayerDelta(pool: Pool, clock: GameClock, viewer: Viewer, sinceRevision: number) {
+export async function readPlayerDelta(
+  pool: Pool, clock: GameClock, viewer: Viewer, sinceRevision: number, expectedRevision?: number,
+) {
   return inTransaction(pool, async db => {
-    const player = await lockSession(db, viewer, clock)
+    const player = await lockSession(db, viewer, clock, expectedRevision)
     if (!Number.isSafeInteger(sinceRevision) || sinceRevision < 0 || sinceRevision > player.revision) {
       throw new RangeError('Invalid revision cursor')
     }

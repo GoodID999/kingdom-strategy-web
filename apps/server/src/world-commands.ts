@@ -4,7 +4,7 @@ import type { Redis } from 'ioredis'
 import type { Pool, PoolClient } from 'pg'
 import { inTransaction, type PlayerRequest } from './database.ts'
 import { changeMap, type MapIntent } from './world-map.ts'
-import { bindGuest, checkGuest, checkInactivity, insertGuest, lockOfflinePlayer, lockSession,
+import { bindGuest, checkGuest, checkInactivity, insertGuest, lockOfflinePlayer, lockSession, StaleRevision,
   type Binding, type GuestChecks, type GuestIntent, type IdlePolicy } from './identity.ts'
 import { catchUp } from './offline.ts'
 import { recordEvent } from './settlement.ts'
@@ -23,11 +23,13 @@ function digest(value: unknown) {
 
 async function guarded<T>(
   pool: Pool, redis: Redis, key: string, token: string,
+  connectRedis: (() => Promise<void>) | undefined,
   work: (db: PoolClient, acquire: () => Promise<void>) => Promise<T>,
 ) {
   let acquired = false
   try {
     return await inTransaction(pool, db => work(db, async () => {
+      await connectRedis?.()
       acquired = await redis.set(key, token, 'PX', 30_000, 'NX') === 'OK'
       if (!acquired) throw new Error('Request busy')
     }))
@@ -61,27 +63,31 @@ async function saveReceipt(
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
     [id, request.worldId, origin, request.playerId, request.requestId,
       hash, request.expectedRevision, result.eventId, now])
-  return result
 }
 
 export function createGuestService(pool: Pool, redis: Redis, clock: GameClock, checks: GuestChecks) {
   const uuid = createUuidV7(clock)
-  return async (input: GuestIntent) => {
+  return async (input: GuestIntent, initialSessionId?: string) => {
     const guest = { ...input }
     const { worldId, requestId, subjectHash, region } = guest
     await checkGuest(guest, checks)
     const hash = digest(['guest', subjectHash, worldId, region])
     const key = 'kingdom:guest:' + digest(subjectHash)
-    return guarded(pool, redis, key, uuid(), async (db, acquire) => {
+    return guarded(pool, redis, key, uuid(), undefined, async (db, acquire) => {
       await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [key])
-      const { rows: [existing] } = await db.query<{ player_id: string }>(
-        `SELECT p.player_id FROM login_credentials l JOIN players p USING (account_id)
-          WHERE l.provider = 'guest' AND l.subject_hash = $1 AND l.revoked_at IS NULL
-            AND p.world_id = $2 FOR UPDATE OF p`, [subjectHash, worldId])
+      const { rows: [existing] } = await db.query<{ player_id: string, revision: number, active: boolean }>(
+        `SELECT p.player_id, p.revision, l.revoked_at IS NULL AND a.deleted_at IS NULL AS active
+           FROM login_credentials l JOIN players p USING (account_id) JOIN accounts a USING (account_id)
+          WHERE l.provider = 'guest' AND l.subject_hash = $1
+            AND p.world_id = $2 FOR UPDATE OF p FOR SHARE OF l, a`, [subjectHash, worldId])
       if (existing) {
+        if (!existing.active) throw new Error('Invalid session')
+        if (initialSessionId) {
+          await lockSession(db, { worldId, playerId: existing.player_id, sessionId: initialSessionId }, clock)
+        }
         const previous = await readReceipt(db, { ...guest, playerId: existing.player_id }, hash)
         if (!previous) throw new Error('Guest already created')
-        return previous
+        return { ...previous, revision: existing.revision }
       }
       const { rows: [world] } = await db.query<{ config_version: string }>(
         'SELECT config_version FROM worlds WHERE world_id = $1 FOR SHARE', [worldId])
@@ -89,6 +95,12 @@ export function createGuestService(pool: Pool, redis: Redis, clock: GameClock, c
       await acquire()
       const now = clock.now()
       const { playerId, cityId, cellId } = await insertGuest(db, guest, now, uuid)
+      if (initialSessionId) {
+        await db.query(
+          `INSERT INTO player_sessions (session_id, world_id, origin_world_id, player_id, expires_at, updated_at)
+           VALUES ($1,$2,$2,$3,$4,$5)`,
+          [initialSessionId, worldId, playerId, new Date(now.getTime() + 86_400_000), now])
+      }
       const request = { ...guest, playerId }
       const result: Result = {
         eventId: uuid(), requestId, configVersion: world.config_version, committedRevision: 1,
@@ -96,7 +108,8 @@ export function createGuestService(pool: Pool, redis: Redis, clock: GameClock, c
         guest: { playerId, cityId, cellId },
       }
       await recordEvent(db, request, worldId, result, [cityId], 'guest.created')
-      return saveReceipt(db, request, worldId, hash, result, uuid(), now)
+      await saveReceipt(db, request, worldId, hash, result, uuid(), now)
+      return { ...result, revision: result.committedRevision }
     })
   }
 }
@@ -107,7 +120,9 @@ type Operation =
   | { request: OwnerRequest, intent: { kind: 'hibernate' }, policy: IdlePolicy }
 
 // Trusted server adapters supply field templates, verified identities and inactivity policy.
-export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock) {
+export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
+  options: { connectRedis?: () => Promise<void>, landing?: 'cell-id' | 'row-major' } = {},
+) {
   const uuid = createUuidV7(clock)
   async function execute(op: Operation) {
     const { request, intent } = op
@@ -117,13 +132,13 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock) 
     }
     const hash = digest([expectedRevision, intent])
     const key = 'kingdom:request:' + digest([worldId, playerId, requestId])
-    return guarded(pool, redis, key, uuid(), async (db, acquire) => {
+    return guarded(pool, redis, key, uuid(), options.connectRedis, async (db, acquire) => {
       const player = 'policy' in op
         ? await lockOfflinePlayer(db, request)
         : await lockSession(db, op.request, clock)
       const previous = await readReceipt(db, request, hash)
-      if (previous) return previous
-      if (player.revision !== expectedRevision) throw new Error('Stale revision')
+      if (previous) return { receipt: previous, revision: player.revision }
+      if (player.revision !== expectedRevision) throw new StaleRevision(player.revision)
       await acquire()
       const now = clock.now()
       const result: Result = {
@@ -148,19 +163,24 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock) 
           await checkInactivity(db, request, player, op.policy, now)
         }
         kind = 'map.' + intent.kind
-        result.map = await changeMap(db, worldId, playerId, intent, now, uuid)
+        result.map = await changeMap(db, worldId, playerId, intent, now, uuid, options.landing)
         cityIds = result.map.cityIds
       }
       if (player.expires_at && player.expires_at <= clock.now()) throw new Error('Invalid session')
       await recordEvent(db, request, player.origin_world_id, result, cityIds, kind)
-      return saveReceipt(db, request, player.origin_world_id, hash, result, uuid(), now)
+      await saveReceipt(db, request, player.origin_world_id, hash, result, uuid(), now)
+      return { receipt: result, revision: result.committedRevision }
     })
   }
 
   return {
-    player: (request: PlayerRequest, intent: PlayerIntent) =>
-      execute({ request: { ...request }, intent: structuredClone(intent) }),
-    hibernate: (request: OwnerRequest, policy: IdlePolicy) =>
-      execute({ request: { ...request }, intent: { kind: 'hibernate' }, policy: { ...policy } }),
+    async submit(op: Operation) {
+      const { receipt, revision } = await execute(structuredClone(op))
+      return { ...receipt, revision }
+    },
+    player: async (request: PlayerRequest, intent: PlayerIntent) =>
+      (await execute({ request: { ...request }, intent: structuredClone(intent) })).receipt,
+    hibernate: async (request: OwnerRequest, policy: IdlePolicy) =>
+      (await execute({ request: { ...request }, intent: { kind: 'hibernate' }, policy: { ...policy } })).receipt,
   }
 }
