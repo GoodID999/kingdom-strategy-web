@@ -1,5 +1,5 @@
 import { Sprite, WebGLRenderer } from 'pixi.js'
-import { CityTextures, loadScene, type Building } from './asset-loader'
+import { SceneTextures, loadScene, type Building } from './asset-loader'
 import { bindCamera } from './camera'
 import { buildCitySprites } from './city-art'
 import { createCityStage, createRenderLoop } from './render-lifecycle'
@@ -11,7 +11,7 @@ interface CityEvents {
 }
 
 export function mountCity(canvas: HTMLCanvasElement, events: CityEvents, covered: boolean) {
-  const textures = new CityTextures()
+  const textures = new SceneTextures()
   const { signal } = textures
   const layers = createCityStage()
   let renderer: WebGLRenderer | undefined

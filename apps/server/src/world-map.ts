@@ -19,6 +19,8 @@ interface Cell {
   city_id: string | null
   target_id: string | null
   kind: 'resource' | 'gold' | null
+  template_id: string | null
+  tier: number | null
   expires_at: Date | null
   revision: number | null
 }
@@ -51,7 +53,7 @@ export async function readWindow(pool: Pool | PoolClient, clock: GameClock, view
   }
   const { rows } = await pool.query<Cell>(
     `SELECT c.cell_id, c.region_id, c.region_x, c.region_y, c.chunk_x, c.chunk_y,
-            c.x, c.y, c.terrain_id, c.road_ids, t.city_id, f.target_id, f.kind, f.expires_at,
+            c.x, c.y, c.terrain_id, c.road_ids, t.city_id, f.target_id, f.kind, f.template_id, f.tier, f.expires_at,
             coalesce(t.revision, f.revision) AS revision
        FROM open_map_cells c
        LEFT JOIN cities t ON t.world_id = c.world_id AND t.cell_id = c.cell_id AND t.player_id = $2

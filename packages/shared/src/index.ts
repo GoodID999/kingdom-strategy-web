@@ -13,7 +13,36 @@ export interface WorldConfig {
     chunkWidth: number
     chunkHeight: number
     openRegions: readonly string[]
+    regions: readonly { id: string, x: number, y: number }[]
   }
+}
+
+export interface WorldCell {
+  x: number
+  y: number
+  region_id: string
+  terrain_id: string
+  road_ids: string[]
+  city_id: string | null
+  target_id: string | null
+  kind: 'gold' | 'resource' | null
+  template_id: string | null
+  tier: number | null
+  expires_at: string | null
+}
+
+export interface PlayerSnapshot {
+  level: number
+  cities: {
+    id: string, slot: number, capital: boolean, status: 'dormant' | 'on_map'
+    x: number | null, y: number | null, population: number, capacity: number
+  }[]
+  balances: {
+    city: string | null, key: string, balance: string, capacity: string | null, hourly: string | null
+  }[]
+  jobs: {
+    id: string, city: string, kind: 'construction' | 'training' | 'treatment', started: string, ends: string
+  }[]
 }
 
 export interface GameClock {

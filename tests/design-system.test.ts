@@ -1,7 +1,7 @@
 import { createRenderer, h, nextTick, reactive, ref } from 'vue'
 import { expect, it, vi } from 'vitest'
 import { installCityHost, mockCityCanvas } from './city-host.ts'
-import { activeCityTextures, loadScene } from '../apps/client/src/pixi/asset-loader.ts'
+import { activeCityTextures, activeWorldTextures, loadScene } from '../apps/client/src/pixi/asset-loader.ts'
 import type assetManifest from '@kingdom/shared/asset-manifest.json'
 import KsActionFeedback from '../apps/client/src/components/ui/KsActionFeedback.vue'
 import KsButton from '../apps/client/src/components/ui/KsButton.vue'
@@ -12,6 +12,8 @@ import KsTabs from '../apps/client/src/components/ui/KsTabs.vue'
 import type { UiState } from '../apps/client/src/components/ui/ui-state.ts'
 import BottomNavBar from '../apps/client/src/components/hud/BottomNavBar.vue'
 import GameShell from '../apps/client/src/components/hud/GameShell.vue'
+import WorldMapCanvas from '../apps/client/src/components/WorldMapCanvas.vue'
+import { previewMap, WorldData } from '../apps/client/src/pixi/world-map-model.ts'
 import HudIcon from '../apps/client/src/components/hud/HudIcon.vue'
 import CityQueues from '../apps/client/src/components/hud/CityQueues.vue'
 import { createHudPreview } from '../apps/client/src/components/hud/hud-model.ts'
@@ -454,7 +456,8 @@ it('switches the canvas between castle and world and keeps the current city', as
     expect(content(root)).toContain(hudCopy.quickQuest.world)
     expect(byClass(root, 'city-shortcuts')).toHaveLength(0)
     expect(byClass(root, 'region-map')).toHaveLength(1)
-    expect(content(byClass(root, 'coordinates')[0]!)).toContain('X 18')
+    expect(elements(byClass(root, 'coordinates')[0]!).filter(n => n.tag === 'input').map(n => n.props.value))
+      .toEqual(['18', '24'])
     for (const [scale, label] of Object.entries(hudCopy.mapScales)) {
       press(buttonWith(root, label))
       await nextTick()
@@ -482,7 +485,7 @@ it('renders the full-capacity state and exact resource details', () => {
   }
 })
 
-it('shows the eight-character ruler name and overlays the level inside the experience track', async () => {
+it('shows the eight-character ruler name, level and numeric prestige above the bar', async () => {
   const { root, ruler, preview, unmount } = mountHud()
   try {
     const card = byClass(root, 'identity')[0]!
@@ -492,15 +495,17 @@ it('shows the eight-character ruler name and overlays the level inside the exper
     expect(content(card)).not.toContain(preview.ruler.guildName)
     expect(content(card)).not.toContain('領主')
     expect(byClass(card, 'portrait')[0]!.children[0]!.props['data-icon-track']).toBe('painted-fallback')
-    expect(card.props.title).toBe(preview.ruler.name + ' · 公會：曙光公會 · 經驗值 320 / 800')
+    expect(card.props.title).toBe(preview.ruler.name + ' · 公會：曙光公會 · 聲望 320 / 800')
     const track = byClass(card, 'ks-progress__track')[0]!
-    expect(track.props).toMatchObject({ role: 'progressbar', 'aria-valuenow': 40, 'aria-valuetext': '經驗值 320 / 800' })
+    expect(track.props).toMatchObject({ role: 'progressbar', 'aria-valuenow': 40, 'aria-valuetext': '聲望 320 / 800' })
     expect(byClass(track, 'ks-progress__fill')[0]!.props.style).toEqual({ width: '40%' })
-    expect(content(byClass(track, 'ruler-level')[0]!)).toBe('Lv.1')
+    expect(content(byClass(card, 'ruler-level')[0]!)).toBe('Lv.1')
+    expect(content(byClass(card, 'ruler-prestige')[0]!)).toBe('320/800')
+    expect(content(track)).toBe('')
     ruler.value = { ...ruler.value, level: 123, name: '晨星' }
     await nextTick()
     expect(content(name)).toBe('晨星')
-    expect(content(byClass(track, 'ruler-level')[0]!)).toBe('Lv.123')
+    expect(content(byClass(card, 'ruler-level')[0]!)).toBe('Lv.123')
   } finally {
     unmount()
   }
@@ -522,22 +527,23 @@ it('bounds the ruler label without splitting graphemes or truncating its tooltip
   }
 })
 
-it('handles zero experience, zero thresholds, completed levels and the max-level marker', async () => {
+it('handles zero prestige, zero thresholds, completed levels and the max-level marker', async () => {
   const { root, ruler, unmount } = mountHud()
   try {
     const summary = byClass(root, 'ruler')[0]!
     const track = byClass(summary, 'ks-progress__track')[0]!
     const fill = byClass(track, 'ks-progress__fill')[0]!
-    for (const [exp, nextLevelExp, percent] of [
+    for (const [prestige, nextPrestige, percent] of [
       [0, 800, 0], [0, 0, 0], [320, 0, 0], [800, 800, 100], [900, 800, 100], [0, null, 100],
     ] as const) {
-      ruler.value = { ...ruler.value, exp, nextLevelExp }
+      ruler.value = { ...ruler.value, prestige, nextPrestige }
       await nextTick()
-      expect(content(byClass(track, 'ruler-level')[0]!)).toBe('Lv.1')
+      expect(content(byClass(summary, 'ruler-level')[0]!)).toBe('Lv.1')
+      expect(content(byClass(summary, 'ruler-prestige')[0]!)).toBe(nextPrestige === null ? '滿級' : prestige + '/' + nextPrestige)
       expect(track.props['aria-valuenow']).toBe(percent)
       expect(fill.props.style).toEqual({ width: percent + '%' })
     }
-    expect(track.props['aria-valuetext']).toBe('經驗值 0（已達滿級）')
+    expect(track.props['aria-valuetext']).toBe('聲望 0（已達滿級）')
   } finally {
     unmount()
   }
@@ -668,6 +674,8 @@ it('projects elapsed monotonic time, applying server resync and preserving simul
   expect(clock.now()).toBe(310_050)
   clock.sync(11_000)
   expect(clock.now()).toBe(311_000)
+  clock.sync(11_000, true)
+  expect(clock.now()).toBe(11_000)
 })
 
 it('shows localized WebGL recovery without a canvas implementation and blocks dormant city interaction', async () => {
@@ -736,6 +744,77 @@ it('opens one read-only KsModal for each building, blocks drag clicks and releas
   }
   expect(host.close).toHaveBeenCalledTimes(17)
   expect(activeCityTextures()).toBe(0)
+})
+
+it('keeps the world asleep under details and invalidates a replaced target at the same point', async () => {
+  const host = installCityHost()
+  const root = node('root')
+  const refresh = ref(0)
+  const home = { x: 18, y: 24 }
+  const data = new WorldData(previewMap, async rect =>
+    rect.x === 16 && rect.y === 24 ? [{ ...home, region_id: 'C', terrain_id: 'plain', road_ids: [], city_id: null,
+      kind: 'gold', tier: 3, template_id: 'gold', target_id: 'target-' + refresh.value,
+      expires_at: new Date(120_000).toISOString() }] : [])
+  const app = renderer.createApp({ render: () => h(WorldMapCanvas, { home, data, refresh: refresh.value,
+    now: 60_000, cities: [], ruler: 'tester', covered: false }) })
+  app.mount(root)
+  try {
+    await vi.waitFor(() => expect(activeWorldTextures()).toBe(3))
+    const canvas = elements(root).find(n => n.tag === 'canvas')! as unknown as EventTarget
+    for (let i = 0; i < 120; i++) host.tick(i * 1000 / 120)
+    expect(host.render).toHaveBeenCalledTimes(10)
+    const click = async () => {
+      for (const type of ['pointerdown', 'pointerup']) canvas.dispatchEvent(
+        Object.assign(new Event(type), { clientX: 720, clientY: 405, pointerId: 1, button: 0 }))
+      await nextTick()
+    }
+    await click()
+    const modal = byClass(teleportBody, 'ks-modal')[0]!
+    expect(content(modal)).toContain('target-0')
+    expect(content(modal)).toContain('剩餘時間00:01:00')
+    for (const command of ['派遣', '偵查', '佔領']) expect(buttonWith(modal, command).props.disabled).toBe(true)
+    host.tick(1200)
+    expect(host.render).toHaveBeenCalledTimes(10)
+    refresh.value++
+    await vi.waitFor(() => expect(byClass(teleportBody, 'ks-modal')).toHaveLength(0))
+    await click()
+    expect(content(byClass(teleportBody, 'ks-modal')[0]!)).toContain('target-1')
+  } finally {
+    app.unmount()
+    host.dispose()
+  }
+  expect(data.count).toBe(0)
+  expect(activeWorldTextures()).toBe(0)
+})
+
+it('releases all scene textures on repeated castle, world and NPC visits and pauses the hidden map', async () => {
+  const host = installCityHost()
+  const { root, unmount } = mountHud()
+  const scenes = byClass(root, 'scenes')[0]!
+  try {
+    for (let pass = 0; pass < 2; pass++) {
+      await vi.waitFor(() => expect(activeCityTextures()).toBe(25))
+      press(buttonWith(scenes, hudCopy.map))
+      await vi.waitFor(() => expect(activeWorldTextures()).toBeGreaterThan(2))
+      expect(activeCityTextures()).toBe(0)
+      Object.assign(document, { hidden: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+      host.render.mockClear()
+      host.tick(1500)
+      expect(host.render).not.toHaveBeenCalled()
+      Object.assign(document, { hidden: false })
+      document.dispatchEvent(new Event('visibilitychange'))
+      host.tick(1600)
+      expect(host.render).toHaveBeenCalledOnce()
+      press(buttonWith(scenes, hudCopy.cities))
+      await nextTick()
+      expect(activeWorldTextures() + activeCityTextures()).toBe(0)
+      press(buttonWith(scenes, hudCopy.castle))
+    }
+  } finally {
+    unmount()
+    host.dispose()
+  }
 })
 
 it.each(['world', 'npc-city'] as const)('releases Pixi on %s and rebuilds once via CastleStrip', async mode => {

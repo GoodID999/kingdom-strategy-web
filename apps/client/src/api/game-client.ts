@@ -1,0 +1,169 @@
+import type { PlayerSnapshot, WorldCell, WorldConfig } from '@kingdom/shared'
+import { camera, WorldData } from '../pixi/world-map-model'
+import { hudCopy, mapCopy, zhTW } from '../i18n/zh-TW'
+import { interpolate } from '../i18n/interpolate'
+import type { HudCity, HudRuler } from '../components/hud/hud-model'
+
+interface Session {
+  worldId: string
+  playerId: string
+  sessionId: string
+  expectedRevision: number
+}
+interface Admission { worldId: string, region: string, requestId: string, ticket: string }
+interface Receipt { revision: number, requestId: string }
+interface Check extends Receipt { serverNow: string, snapshot: PlayerSnapshot }
+interface Delta extends Receipt {
+  serverNow: string, productionDue: boolean, nextRevision: number, events: { kind: string }[]
+}
+interface Guest extends Receipt { guest: { playerId: string }, sessionId: string }
+type StoragePort = Pick<Storage, 'getItem' | 'setItem'>
+const sessionKey = 'kingdom.session'
+
+export class GameError extends Error {
+  readonly revision?: number
+  constructor(code: string, revision?: number) {
+    super(code)
+    this.revision = revision
+  }
+}
+
+// Issued for this page by the trusted entry gateway. Never bundle a grant or read one from a URL.
+function pageGrant(): Admission | undefined {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="kingdom-guest"]')
+  if (!meta) return
+  meta.remove()
+  const { world, region, request } = meta.dataset
+  if (world && region && request && meta.content) {
+    return { worldId: world, region, requestId: request, ticket: meta.content }
+  }
+}
+
+function project(snapshot: PlayerSnapshot, playerId: string) {
+  const { balances, level } = snapshot
+  const shared = (key: string) => Number(balances.find(b => !b.city && b.key === key)?.balance ?? 0)
+  const ruler: HudRuler = {
+    name: interpolate(mapCopy.guest, { id: playerId.slice(-5) }), level, prestige: shared('renown'),
+    // Display-only thresholds from canonical rules §15. Later levels have no delivered table.
+    nextPrestige: [50, 110, 180][level - 1],
+  }
+  const cities = snapshot.cities.map((city): HudCity => {
+    const resource = (key: string) => {
+      const row = balances.find(b => b.city === city.id && b.key === key)
+      return { value: Number(row?.balance ?? 0), capacity: Number(row?.capacity ?? 0), hourly: Number(row?.hourly ?? 0) }
+    }
+    const queues: HudCity['queues'] = { construction: [], training: [], healing: [] }
+    for (const job of snapshot.jobs) {
+      if (job.city !== city.id) continue
+      const kind = job.kind === 'treatment' ? 'healing' : job.kind
+      queues[kind].push({ id: job.id, name: hudCopy.queues[kind],
+        startedAt: Date.parse(job.started), endsAt: Date.parse(job.ends) })
+    }
+    return {
+      id: city.id, name: city.capital ? zhTW.city : interpolate(hudCopy.branch, { index: city.slot - 1 }),
+      isCapital: city.capital, slot: city.slot, status: city.status, x: city.x ?? NaN, y: city.y ?? NaN,
+      population: { value: city.population, capacity: city.capacity },
+      resources: { wood: resource('wood'), stone: resource('stone'), iron: resource('iron'), food: resource('food') },
+      constructionCapacity: 2, queues, effects: [],
+    }
+  })
+  return { ruler, cities, wallet: { gold: shared('gold'), gem: shared('premium') } }
+}
+
+export function createGameClient(storage: StoragePort = sessionStorage, getGrant = pageGrant, send = fetch) {
+  const saved = storage.getItem(sessionKey)
+  let session: Session | undefined = saved ? JSON.parse(saved) : undefined
+  let grant: Admission | undefined
+  let world: WorldConfig | undefined
+  let data: WorldData | undefined
+  let cursor = session?.expectedRevision ?? 0
+  let conflict: GameError | undefined
+
+  function save(value: Session) {
+    session = value
+    storage.setItem(sessionKey, JSON.stringify(value))
+    return value
+  }
+
+  async function post<T extends Receipt>(route: string, fields: Record<string, unknown>, signal: AbortSignal,
+    admission?: Admission): Promise<T> {
+    const requestId = admission?.requestId ?? crypto.randomUUID()
+    const owner = session && { worldId: session.worldId, playerId: session.playerId, expectedRevision: session.expectedRevision }
+    const response = await send('/api/' + route, {
+      method: 'POST', cache: 'no-store', mode: 'same-origin', redirect: 'error',
+      signal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),
+      headers: { 'Content-Type': 'application/json', ...(session && { Authorization: 'Bearer ' + session.sessionId }),
+        ...(admission && { 'X-Admission': admission.ticket }) },
+      body: JSON.stringify({ ...owner, ...fields, requestId }),
+    })
+    const result = await response.json()
+    signal.throwIfAborted()
+    if (!response.ok) {
+      const reason = new GameError(result.error, result.revision)
+      if (reason.message === 'STALE_REVISION' && session?.expectedRevision === owner?.expectedRevision) conflict = reason
+      throw reason
+    }
+    if (result.requestId !== requestId || !Number.isInteger(result.revision)) throw new GameError('INVALID_RESPONSE')
+    return result
+  }
+
+  async function sync(signal: AbortSignal, action: 'wake' | 'resync' | 'return' = 'wake') {
+    if (!session) {
+      grant ??= getGrant()
+      if (!grant) throw new GameError('NO_ADMISSION')
+      const { worldId, region } = grant
+      const result = await post<Guest>('guests', { worldId, region, expectedRevision: 0 }, signal, grant)
+      session = save({ worldId, playerId: result.guest.playerId, sessionId: result.sessionId, expectedRevision: result.revision })
+      grant = undefined
+    }
+    if (conflict) {
+      if (action !== 'resync' || conflict.revision === undefined) throw conflict
+      save({ ...session, expectedRevision: conflict.revision })
+      conflict = undefined
+    }
+    const check = () => post<Check>('session/check', {}, signal)
+    let current = await check()
+    if (!world || action === 'resync') {
+      world = await post<WorldConfig & Receipt>('world', {}, signal)
+      data = undefined
+    }
+    if (action === 'return') {
+      const region = world.map.openRegions[0]
+      if (!region) throw new GameError('NO_LANDING')
+      const result = await post<Receipt>('cities/return', { region }, signal)
+      save({ ...session, expectedRevision: result.revision })
+      data = undefined
+      current = await check()
+    }
+    if (!data) {
+      const source = new WorldData(world.map, async (area, abort) => {
+        const result = await post<Receipt & { chunks: Record<string, WorldCell[]> }>('world/aoi', { ...area }, abort)
+        return Object.values(result.chunks).flat()
+      })
+      const home = current.snapshot.cities.find(c => c.status === 'on_map')
+      if (home && home.x !== null && home.y !== null) {
+        await source.load(camera(world.map, { x: home.x, y: home.y }, 'near'), signal)
+      }
+      data = source
+    }
+    let delta: Delta
+    let mapChanged = false
+    do {
+      delta = await post<Delta>('offline/delta', { sinceRevision: cursor }, signal)
+      mapChanged ||= delta.events.some(event => event.kind.startsWith('map.'))
+      if (delta.nextRevision <= cursor) break
+      cursor = delta.nextRevision
+    } while (cursor < delta.revision)
+    let time = delta.serverNow
+    if (delta.productionDue) {
+      const receipt = await post<Receipt>('offline/catch-up', {}, signal)
+      save({ ...session, expectedRevision: receipt.revision })
+      current = await check()
+      time = current.serverNow
+      cursor = current.revision
+    }
+    return { ...project(current.snapshot, session.playerId), data, mapChanged,
+      timestamp: Date.parse(time), timezone: world.world_timezone }
+  }
+  return { sync }
+}

@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import manifest from '@kingdom/shared/asset-manifest.json'
 import { interpolate } from '../i18n/interpolate'
-import { hudCopy, zhTW } from '../i18n/zh-TW'
+import { hudCopy, mapCopy, zhTW } from '../i18n/zh-TW'
 import type { Building } from '../pixi/asset-loader'
 import type { mountCity } from '../pixi/city-scene'
 import { castleLabel, cityCoordinates, type HudCity } from './hud/hud-model'
@@ -11,7 +11,8 @@ import KsButton from './ui/KsButton.vue'
 import KsModal from './ui/KsModal.vue'
 import KsPanel from './ui/KsPanel.vue'
 
-const props = defineProps<{ city: HudCity, covered: boolean }>()
+const props = defineProps<{ city: HudCity, covered: boolean, live?: boolean, pending?: boolean }>()
+defineEmits<{ land: [] }>()
 const t = zhTW.innerCity
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
 const state = ref<'loading' | 'ready' | 'assets' | 'webgl'>('loading')
@@ -58,6 +59,10 @@ onBeforeUnmount(() => scene?.destroy())
         <h2>{{ city.name }} · {{ hudCopy.cityStatus.dormant }}</h2>
         <p>{{ castleLabel(city) }} · {{ cityCoordinates(city) }}</p>
         <p>{{ t.dormant }}</p>
+        <template v-if="live">
+          <p>{{ mapCopy.landing }}</p>
+          <KsButton variant="primary" :loading="pending" @click="$emit('land')">{{ mapCopy.land }}</KsButton>
+        </template>
       </KsPanel>
     </div>
     <div v-else-if="state === 'webgl' || state === 'assets'" class="city-cover" role="status">

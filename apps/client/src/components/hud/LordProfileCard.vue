@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { formatFullNumber, truncateDisplayName } from '../../display-format'
+import { formatCompactNumber, formatFullNumber, truncateDisplayName } from '../../display-format'
 import { interpolate } from '../../i18n/interpolate'
 import { hudCopy as t } from '../../i18n/zh-TW'
 import KsProgressBar from '../ui/KsProgressBar.vue'
@@ -9,20 +9,25 @@ import type { HudRuler } from './hud-model'
 
 const props = defineProps<{ ruler: HudRuler }>()
 const level = computed(() => interpolate(t.level, { level: props.ruler.level }))
-const experiencePercent = computed(() => {
-  const { exp, nextLevelExp } = props.ruler
-  if (nextLevelExp === null) return 100
-  return nextLevelExp > 0 && Number.isFinite(nextLevelExp) && Number.isFinite(exp) ?
-    Math.min(exp / nextLevelExp, 1) * 100 : 0
+const prestigePercent = computed(() => {
+  const { prestige, nextPrestige } = props.ruler
+  if (nextPrestige === null) return 100
+  return nextPrestige !== undefined && nextPrestige > 0 && Number.isFinite(nextPrestige) && Number.isFinite(prestige) ?
+    Math.min(prestige / nextPrestige, 1) * 100 : 0
 })
-const experienceDetails = computed(() => {
-  const { exp, nextLevelExp } = props.ruler
-  const current = formatFullNumber(exp)
-  return nextLevelExp === null ? interpolate(t.experienceMax, { current }) :
-    interpolate(t.experienceExact, { current, next: formatFullNumber(nextLevelExp) })
+const prestigeDetails = computed(() => {
+  const { prestige, nextPrestige } = props.ruler
+  const current = formatFullNumber(prestige)
+  return nextPrestige === null ? interpolate(t.prestigeMax, { current }) :
+    interpolate(t.prestigeExact, { current, next: nextPrestige === undefined ? '—' : formatFullNumber(nextPrestige) })
+})
+const amount = computed(() => {
+  const { prestige, nextPrestige } = props.ruler
+  if (nextPrestige === null) return t.maxLevel
+  return formatCompactNumber(prestige) + '/' + (nextPrestige === undefined ? '—' : formatCompactNumber(nextPrestige))
 })
 const rulerDetails = computed(() => interpolate(t.rulerDetails, {
-  name: props.ruler.name, guild: props.ruler.guildName ?? t.noGuild, experience: experienceDetails.value,
+  name: props.ruler.name, guild: props.ruler.guildName ?? t.noGuild, prestige: prestigeDetails.value,
 }))
 </script>
 
@@ -31,9 +36,11 @@ const rulerDetails = computed(() => interpolate(t.rulerDetails, {
     <span class="portrait"><HudIcon name="ruler" asset-id="ui.portrait.ruler" /></span>
     <div class="ruler">
       <strong class="ruler-name ks-ellipsis">{{ truncateDisplayName(ruler.name, 8) }}</strong>
-      <KsProgressBar :label="level + ' · ' + t.experience" :value="experiencePercent" :value-text="experienceDetails" compact>
-        <span class="ruler-level ks-numeric">{{ level }}</span>
-      </KsProgressBar>
+      <div class="ruler-stats ks-numeric">
+        <span class="ruler-level">{{ level }}</span>
+        <span class="ruler-prestige ks-ellipsis">{{ amount }}</span>
+      </div>
+      <KsProgressBar :label="level + ' · ' + t.prestige" :value="prestigePercent" :value-text="prestigeDetails" compact />
     </div>
   </section>
 </template>
@@ -59,18 +66,15 @@ const rulerDetails = computed(() => interpolate(t.rulerDetails, {
   font-size: 32px;
 }
 .portrait > .hud-icon[data-icon-track="painted"] { inline-size: 100% }
-.ruler { display: grid; gap: 2px; min-width: 0 }
-.ruler-name { max-inline-size: 8em; font-size: var(--ks-font-md); line-height: 22px; color: var(--ks-gold-bright) }
-.ruler-level {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  font: bold var(--ks-font-sm)/1 ui-monospace, monospace;
+.ruler { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0 }
+.ruler-name { max-inline-size: 8em; font-size: var(--ks-font-md); line-height: 20px; color: var(--ks-gold-bright) }
+.ruler-stats {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ks-space-1);
+  font: bold var(--ks-font-xs)/14px ui-monospace, monospace;
   font-variant-numeric: var(--ks-font-numeric);
   color: var(--ks-text-primary);
-  -webkit-text-stroke: 3px var(--ks-bg-obsidian);
-  paint-order: stroke fill;
-  text-shadow: 0 1px 2px var(--ks-bg-obsidian);
 }
+.ruler-prestige { color: var(--ks-gold-bright) }
 </style>

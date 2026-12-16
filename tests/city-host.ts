@@ -35,7 +35,9 @@ export function installCityHost() {
     return { width, height, close }
   })
   vi.stubGlobal('HTMLElement', class {})
-  vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '' }))
+  const tokens = readFileSync('apps/client/src/styles/tokens.css', 'utf8')
+  const palette = new Map([...tokens.matchAll(/(--ks-[\w-]+):\s*([^;]+);/g)].map(m => [m[1]!, m[2]!]))
+  vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: (key: string) => palette.get(key) ?? '' }))
   vi.stubGlobal('document', Object.assign(new EventTarget(), {
     hidden: false,
     getElementById: () => null,
@@ -43,7 +45,8 @@ export function installCityHost() {
       getContext() {
         return {
           canvas: this, scale() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {},
-          fill() {}, stroke() {}, fillText() {}, fillRect() {}, drawImage() {},
+          fill() {}, stroke() {}, fillText() {}, fillRect() {}, drawImage() {}, ellipse() {}, clearRect() {},
+          strokeRect() {}, roundRect() {}, measureText: (value: string) => ({ width: value.length * 12 }),
           createRadialGradient: () => ({ addColorStop() {} }),
         }
       },

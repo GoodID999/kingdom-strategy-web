@@ -5,8 +5,12 @@ import { nextPreviewReset } from '../designer-panel'
 import { interpolate } from '../i18n/interpolate'
 import { designerCopy as t } from '../i18n/zh-TW'
 import KsButton from './ui/KsButton.vue'
+import { activeCityTextures, activeWorldTextures } from '../pixi/asset-loader'
+import type { WorldData } from '../pixi/world-map-model'
 
-const props = defineProps<{ lastSync: string, now: number, inHud?: boolean, cityCount?: number }>()
+const props = defineProps<{
+  lastSync: string, now: number, inHud?: boolean, cityCount?: number, world?: WorldData, live?: boolean, connection?: string
+}>()
 const emit = defineEmits<{
   cityCount: [count: number]
   grant: [amount: number]
@@ -59,7 +63,9 @@ function spawn() {
       {{ inHud ? '⚙' : t.title }}
     </KsButton>
     <div v-if="open" id="designer-controls" class="designer__controls" :aria-label="t.title">
-      <p class="designer__muted">{{ t.preview }}</p>
+      <p class="designer__muted">{{ live ? t.live : t.preview }} · {{ connection }}</p>
+      <p v-if="world">{{ t.chunks }} {{ world.count }} · {{ t.textures }} {{ activeCityTextures() + activeWorldTextures() }}</p>
+      <template v-if="!live">
       <section v-if="inHud">
         <h2>{{ t.castleCount }}</h2>
         <div class="designer__row">
@@ -99,6 +105,7 @@ function spawn() {
         </div>
         <KsButton size="sm" type="submit">{{ t.spawn }}</KsButton>
       </form>
+      </template>
       <section>
         <h2>{{ t.connection }}</h2>
         <div class="designer__row">

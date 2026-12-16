@@ -37,6 +37,13 @@
   --ks-font-numeric: tabular-nums;
 
   --ks-bg-floating: #272d39;
+  --ks-map-grass: #657637;
+  --ks-map-pine: #244832;
+  --ks-map-leaf: #B2B951;
+  --ks-map-earth: #725137;
+  --ks-map-sea: #253C40;
+  --ks-map-stone: #CFBA94;
+  --ks-map-roof: #315272;
   --ks-bg-scrim: rgb(5 7 11 / 68%);
   --ks-icon-mist: #C8CDD5;
   --ks-success-bg: color-mix(in srgb, var(--ks-rarity-uncommon) 17%, var(--ks-bg-panel));

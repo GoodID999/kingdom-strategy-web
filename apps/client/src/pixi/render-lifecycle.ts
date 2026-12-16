@@ -1,10 +1,23 @@
 import { Container } from 'pixi.js'
 
-export function createCityStage() {
+function createLayers() {
   const stage = new Container({ sortableChildren: true })
   function layer(label: string, zIndex: number) {
     return stage.addChild(new Container({ label, zIndex, sortableChildren: label === 'buildings' }))
   }
+  return { stage, layer }
+}
+
+export function createWorldStage() {
+  const { stage, layer } = createLayers()
+  return {
+    stage, terrain: layer('terrain', 0), grid: layer('grid', 1), entities: layer('entities', 2),
+    selection: layer('selection', 3), vfx: layer('vfx', 4), labels: layer('labels', 5),
+  }
+}
+
+export function createCityStage() {
+  const { stage, layer } = createLayers()
   return {
     stage,
     terrain: layer('terrain', 0),

@@ -1,7 +1,7 @@
 import { Sprite, type Texture } from 'pixi.js'
 import { interpolate } from '../i18n/interpolate'
 import { hudCopy, zhTW } from '../i18n/zh-TW'
-import type { Building, CityTextures, Rect } from './asset-loader'
+import type { Building, SceneTextures, Rect } from './asset-loader'
 import type { createCityStage } from './render-lifecycle'
 
 type Layers = ReturnType<typeof createCityStage>
@@ -13,7 +13,7 @@ function sprite(texture: Texture, rect: Rect) {
   return item
 }
 
-export function buildCitySprites(layers: Layers, textures: CityTextures,
+export function buildCitySprites(layers: Layers, textures: SceneTextures,
   parts: { building: Building, body: Texture, shadow: Texture }[]) {
   const styles = getComputedStyle(document.documentElement)
   const token = (name: string) => styles.getPropertyValue('--ks-' + name).trim()

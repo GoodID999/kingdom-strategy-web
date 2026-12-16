@@ -12,8 +12,8 @@ export interface HudRuler {
   name: string
   guildName?: string
   level: number
-  exp: number
-  nextLevelExp: number | null
+  prestige: number
+  nextPrestige?: number | null
 }
 
 export interface QueueJob {
@@ -45,6 +45,7 @@ export interface HudCity {
 }
 
 export function cityCoordinates(city: HudCity) {
+  if (city.status === 'dormant' && !Number.isFinite(city.x)) return t.cityStatus.dormant
   return interpolate(city.status === 'dormant' ? t.lastCoordinates : t.coordinates, { x: city.x, y: city.y })
 }
 
@@ -97,7 +98,7 @@ export function createHudPreview(now: number) {
       },
     }
   })
-  const ruler: HudRuler = { ...t.previewRuler, level: 1, exp: 320, nextLevelExp: 800 }
+  const ruler: HudRuler = { ...t.previewRuler, level: 1, prestige: 320, nextPrestige: 800 }
   return { cities, ruler, wallet: { gold: 987_654, gem: 320 } }
 }
 

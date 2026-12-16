@@ -16,7 +16,11 @@ export async function readWorld(pool: Pool | PoolClient, clock: GameClock, world
             json_build_object('width', map_width, 'height', map_height, 'regionWidth', region_width,
                               'regionHeight', region_height, 'openRegions', open_regions,
                               'chunkWidth', coalesce(chunk_width, region_width),
-                              'chunkHeight', coalesce(chunk_height, region_height)) AS map
+                              'chunkHeight', coalesce(chunk_height, region_height),
+                              'regions', ARRAY(SELECT row_to_json(r) FROM (
+                                SELECT DISTINCT region_id AS id, region_x AS x, region_y AS y
+                                FROM open_map_cells WHERE world_id = $1 ORDER BY y,x,id
+                              ) r)) AS map
        FROM worlds WHERE world_id = $1`,
     [worldId],
   )

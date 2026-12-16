@@ -16,7 +16,7 @@ defineProps<{ city: HudCity, gold: number }>()
       <template #icon><HudIcon name="gold" asset-id="ui.resource.gold" /></template>
     </KsResourceBadge>
     <KsResourceBadge v-for="kind in resourceKinds" :key="kind" :resource="kind"
-      v-bind="city.resources[kind]" :is-full="city.resources[kind].value >= city.resources[kind].capacity">
+      v-bind="city.resources[kind]" :is-full="city.resources[kind].capacity > 0 && city.resources[kind].value >= city.resources[kind].capacity">
       <template #icon><HudIcon :name="kind" :asset-id="'ui.resource.' + kind" /></template>
     </KsResourceBadge>
     <div class="population ks-numeric">

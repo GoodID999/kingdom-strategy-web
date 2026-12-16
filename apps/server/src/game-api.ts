@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import type { GameClock } from '@kingdom/shared'
+import type { GameClock, PlayerSnapshot } from '@kingdom/shared'
 import { createAdmissions } from './admissions.ts'
 import type { openConnections } from './connections.ts'
 import { inTransaction, readWorld, type PlayerRequest } from './database.ts'
@@ -113,7 +113,26 @@ export function registerGameApi(
       const meta = { requestId: request.requestId, revision: current.revision, serverNow: clock.now().toISOString() }
       if (kind === 'world') return { ...meta, ...await readWorld(db, clock, request.worldId) }
       if (area) return { ...meta, chunks: await readWindow(db, clock, request, area) }
-      return { ...meta, expiresAt: current.expires_at.toISOString() }
+      const owner = [request.worldId, request.playerId]
+      const cities = await db.query(
+        `SELECT t.city_id AS id, t.account_slot AS slot, t.city_id = p.main_city_id AS capital,
+                t.city_map_status AS status, c.x, c.y, t.population, t.population_capacity AS capacity
+           FROM cities t JOIN players p USING (world_id,player_id)
+           LEFT JOIN map_cells c ON c.world_id = t.world_id AND c.cell_id = t.cell_id
+          WHERE t.world_id = $1 AND t.player_id = $2 ORDER BY capital DESC, slot`, owner)
+      const balances = await db.query(
+        `SELECT a.city_id AS city, a.asset_key AS key, a.balance, r.capacity,
+                trunc(60 * r.rate_numerator / r.rate_denominator) AS hourly
+           FROM asset_balances a LEFT JOIN resource_production r USING (world_id,asset_id)
+          WHERE a.world_id = $1 AND a.player_id = $2 AND a.bucket IN ('currency','renown','resource')`, owner)
+      const jobs = await db.query(
+        `SELECT job_id AS id, city_id AS city, kind, started_at AS started, ends_at AS ends
+           FROM city_jobs WHERE world_id = $1 AND player_id = $2 AND completed_at IS NULL
+            AND started_at IS NOT NULL ORDER BY queued_at, job_id`, owner)
+      const snapshot: PlayerSnapshot = {
+        level: current.level, cities: cities.rows, balances: balances.rows, jobs: jobs.rows,
+      }
+      return { ...meta, expiresAt: current.expires_at.toISOString(), snapshot }
     })
   }
   api.post<{ Body: Owner }>('/session/check', schema(owner), async req => query(player(req), 'session'))

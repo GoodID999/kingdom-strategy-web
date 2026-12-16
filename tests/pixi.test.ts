@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import manifest from '@kingdom/shared/asset-manifest.json'
 import { assetUrl } from '../apps/client/src/assets.ts'
-import { activeCityTextures, checkSize, CityTextures, loadScene } from '../apps/client/src/pixi/asset-loader.ts'
+import { activeCityTextures, checkSize, SceneTextures, loadScene } from '../apps/client/src/pixi/asset-loader.ts'
 import { bindCamera } from '../apps/client/src/pixi/camera.ts'
 import { createCityStage, createRenderLoop } from '../apps/client/src/pixi/render-lifecycle.ts'
 import { cityFile, dimensions, mockCityCanvas } from './city-host.ts'
@@ -45,7 +45,7 @@ it('rejects duplicate buildings, stale hashes, shifted anchors and oversized dec
 })
 
 it('closes oversized bitmaps and late decodes after cancellation without registering a texture', async () => {
-  const textures = new CityTextures()
+  const textures = new SceneTextures()
   const close = vi.fn()
   vi.stubGlobal('fetch', async () => new Response(''))
   const decode = vi.fn(async () => ({ width: 2049, height: 1, close }))

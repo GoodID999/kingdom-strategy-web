@@ -26,10 +26,9 @@ const displayTime = computed(() => props.remainingSeconds === undefined ? undefi
         <span v-if="displayTime" :aria-label="interpolate(t.ui.timeLeft, { time: displayTime })">{{ displayTime }}</span>
       </span>
     </div>
-    <div class="ks-progress__track" :class="{ 'ks-progress__track--labeled': $slots.default }"
+    <div class="ks-progress__track"
       role="progressbar" :aria-label="label" :aria-valuenow="percent" :aria-valuetext="valueText">
       <div class="ks-progress__fill" :style="{ width: percent + '%' }" />
-      <slot />
     </div>
   </div>
 </template>
@@ -55,7 +54,6 @@ const displayTime = computed(() => props.remainingSeconds === undefined ? undefi
   color: var(--ks-text-secondary);
 }
 .ks-progress__track { overflow: hidden; height: 6px; border-radius: 9px; background: var(--ks-bg-recessed) }
-.ks-progress__track--labeled { position: relative; height: 20px; border: var(--ks-hud-frame) }
 .ks-progress__fill { height: 100%; background: var(--ks-progress-color); transition: width var(--ks-transition-fast) }
 .ks-progress[data-compact="true"]:is(:not([data-tone]), [data-tone="gold"]) .ks-progress__fill {
   background: linear-gradient(90deg, var(--ks-gold-primary), var(--ks-gold-bright));

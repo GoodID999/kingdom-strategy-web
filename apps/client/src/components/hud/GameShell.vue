@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { interpolate } from '../../i18n/interpolate'
 import { hudCopy as t } from '../../i18n/zh-TW'
+import { camera, previewWorld, type Scale, type WorldData } from '../../pixi/world-map-model'
+import type { Rect } from '../../pixi/asset-loader'
+import WorldMapCanvas from '../WorldMapCanvas.vue'
 import MorningstarCityCanvas from '../MorningstarCityCanvas.vue'
 import KsButton from '../ui/KsButton.vue'
 import KsModal from '../ui/KsModal.vue'
@@ -24,8 +27,14 @@ const props = defineProps<{
   ruler: HudRuler
   wallet: { gold: number, gem: number }
   now: number
+  world?: WorldData
+  refresh?: number
+  wake?: number
+  live?: boolean
+  pending?: boolean
+  message?: string
 }>()
-const emit = defineEmits<{ select: [cityId: string] }>()
+const emit = defineEmits<{ select: [cityId: string], land: [], error: [reason: unknown] }>()
 
 const scene = ref<Scene>('castle')
 const scenes = [
@@ -54,9 +63,26 @@ function notify(message: string) {
   toasts.value = [...toasts.value.slice(-2), { id: ++sequence, message, tone: 'info' }]
 }
 
-function locate() {
-  notify(interpolate(t.located, { city: props.city.name, coordinates: cityCoordinates(props.city) }))
+const mapCanvas = useTemplateRef<InstanceType<typeof WorldMapCanvas>>('mapCanvas')
+const openedAt = props.now
+const data = computed(() => props.world ?? previewWorld(props.cities, openedAt))
+const home = computed(() => props.city.status === 'on_map' ? props.city :
+  props.cities.find(c => c.status === 'on_map') ?? { x: 0, y: 0 })
+const scale = ref<Scale>('near')
+const view = shallowRef(camera(data.value.map, home.value, scale.value))
+function viewport(rect: Rect, mode: Scale) {
+  scale.value = mode
+  view.value = rect
 }
+function zoom(mode: Scale) {
+  scale.value = mode
+  mapCanvas.value?.zoom(mode)
+}
+const sceneKey = ref(0)
+watch([data, scene, () => props.city.id], () => {
+  viewport(camera(data.value.map, home.value, 'near'), 'near')
+  sceneKey.value++
+})
 
 async function queueAction(_cityId: string, _jobId: string, action: QueueAction) {
   notify(interpolate(t.queuePreview, { action: t[action] }))
@@ -77,8 +103,11 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
         </KsPanel>
       </div>
       <slot v-else name="scene" :mode="scene" :city="city">
-        <MorningstarCityCanvas v-if="scene === 'castle'" :key="city.status" :city="city" :covered="modalOpen" />
-        <div v-else class="world-preview">{{ t.scenes.world }}</div>
+        <MorningstarCityCanvas v-if="scene === 'castle'" :key="city.status" :city="city" :covered="modalOpen"
+          :live="live" :pending="pending" @land="emit('land')" />
+        <WorldMapCanvas v-else ref="mapCanvas" :key="sceneKey" :data="data" :cities="cities" :home="home"
+          :ruler="ruler.name" :now="now" :covered="modalOpen" :refresh="refresh" :wake="wake"
+          @viewport="viewport" @notify="notify" @error="emit('error', $event)" />
       </slot>
     </section>
 
@@ -101,7 +130,8 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
         <HudIcon :name="item" />{{ t.destinations[item] }}
       </KsButton>
     </nav>
-    <WorldMapControls v-else-if="scene === 'world'" :city="city" @locate="locate" />
+    <WorldMapControls v-else-if="scene === 'world'" :city="city" :cities="cities" :map="data.map" :view="view"
+      :scale="scale" @zoom="zoom" @locate="(point, jump) => mapCanvas?.locate(point, jump)" @notify="notify" />
 
     <KsButton class="quick-quest" @click="openDestination('quests')">
       <HudIcon name="quests" />{{ quickQuest }}<HudIcon class="quick-quest__arrow" name="right" />
@@ -111,9 +141,10 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
         <HudIcon name="message" />{{ t.messages }}
         <slot name="status" />
       </div>
-      <p><span>{{ t.system }}</span>{{ t.noMessages }}</p>
+      <p v-if="message" role="alert">{{ message }}</p>
+      <p v-else><span>{{ t.system }}</span>{{ t.noMessages }}</p>
     </KsPanel>
-    <BottomNavBar :gem="wallet.gem" :reward-ready="true" :active="modalOpen ? destination : undefined" @open="openDestination" />
+    <BottomNavBar :gem="wallet.gem" :reward-ready="!live" :active="modalOpen ? destination : undefined" @open="openDestination" />
 
     <KsModal v-model="modalOpen" :title="t.destinations[destination]">
       <div v-if="destination === 'shop'" class="wallet">
@@ -149,7 +180,6 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
   background: radial-gradient(ellipse at center, var(--ks-bg-card), var(--ks-bg-obsidian));
 }
 .canvas[data-scene=world] { background: radial-gradient(ellipse at 35% 47%, var(--ks-bg-panel), var(--ks-bg-recessed)) }
-.world-preview { height: 100%; display: grid; place-items: center; color: var(--ks-text-secondary) }
 .game-shell :deep(.hud-frame) {
   z-index: var(--ks-z-hud);
   border: var(--ks-hud-frame);
@@ -257,6 +287,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
   color: var(--ks-gold-bright);
 }
 .messages p { display: flex; gap: var(--ks-space-4); padding-block: var(--ks-space-2) }
+.messages p[role=alert] { padding-block: 2px; line-height: 16px; color: var(--ks-warning-text) }
 .messages p span { color: var(--ks-gold-primary) }
 .wallet { display: flex; flex-wrap: wrap; gap: var(--ks-space-2); margin-bottom: var(--ks-space-3) }
 @media (hover: none) {

@@ -73,12 +73,20 @@ export async function loadScene(signal: AbortSignal) {
 export type Building = Awaited<ReturnType<typeof loadScene>>['buildings'][number]
 
 const counts: [number, number, number, number] = [0, 0, 0, 0]
+const worldCounts: typeof counts = [0, 0, 0, 0]
+export function activeWorldTextures() {
+  return worldCounts.reduce((sum, n) => sum + n, 0)
+}
 export function activeCityTextures(tier?: Tier) {
   return tier === undefined ? counts.reduce((sum, n) => sum + n, 0) : counts[tier]
 }
 
 // Scene-owned sources bypass Pixi's shared URL cache.
-export class CityTextures {
+export class SceneTextures {
+  private readonly totals: typeof counts
+  constructor(owner: 'city' | 'world' = 'city') {
+    this.totals = owner === 'city' ? counts : worldCounts
+  }
   private readonly owned = new Set<Texture>()
   private readonly requests = new AbortController()
 
@@ -86,10 +94,10 @@ export class CityTextures {
 
   private track(tier: Tier, texture: Texture) {
     this.owned.add(texture)
-    counts[tier]++
+    this.totals[tier]++
     texture.once('destroy', () => {
       this.owned.delete(texture)
-      counts[tier]--
+      this.totals[tier]--
     })
     return texture
   }

@@ -28,7 +28,8 @@ it('keeps all client Chinese copy in the zh-TW dictionary', async () => {
 it('uses the approved guild terminology in client source and the localized dictionary', async () => {
   const src = 'apps/client/src'
   const files = (await readdir(src, { recursive: true })).filter(file => /\.(ts|css|vue)$/.test(file))
-  for (const file of files) expect(await readFile(join(src, file), 'utf8'), file).not.toContain('聯盟')
+  for (const file of files) expect(await readFile(join(src, file), 'utf8'), file)
+    .not.toMatch(/聯盟|\u7d93\u9a57|experience|nextLevelExp/i)
   expect(await readFile(join(src, 'i18n/zh-TW.ts'), 'utf8')).toContain('公會')
 })
 
@@ -70,7 +71,8 @@ it('keeps HUD colors in tokens and countdowns free of direct wall time reads', a
   const pixi = join(root, 'pixi')
   const files = [...(await readdir(hud)).map(file => join(hud, file)),
     ...(await readdir(pixi)).map(file => join(pixi, file)), join(root, 'components/MorningstarCityCanvas.vue'),
-    join(root, 'App.vue'), join(root, 'hud-clock.ts'), join(root, 'components/DesignerDebugDrawer.vue')]
+    join(root, 'App.vue'), join(root, 'hud-clock.ts'), join(root, 'components/DesignerDebugDrawer.vue'),
+    join(root, 'components/WorldMapCanvas.vue'), join(root, 'api/game-client.ts')]
   for (const file of files) {
     const source = await readFile(file, 'utf8')
     expect(source, file).not.toMatch(/#[\da-f]{3,8}\b/i)
@@ -105,7 +107,9 @@ it('locks every visual specification token, retains the eight z-index levels and
     return css
   }))
   const usages = styles.join('\n')
-  const unused = actual.map(([key]) => key).filter(key => key !== '--ks-z-tooltip' && !usages.includes('var(' + key + ')'))
+  const art = await readFile(join(root, 'pixi/world-map-art.ts'), 'utf8')
+  const unused = actual.map(([key]) => key).filter(key => key !== '--ks-z-tooltip' && !usages.includes('var(' + key + ')')
+    && !art.includes("token('" + key.slice(5) + "')"))
   expect(unused).toEqual([])
 })
 
