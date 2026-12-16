@@ -1,10 +1,35 @@
-import { createRenderer, h, nextTick, ref } from 'vue'
+import { createRenderer, h, nextTick, reactive, ref } from 'vue'
 import { expect, it, vi } from 'vitest'
+import type assetManifest from '@kingdom/shared/asset-manifest.json'
+import KsActionFeedback from '../apps/client/src/components/ui/KsActionFeedback.vue'
 import KsButton from '../apps/client/src/components/ui/KsButton.vue'
+import KsItemSlot from '../apps/client/src/components/ui/KsItemSlot.vue'
+import KsNameLabel from '../apps/client/src/components/ui/KsNameLabel.vue'
+import KsPanel from '../apps/client/src/components/ui/KsPanel.vue'
+import KsTabs from '../apps/client/src/components/ui/KsTabs.vue'
+import type { UiState } from '../apps/client/src/components/ui/ui-state.ts'
+import BottomNavBar from '../apps/client/src/components/hud/BottomNavBar.vue'
+import GameShell from '../apps/client/src/components/hud/GameShell.vue'
+import HudIcon from '../apps/client/src/components/hud/HudIcon.vue'
+import CityQueues from '../apps/client/src/components/hud/CityQueues.vue'
+import { createHudPreview } from '../apps/client/src/components/hud/hud-model.ts'
+import { createHudClock } from '../apps/client/src/hud-clock.ts'
 import { formatCompactNumber, formatDuration, formatFullNumber, truncateDisplayName } from '../apps/client/src/display-format.ts'
 import { nextPreviewReset } from '../apps/client/src/designer-panel.ts'
 import { interpolate } from '../apps/client/src/i18n/interpolate.ts'
-import { zhTW as t } from '../apps/client/src/i18n/zh-TW.ts'
+import { hudCopy, zhTW as t } from '../apps/client/src/i18n/zh-TW.ts'
+
+vi.mock('@kingdom/shared/asset-manifest.json', async importOriginal => {
+  const { default: manifest } = await importOriginal<{ default: typeof assetManifest }>()
+  return {
+    default: {
+      ...manifest,
+      assets: [...manifest.assets, {
+        id: 'ui.item.test-fixture', path: '/assets/ui/test-fixture.webp', bytes: 1, sha256: 'a'.repeat(64),
+      }],
+    },
+  }
+})
 
 it.each([
   [0, '0'], [9_999, '9,999'], [10_000, '10K'], [12_999, '12.9K'],
@@ -48,17 +73,25 @@ it('finds the next Taipei midnight and strictly future Friday recruitment reset'
 
 interface HostNode {
   tag: string
+  text?: string
   props: Record<string, unknown>
   children: HostNode[]
   parent?: HostNode
+  focus: () => void
+  querySelector: () => null
 }
-const node = (tag: string): HostNode => ({ tag, props: {}, children: [] })
+const node = (tag: string, text?: string): HostNode => ({ tag, text, props: {}, children: [], focus() {}, querySelector: () => null })
+const teleportBody = node('body')
 const renderer = createRenderer<HostNode, HostNode>({
-  createElement: node,
-  createText: () => node('#text'),
-  createComment: () => node('#comment'),
-  setText() {},
-  setElementText() {},
+  createElement: tag => node(tag),
+  createText: text => node('#text', text),
+  createComment: text => node('#comment', text),
+  querySelector: () => teleportBody,
+  setText(element, text) { element.text = text },
+  setElementText(element, text) {
+    element.text = text
+    element.children = []
+  },
   patchProp: (element, key, _old, value) => { element.props[key] = value },
   insert(element, parent, anchor) {
     const index = anchor ? parent.children.indexOf(anchor) : parent.children.length
@@ -118,4 +151,518 @@ it('mounts KsButton and rejects same-tick repeats, loading events and disabled e
   } finally {
     app.unmount()
   }
+})
+
+function content(element: HostNode): string {
+  if (element.tag === '#comment') return ''
+  return (element.text ?? '') + element.children.map(content).join('')
+}
+
+function elements(element: HostNode): HostNode[] {
+  return [element, ...element.children.flatMap(elements)]
+}
+
+function byId(root: HostNode, id: string) {
+  return elements(root).find(element => element.props.id === id)!
+}
+
+function byClass(root: HostNode, name: string) {
+  return elements(root).filter(element => String(element.props.class).split(' ').includes(name))
+}
+
+function press(button: HostNode) {
+  const click = button.props.onClick as (event: Event) => void
+  click(new Event('click', { cancelable: true }))
+}
+
+function buttonWith(root: HostNode, label: string) {
+  return elements(root).find(element => element.tag === 'button' && content(element).includes(label))!
+}
+
+it.each(['common', 'uncommon', 'rare', 'epic', 'legendary'] as const)('renders a %s item with a name, enhancement and quantity one', rarity => {
+  const root = node('root')
+  const item = { assetId: 'ui.item.helmet', fallback: 'helmet' as const, rarity, enhancement: 5, quantity: 1n }
+  const app = renderer.createApp({ render: () => h(KsItemSlot, { label: t.ui.rarity[rarity], item }) })
+  app.mount(root)
+  try {
+    const slot = byClass(root, 'ks-item-slot')[0]!
+    expect(slot.props['data-rarity']).toBe(rarity)
+    expect(slot.props['aria-label']).toContain(interpolate(t.ui.quantity, { value: 1 }))
+    expect(byClass(slot, 'ks-item-slot__level').map(content)).toEqual(['+5'])
+    expect(byClass(slot, 'ks-item-slot__quantity').map(content)).toEqual(['1'])
+  } finally {
+    app.unmount()
+  }
+})
+
+it('uses a low-contrast silhouette for an empty slot and keeps its overlay readable', () => {
+  const root = node('root')
+  const app = renderer.createApp({ render: () => h(KsItemSlot, { label: t.ui.emptySlot, state: 'disabled' }) })
+  app.mount(root)
+  try {
+    expect(root.children[0]!.props['data-rarity']).toBeUndefined()
+    expect(byClass(root, 'ks-item-slot__silhouette')[0]!.props['data-icon-track']).toBe('line')
+    expect(byClass(root, 'ks-item-slot__lock')).toHaveLength(1)
+    expect(byClass(root, 'ks-item-slot__quantity')).toHaveLength(0)
+  } finally {
+    app.unmount()
+  }
+})
+
+it('exposes the six-state matrix across the five reusable components', async () => {
+  vi.useFakeTimers()
+  const root = node('root')
+  const state = ref<UiState>('default')
+  const click = vi.fn()
+  const app = renderer.createApp({
+    render: () => h('main', [
+      h(KsButton, { state: state.value, disabledReason: t.ui.insufficientGold, onClick: click }),
+      h(KsTabs, { state: state.value, label: t.city, items: [{ id: 'one', label: t.city }], modelValue: 'one' }),
+      h(KsPanel, { state: state.value }, () => '987,654'),
+      h(KsItemSlot, { state: state.value, label: t.ui.emptySlot }),
+      h(KsActionFeedback, { state: state.value }),
+    ]),
+  })
+  app.mount(root)
+  try {
+    for (const next of Object.keys(t.ui.states) as UiState[]) {
+      state.value = next
+      await nextTick()
+      const [button, tabs, panel, , feedback] = root.children[0]!.children
+      expect(root.children[0]!.children.map(el => el.props['data-state'])).toEqual(Array(5).fill(next))
+      const tab = buttonWith(tabs!, t.city)
+      expect(tab.props['data-state']).toBe(next === 'default' ? 'selected' : next)
+      expect(button!.props.disabled).toBe(next === 'submitting' || next === 'disabled')
+      expect(tab.props.disabled).toBe(button!.props.disabled)
+      if (button!.props.disabled) press(button!)
+      expect(content(panel!)).toContain('987,654')
+      expect(content(feedback!)).toContain(t.ui.states[next])
+      if (next === 'disabled') {
+        expect(content(button!)).toContain(t.ui.insufficientGold)
+        expect(byClass(button!, 'hud-icon')[0]!.props['data-icon-track']).toBe('line')
+      }
+      if (next === 'submitting') {
+        expect(byClass(button!, 'ks-spinner')).toHaveLength(1)
+        expect(byClass(feedback!, 'ks-flow')).toHaveLength(1)
+      }
+    }
+    expect(click).not.toHaveBeenCalled()
+  } finally {
+    app.unmount()
+    vi.useRealTimers()
+  }
+})
+
+it('keeps safe retry visible until dismissed, and only auto-hides success', async () => {
+  vi.useFakeTimers()
+  const root = node('root')
+  const state = ref<UiState>('retryable')
+  const retry = vi.fn(() => { state.value = 'submitting' })
+  const dismiss = vi.fn()
+  const app = renderer.createApp({
+    render: () => h(KsActionFeedback, { state: state.value, onRetry: retry, onDismiss: dismiss }),
+  })
+  app.mount(root)
+  try {
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(content(root)).toContain('重試不會重複扣款')
+    const retryButton = buttonWith(root, t.ui.safeRetry)
+    press(retryButton)
+    press(retryButton)
+    await nextTick()
+    expect(retry).toHaveBeenCalledTimes(1)
+    expect(content(root)).toContain(t.ui.states.submitting)
+    state.value = 'success'
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(2_999)
+    expect(content(root)).toContain(t.ui.states.success)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(byClass(root, 'ks-action-feedback')).toHaveLength(0)
+    state.value = 'retryable'
+    await nextTick()
+    press(elements(root).find(el => el.props['aria-label'] === t.ui.close)!)
+    await nextTick()
+    expect(dismiss).toHaveBeenCalledTimes(1)
+    expect(byClass(root, 'ks-action-feedback')).toHaveLength(0)
+  } finally {
+    app.unmount()
+    vi.useRealTimers()
+  }
+})
+
+it('renders a system SVG, resolves an approved painted ID, and falls back for missing or failed images', async () => {
+  const root = node('root')
+  const app = renderer.createApp({
+    render: () => h('div', [
+      h(HudIcon, { name: 'lock' }),
+      h(HudIcon, { name: 'ruler', assetId: 'ui.portrait.ruler' }),
+      h(HudIcon, { name: 'helmet', assetId: 'ui.item.test-fixture' }),
+    ]),
+  })
+  app.mount(root)
+  try {
+    const icons = () => byClass(root, 'hud-icon')
+    expect(icons().map(el => [el.tag, el.props['data-icon-track']])).toEqual([
+      ['svg', 'line'], ['svg', 'painted-fallback'], ['span', 'painted'],
+    ])
+    const img = icons()[2]!.children[0]!
+    expect(img.props.src).toBe('/assets/ui/test-fixture.webp?hash=aaaaaaaaaaaa')
+    const onError = img.props.onError as (event: { currentTarget: { getAttribute: () => unknown } }) => void
+    onError({ currentTarget: { getAttribute: () => img.props.src } })
+    await nextTick()
+    expect(icons()[2]!.props['data-icon-track']).toBe('painted-fallback')
+  } finally {
+    app.unmount()
+  }
+})
+
+it('marks the active destination and reads reward and unread badges from shared values', () => {
+  const root = node('root')
+  const app = renderer.createApp({
+    render: () => h(BottomNavBar, { gem: 320, active: 'reports', unreadReports: 3, rewardReady: true }),
+  })
+  app.mount(root)
+  try {
+    const reports = buttonWith(root, hudCopy.destinations.reports)
+    expect(reports.props['data-state']).toBe('selected')
+    expect(reports.props['aria-pressed']).toBe(true)
+    expect(byClass(reports, 'unread')).toHaveLength(1)
+    expect(content(reports)).toContain(interpolate(hudCopy.unreadReports, { count: 3 }))
+    expect(byClass(root, 'reward')).toHaveLength(1)
+    expect(elements(root).filter(el => el.props['data-icon-track'] === 'painted-fallback')).toHaveLength(9)
+  } finally {
+    app.unmount()
+  }
+})
+
+function mountHud(count = 8) {
+  const root = node('root')
+  const now = ref(100_000)
+  const preview = reactive(createHudPreview(now.value))
+  const selected = ref(preview.cities[0]!)
+  const ruler = ref(preview.ruler)
+  const app = renderer.createApp({
+    render: () => h(GameShell, {
+      cities: preview.cities.slice(0, count), city: selected.value, ruler: ruler.value, wallet: preview.wallet, now: now.value,
+      onSelect: (id: string) => { selected.value = preview.cities.find(city => city.id === id)! },
+    }),
+  })
+  app.mount(root)
+  return { root, selected, now, preview, ruler, unmount: () => app.unmount() }
+}
+
+it('switches among eight cities, updating all city resources and keeping the ruler wallet shared', async () => {
+  const { root, selected, preview, unmount } = mountHud()
+  try {
+    const options = byClass(root, 'castle-button')
+    expect(options).toHaveLength(8)
+    expect(options[0]!.props.title).toContain(hudCopy.capital)
+    expect(options[7]!.props.title).toContain(hudCopy.cityStatus.dormant)
+    expect(options[7]!.props.title).toContain('(39, 38)')
+    const gold = content(byClass(root, 'ks-resource')[0]!)
+    const gems = buttonWith(root, hudCopy.destinations.shop).props.title
+    expect(gems).toContain(formatFullNumber(preview.wallet.gem))
+    for (const city of [...preview.cities.slice(1), preview.cities[0]!]) {
+      const oldCityResources = byClass(root, 'ks-resource').slice(1, 5).map(content)
+      const option = options[preview.cities.indexOf(city)]!
+      press(option)
+      await nextTick()
+      expect(selected.value.id).toBe(city.id)
+      expect(options.filter(item => item.props['aria-current'])).toEqual([option])
+      const badges = byClass(root, 'ks-resource')
+      expect(badges.slice(1, 5).every((badge, index) => content(badge) !== oldCityResources[index])).toBe(true)
+      expect(content(badges[0]!)).toBe(gold)
+      expect(buttonWith(root, hudCopy.destinations.shop).props.title).toBe(gems)
+      expect(byId(root, 'game-canvas').props['aria-label']).toContain(city.name)
+      expect(byClass(root, 'city-effects__slot')).toHaveLength(city.effects.length)
+    }
+  } finally {
+    unmount()
+  }
+})
+
+it('collapses and reopens queues, updates countdown from injected time and opens the healing empty state', async () => {
+  const { root, now, unmount } = mountHud()
+  try {
+    expect(content(root)).toContain(hudCopy.idle)
+    press(buttonWith(root, hudCopy.construction))
+    await nextTick()
+    press(buttonWith(byId(root, 'hud-queues'), hudCopy.queues.training))
+    await nextTick()
+    expect(content(byId(root, 'hud-queues'))).toContain('00:18:00')
+    press(buttonWith(root, hudCopy.construction))
+    await nextTick()
+    expect(byId(root, 'hud-queues')).toBeUndefined()
+    now.value += 4_000
+    press(buttonWith(root, hudCopy.construction))
+    await nextTick()
+    expect(content(byId(root, 'hud-queues'))).toContain('00:17:56')
+    press(buttonWith(byId(root, 'hud-queues'), hudCopy.queues.healing))
+    await nextTick()
+    expect(content(byId(root, 'hud-queues'))).toContain(hudCopy.noQueues)
+  } finally {
+    unmount()
+  }
+})
+
+it('passes a queue intent once and blocks both actions while the hook is pending', async () => {
+  const root = node('root')
+  const now = 100_000
+  const city = createHudPreview(now).cities[1]!
+  let complete!: () => void
+  const pending = new Promise<void>(resolve => { complete = resolve })
+  const submitAction = vi.fn(() => pending)
+  const app = renderer.createApp({ render: () => h(CityQueues, { city, now, submitAction }) })
+  app.mount(root)
+  try {
+    expect(content(root)).toContain('00:12:00')
+    press(buttonWith(root, hudCopy.construction))
+    await nextTick()
+    const accelerate = buttonWith(root, hudCopy.accelerate)
+    const cancel = buttonWith(root, hudCopy.cancel)
+    press(accelerate)
+    press(cancel)
+    await nextTick()
+    expect(accelerate.props['aria-busy']).toBe(true)
+    expect(cancel.props.disabled).toBe(true)
+    expect(submitAction).toHaveBeenCalledExactlyOnceWith(city.id, city.queues.construction[0]!.id, 'accelerate')
+    complete()
+    await pending
+    await nextTick()
+    expect(cancel.props.disabled).toBe(false)
+  } finally {
+    app.unmount()
+  }
+})
+
+it('switches the canvas between castle and world and keeps the current city', async () => {
+  const { root, unmount } = mountHud()
+  try {
+    const canvas = byId(root, 'game-canvas')
+    expect(canvas.props['data-scene']).toBe('castle')
+    expect(byClass(root, 'city-shortcuts')).toHaveLength(1)
+    expect(byClass(root, 'region-map')).toHaveLength(0)
+    expect(content(root)).toContain(hudCopy.quickQuest.castle)
+    const scenes = byClass(root, 'scenes')[0]!
+    press(buttonWith(scenes, hudCopy.map))
+    await nextTick()
+    expect(canvas.props['data-scene']).toBe('world')
+    expect(canvas.props['aria-label']).toContain(t.city)
+    expect(content(root)).toContain(hudCopy.quickQuest.world)
+    expect(byClass(root, 'city-shortcuts')).toHaveLength(0)
+    expect(byClass(root, 'region-map')).toHaveLength(1)
+    expect(content(byClass(root, 'coordinates')[0]!)).toContain('X 18')
+    for (const [scale, label] of Object.entries(hudCopy.mapScales)) {
+      press(buttonWith(root, label))
+      await nextTick()
+      expect(byClass(root, 'minimap')[0]!.props['data-scale']).toBe(scale)
+    }
+    press(buttonWith(scenes, hudCopy.castle))
+    await nextTick()
+    expect(canvas.props['data-scene']).toBe('castle')
+  } finally {
+    unmount()
+  }
+})
+
+it('renders the full-capacity state and exact resource details', () => {
+  const { root, unmount } = mountHud()
+  try {
+    const [, wood, stone] = byClass(root, 'ks-resource')
+    expect(stone?.props['data-full']).toBe(true)
+    expect(content(stone!)).toContain(t.ui.full)
+    expect(wood?.props.title).toContain('12,999 / 50,000')
+    expect(wood?.props.title).toContain(interpolate(t.ui.resourceHourly, { hourly: 240 }))
+    expect(content(wood!)).toContain('12.9K')
+  } finally {
+    unmount()
+  }
+})
+
+it('shows the eight-character ruler name and overlays the level inside the experience track', async () => {
+  const { root, ruler, preview, unmount } = mountHud()
+  try {
+    const card = byClass(root, 'identity')[0]!
+    const name = byClass(card, 'ruler-name')[0]!
+    expect(preview.ruler.name).toHaveLength(8)
+    expect(content(name)).toBe(preview.ruler.name)
+    expect(content(card)).not.toContain(preview.ruler.guildName)
+    expect(content(card)).not.toContain('領主')
+    expect(byClass(card, 'portrait')[0]!.children[0]!.props['data-icon-track']).toBe('painted-fallback')
+    expect(card.props.title).toBe(preview.ruler.name + ' · 公會：曙光公會 · 經驗值 320 / 800')
+    const track = byClass(card, 'ks-progress__track')[0]!
+    expect(track.props).toMatchObject({ role: 'progressbar', 'aria-valuenow': 40, 'aria-valuetext': '經驗值 320 / 800' })
+    expect(byClass(track, 'ks-progress__fill')[0]!.props.style).toEqual({ width: '40%' })
+    expect(content(byClass(track, 'ruler-level')[0]!)).toBe('Lv.1')
+    ruler.value = { ...ruler.value, level: 123, name: '晨星' }
+    await nextTick()
+    expect(content(name)).toBe('晨星')
+    expect(content(byClass(track, 'ruler-level')[0]!)).toBe('Lv.123')
+  } finally {
+    unmount()
+  }
+})
+
+it('bounds the ruler label without splitting graphemes or truncating its tooltip', async () => {
+  const { root, ruler, unmount } = mountHud()
+  try {
+    const card = byClass(root, 'identity')[0]!
+    for (const prefix of ['城'.repeat(7), '城'.repeat(6) + '👩🏽‍🚀']) {
+      const full = prefix + '城池'
+      ruler.value = { ...ruler.value, name: full }
+      await nextTick()
+      expect(content(byClass(card, 'ruler-name')[0]!)).toBe(prefix + '…')
+      expect(card.props.title).toContain(full)
+    }
+  } finally {
+    unmount()
+  }
+})
+
+it('handles zero experience, zero thresholds, completed levels and the max-level marker', async () => {
+  const { root, ruler, unmount } = mountHud()
+  try {
+    const summary = byClass(root, 'ruler')[0]!
+    const track = byClass(summary, 'ks-progress__track')[0]!
+    const fill = byClass(track, 'ks-progress__fill')[0]!
+    for (const [exp, nextLevelExp, percent] of [
+      [0, 800, 0], [0, 0, 0], [320, 0, 0], [800, 800, 100], [900, 800, 100], [0, null, 100],
+    ] as const) {
+      ruler.value = { ...ruler.value, exp, nextLevelExp }
+      await nextTick()
+      expect(content(byClass(track, 'ruler-level')[0]!)).toBe('Lv.1')
+      expect(track.props['aria-valuenow']).toBe(percent)
+      expect(fill.props.style).toEqual({ width: percent + '%' })
+    }
+    expect(track.props['aria-valuetext']).toBe('經驗值 0（已達滿級）')
+  } finally {
+    unmount()
+  }
+})
+
+it.each([1, 3, 8])('keeps exactly %i owned castles mounted across all three scenes without a dialog', async count => {
+  const { root, selected, preview, unmount } = mountHud(count)
+  try {
+    const canvas = byId(root, 'game-canvas')
+    const scenes = byClass(root, 'scenes')[0]!
+    const strip = byClass(root, 'castle-strip')[0]!
+    const original = selected.value
+    expect(byId(root, 'hud-city-list')).toBeUndefined()
+    for (const [mode, label] of [
+      ['castle', hudCopy.castle], ['world', hudCopy.map], ['npc-city', hudCopy.cities],
+      ['world', hudCopy.map], ['npc-city', hudCopy.cities], ['castle', hudCopy.castle],
+    ] as const) {
+      const button = buttonWith(scenes, label)
+      press(button)
+      await nextTick()
+      expect(canvas.props['data-scene']).toBe(mode)
+      expect(button.props['aria-pressed']).toBe(true)
+      expect(selected.value).toBe(original)
+      expect(byClass(root, 'castle-strip')[0]).toBe(strip)
+      expect(byClass(strip, 'castle-button').map(content)).toEqual(preview.cities.slice(0, count).map(city => city.name))
+      expect(byClass(root, 'city-shortcuts')).toHaveLength(mode === 'castle' ? 1 : 0)
+      expect(byClass(root, 'region-map')).toHaveLength(mode === 'world' ? 1 : 0)
+      expect(byClass(teleportBody, 'ks-modal')).toHaveLength(0)
+      if (mode === 'npc-city') expect(content(canvas)).toContain(hudCopy.npcCityPending)
+    }
+  } finally {
+    unmount()
+  }
+})
+
+it.each(['world', 'npc-city'] as const)('returns from %s to each castle including the current and dormant city', async mode => {
+  const { root, selected, preview, unmount } = mountHud()
+  try {
+    const canvas = byId(root, 'game-canvas')
+    const entry = buttonWith(byClass(root, 'scenes')[0]!, mode === 'world' ? hudCopy.map : hudCopy.cities)
+    for (const [index, city] of preview.cities.entries()) {
+      press(entry)
+      await nextTick()
+      expect(canvas.props['data-scene']).toBe(mode)
+      press(byClass(root, 'castle-button')[index]!)
+      await nextTick()
+      expect(canvas.props['data-scene']).toBe('castle')
+      expect(selected.value.id).toBe(city.id)
+      expect(byClass(root, 'ks-resource').slice(1).map(badge => badge.props.title))
+        .toEqual(Object.values(city.resources).map(resource => expect.stringContaining(formatFullNumber(resource.value))))
+    }
+  } finally {
+    unmount()
+  }
+})
+
+it('derives line badges from construction occupancy with dormancy taking priority', async () => {
+  const { root, selected, unmount } = mountHud()
+  try {
+    const buttons = byClass(root, 'castle-button')
+    for (const [index, badge] of [[0, 'idle_build'], [1, 'building'], [7, 'hibernating']] as const) {
+      const button = buttons[index]!
+      expect(button.props.title).toContain(hudCopy.cityBadges[badge])
+      expect(button.props.title).toContain(content(button))
+      const [icon, status] = byClass(button, 'hud-icon')
+      expect(icon!.props['data-icon-track']).toBe('painted-fallback')
+      expect(icon!.props['data-asset-id']).toBe('ui.castle')
+      expect(status!.props['data-icon-track']).toBe('line')
+      expect(status!.parent!.props['data-badge']).toBe(badge)
+    }
+    const coffee = byClass(buttons[0]!, 'castle-badge')[0]!
+    expect(byClass(coffee, 'hud-icon')[0]!.props['data-icon']).toBe('coffee')
+    selected.value.queues.construction.push({ id: 'job', name: hudCopy.buildJob, startedAt: 0, endsAt: 120_000 })
+    await nextTick()
+    expect(coffee.props['data-badge']).toBe('building')
+    selected.value.status = 'dormant'
+    await nextTick()
+    expect(coffee.props['data-badge']).toBe('hibernating')
+  } finally {
+    unmount()
+  }
+})
+
+it('truncates the ruler display at 30 graphemes with a separate guild tag and full title', () => {
+  const root = node('root')
+  const name = '城'.repeat(35)
+  const app = renderer.createApp({ render: () => h(KsNameLabel, { name, guildTag: 'DAWN' }) })
+  app.mount(root)
+  try {
+    const label = byClass(root, 'ks-name')[0]!
+    expect(label.props.title).toBe('[DAWN] ' + name)
+    expect(content(label).endsWith('[DAWN] ' + '城'.repeat(29) + '…')).toBe(true)
+  } finally {
+    app.unmount()
+  }
+})
+
+it('keeps the nine destinations in reference order and shows effects only while active', async () => {
+  const { root, selected, now, preview, unmount } = mountHud()
+  try {
+    const nav = byClass(root, 'main-nav')[0]!
+    expect(byClass(nav, 'caption').map(content)).toEqual(['商店', '任務', '英雄', '部隊', '背包', '公會', '信件', '排行', '設定'])
+    expect(byClass(root, 'effects')).toHaveLength(0)
+    selected.value = preview.cities[1]!
+    await nextTick()
+    expect(byClass(root, 'city-effects__slot')).toHaveLength(2)
+    now.value += 26 * 60_000
+    await nextTick()
+    expect(byClass(root, 'city-effects__slot')).toHaveLength(1)
+    expect(content(root)).toContain('00:22:00')
+    now.value += 22 * 60_000
+    await nextTick()
+    expect(byClass(root, 'effects')).toHaveLength(0)
+  } finally {
+    unmount()
+  }
+})
+
+it('projects elapsed monotonic time, applying server resync and preserving simulated advancement', () => {
+  let elapsed = 12
+  const clock = createHudClock(() => elapsed, 500)
+  expect(clock.now()).toBe(512)
+  elapsed += 100
+  expect(clock.now()).toBe(612)
+  clock.sync(10_000)
+  clock.advance(300_000)
+  elapsed += 50
+  expect(clock.now()).toBe(310_050)
+  clock.sync(11_000)
+  expect(clock.now()).toBe(311_000)
 })

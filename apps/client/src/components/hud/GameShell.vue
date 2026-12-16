@@ -1,0 +1,261 @@
+<script setup lang="ts">
+import { computed, nextTick, ref } from 'vue'
+import { interpolate } from '../../i18n/interpolate'
+import { hudCopy as t } from '../../i18n/zh-TW'
+import KsButton from '../ui/KsButton.vue'
+import KsModal from '../ui/KsModal.vue'
+import KsPanel from '../ui/KsPanel.vue'
+import KsResourceBadge from '../ui/KsResourceBadge.vue'
+import KsToastStack from '../ui/KsToastStack.vue'
+import BottomNavBar from './BottomNavBar.vue'
+import CastleStrip from './CastleStrip.vue'
+import CityEffectsBar from './CityEffectsBar.vue'
+import CityQueues from './CityQueues.vue'
+import HudIcon from './HudIcon.vue'
+import LordProfileCard from './LordProfileCard.vue'
+import TopResourceBar from './TopResourceBar.vue'
+import WorldMapControls from './WorldMapControls.vue'
+import { cityCoordinates, type Destination, type HudCity, type HudRuler, type QueueAction, type Scene } from './hud-model'
+
+const props = defineProps<{
+  cities: readonly HudCity[]
+  city: HudCity
+  ruler: HudRuler
+  wallet: { gold: number, gem: number }
+  now: number
+}>()
+const emit = defineEmits<{ select: [cityId: string] }>()
+
+const scene = ref<Scene>('castle')
+const scenes = [
+  { mode: 'castle', icon: 'castle', label: t.castle },
+  { mode: 'world', icon: 'map', label: t.map },
+  { mode: 'npc-city', icon: 'cities', label: t.cities },
+] as const
+const quickQuest = computed(() => scene.value === 'world' ? t.quickQuest.world : t.quickQuest.castle)
+const shortcuts = ['build', 'barracks', 'research'] as const
+const destination = ref<Destination>('heroes')
+const modalOpen = ref(false)
+const toasts = ref<{ id: number, message: string, tone: 'info' }[]>([])
+let sequence = 0
+
+function enterCastle(cityId: string) {
+  emit('select', cityId)
+  scene.value = 'castle'
+}
+
+function openDestination(target: Destination) {
+  destination.value = target
+  modalOpen.value = true
+}
+
+function notify(message: string) {
+  toasts.value = [...toasts.value.slice(-2), { id: ++sequence, message, tone: 'info' }]
+}
+
+function locate() {
+  notify(interpolate(t.located, { city: props.city.name, coordinates: cityCoordinates(props.city) }))
+}
+
+async function queueAction(_cityId: string, _jobId: string, action: QueueAction) {
+  notify(interpolate(t.queuePreview, { action: t[action] }))
+  await nextTick()
+}
+</script>
+
+<template>
+  <main class="game-shell">
+    <section id="game-canvas" class="canvas" :data-scene="scene"
+      :aria-label="interpolate(t.canvas, { scene: t.scenes[scene], city: city.name,
+        coordinates: cityCoordinates(city), status: t.cityStatus[city.status] })">
+      <div v-if="scene === 'npc-city'" class="npc-plaza">
+        <KsPanel variant="accent" class="npc-plaza__stage">
+          <HudIcon name="cities" />
+          <h1>{{ t.scenes[scene] }}</h1>
+          <p>{{ t.npcCityPending }}</p>
+        </KsPanel>
+      </div>
+      <slot v-else name="scene" :mode="scene" :city="city" />
+    </section>
+
+    <div class="castle-info">
+      <LordProfileCard :ruler="ruler" />
+      <nav class="hud-frame scenes" :aria-label="t.sceneMenu">
+        <KsButton v-for="{ mode, icon, label } in scenes" :key="mode" variant="ghost"
+          :aria-label="t.scenes[mode]" :aria-pressed="scene === mode"
+          :state="scene === mode ? 'selected' : 'default'" @click="scene = mode">
+          <HudIcon :name="icon" />{{ label }}
+        </KsButton>
+      </nav>
+      <CityQueues :city="city" :now="now" :submit-action="queueAction" />
+      <CityEffectsBar :effects="city.effects" :now="now" />
+    </div>
+    <CastleStrip :cities="cities" :selected-id="city.id" @select="enterCastle" />
+    <TopResourceBar :city="city" :gold="wallet.gold" />
+    <nav v-if="scene === 'castle'" class="hud-frame city-shortcuts" :aria-label="t.castle">
+      <KsButton v-for="item in shortcuts" :key="item" variant="ghost" @click="openDestination(item)">
+        <HudIcon :name="item" />{{ t.destinations[item] }}
+      </KsButton>
+    </nav>
+    <WorldMapControls v-else-if="scene === 'world'" :city="city" @locate="locate" />
+
+    <KsButton class="quick-quest" @click="openDestination('quests')">
+      <HudIcon name="quests" />{{ quickQuest }}<HudIcon class="quick-quest__arrow" name="right" />
+    </KsButton>
+    <KsPanel class="hud-frame messages">
+      <div class="message-title">
+        <HudIcon name="message" />{{ t.messages }}
+        <slot name="status" />
+      </div>
+      <p><span>{{ t.system }}</span>{{ t.noMessages }}</p>
+    </KsPanel>
+    <BottomNavBar :gem="wallet.gem" :reward-ready="true" :active="modalOpen ? destination : undefined" @open="openDestination" />
+
+    <KsModal v-model="modalOpen" :title="t.destinations[destination]">
+      <div v-if="destination === 'shop'" class="wallet">
+        <KsResourceBadge resource="gold" :value="wallet.gold">
+          <template #icon><HudIcon name="gold" asset-id="ui.resource.gold" /></template>
+        </KsResourceBadge>
+        <KsResourceBadge resource="gem" :value="wallet.gem">
+          <template #icon><HudIcon name="gem" asset-id="ui.resource.gem" /></template>
+        </KsResourceBadge>
+      </div>
+      <p v-if="destination === 'army' || destination === 'inventory' || destination === 'reports'">
+        {{ t.previews[destination] }}
+      </p>
+      <p v-if="destination === 'quests'">{{ quickQuest }}</p>
+      <p>{{ t.destinationPending }}</p>
+    </KsModal>
+    <KsToastStack :items="toasts" @dismiss="id => toasts = toasts.filter(item => item.id !== id)" />
+  </main>
+</template>
+
+<style scoped>
+.game-shell {
+  position: relative;
+  width: var(--ks-desktop-width);
+  height: var(--ks-desktop-height);
+  margin-inline: auto;
+  zoom: min(1, tan(atan2(100vw, var(--ks-desktop-width))), tan(atan2(100dvh, var(--ks-desktop-height))));
+}
+.canvas {
+  position: absolute;
+  inset: 0;
+  z-index: var(--ks-z-canvas);
+  background: radial-gradient(ellipse at center, var(--ks-bg-card), var(--ks-bg-obsidian));
+}
+.canvas[data-scene=world] { background: radial-gradient(ellipse at 35% 47%, var(--ks-bg-panel), var(--ks-bg-recessed)) }
+.game-shell :deep(.hud-frame) {
+  z-index: var(--ks-z-hud);
+  border: var(--ks-hud-frame);
+  border-radius: var(--ks-radius-md);
+  box-shadow: var(--ks-hud-shadow);
+}
+.game-shell :deep(.hud-frame), .game-shell .quick-quest {
+  background: var(--ks-bg-hud-glass);
+  backdrop-filter: blur(var(--ks-blur-hud));
+}
+.game-shell :deep(.main-nav) { border-top-color: var(--ks-gold-primary) }
+.castle-info {
+  position: absolute;
+  z-index: var(--ks-z-hud);
+  top: 16px;
+  left: 17px;
+  display: grid;
+  gap: var(--ks-space-2);
+}
+.castle-info:has(#hud-queues) { z-index: var(--ks-z-drawer) }
+.scenes { display: grid; grid-template-columns: repeat(3, 1fr); width: 192px; height: 32px; padding: 3px }
+.scenes .ks-button {
+  min-height: 0;
+  min-width: 0;
+  gap: var(--ks-space-1);
+  padding: 0;
+  font-size: var(--ks-font-xs);
+}
+.scenes [aria-pressed=true] {
+  background: var(--ks-gold-glow);
+  border: var(--ks-hud-frame);
+  color: var(--ks-gold-bright);
+}
+.npc-plaza { display: grid; place-items: center; height: 100% }
+.npc-plaza__stage {
+  display: grid;
+  justify-items: center;
+  gap: var(--ks-space-2);
+  padding: var(--ks-space-6);
+  color: var(--ks-text-secondary);
+}
+.npc-plaza__stage .hud-icon { font-size: 44px }
+.npc-plaza__stage :deep(.ks-framed__corners) { inset: var(--ks-space-2) }
+.npc-plaza__stage h1 { color: var(--ks-gold-bright); font: bold var(--ks-font-lg) var(--ks-font-display) }
+.city-shortcuts {
+  position: absolute;
+  right: 17px;
+  top: 130px;
+  width: 48px;
+  height: 143px;
+  display: grid;
+  grid-template-rows: repeat(3, 1fr);
+  padding: 3px;
+}
+.city-shortcuts .ks-button {
+  display: grid;
+  gap: 0;
+  justify-items: center;
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  font-size: var(--ks-font-xs);
+}
+.city-shortcuts .ks-button + .ks-button { border-top: var(--ks-hud-frame) }
+.city-shortcuts .hud-icon { color: var(--ks-gold-bright); font-size: 25px }
+.game-shell .quick-quest {
+  position: absolute;
+  z-index: var(--ks-z-hud);
+  left: 17px;
+  bottom: 94px;
+  width: 262px;
+  height: 44px;
+  padding: var(--ks-space-1) var(--ks-space-5) var(--ks-space-1) var(--ks-space-1);
+  justify-content: start;
+  border: var(--ks-hud-frame);
+  border-radius: var(--ks-radius-md);
+  box-shadow: var(--ks-shadow);
+  font-size: var(--ks-font-sm);
+}
+.quick-quest .hud-icon {
+  font-size: 34px;
+  padding: var(--ks-space-1);
+  border: var(--ks-hud-frame);
+  border-radius: var(--ks-radius-sm);
+  color: var(--ks-gold-bright);
+}
+.quick-quest .quick-quest__arrow { margin-left: auto; padding: 0; border: 0; font-size: var(--ks-font-lg) }
+.messages {
+  position: absolute;
+  left: 17px;
+  bottom: 15px;
+  width: 234px;
+  height: 69px;
+  padding: 3px 12px;
+  font-size: var(--ks-font-xs);
+}
+.message-title {
+  display: flex;
+  align-items: center;
+  gap: var(--ks-space-1);
+  height: 24px;
+  border-bottom: var(--ks-hud-frame);
+  color: var(--ks-gold-bright);
+}
+.messages p { display: flex; gap: var(--ks-space-4); padding-block: var(--ks-space-2) }
+.messages p span { color: var(--ks-gold-primary) }
+.wallet { display: flex; flex-wrap: wrap; gap: var(--ks-space-2); margin-bottom: var(--ks-space-3) }
+@media (hover: none) {
+  .game-shell :deep(.hud-frame), .game-shell .quick-quest {
+    background: var(--ks-bg-hud-mobile);
+    backdrop-filter: none;
+  }
+}
+</style>

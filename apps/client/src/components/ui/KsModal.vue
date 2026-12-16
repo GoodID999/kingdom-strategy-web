@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, useId, useTemplateRef, watch } from 'vue'
 import { zhTW as t } from '../../i18n/zh-TW'
+import HudIcon from '../hud/HudIcon.vue'
 import KsButton from './KsButton.vue'
 
 defineProps<{ title: string }>()
@@ -58,11 +59,16 @@ function onKey(event: KeyboardEvent) {
 <template>
   <Teleport to="body">
     <div v-if="open" class="ks-modal-scrim" @click.self="open = false">
-      <section ref="dialog" class="ks-modal" role="dialog" aria-modal="true" :aria-labelledby="titleId" tabindex="-1" @keydown="onKey">
+      <section ref="dialog" class="ks-modal ks-framed" role="dialog" aria-modal="true" :aria-labelledby="titleId" tabindex="-1" @keydown="onKey">
+        <span class="ks-framed__corners" aria-hidden="true"><i v-for="corner in 4" :key="corner" /></span>
         <header class="ks-modal__header">
-          <h2 :id="titleId"><slot name="title">{{ title }}</slot></h2>
-          <KsButton variant="ghost" size="sm" :aria-label="t.ui.close" @click="open = false">
-            <span aria-hidden="true">×</span>
+          <div class="ks-modal__title">
+            <i aria-hidden="true" />
+            <h2 :id="titleId"><slot name="title">{{ title }}</slot></h2>
+            <i aria-hidden="true" />
+          </div>
+          <KsButton class="ks-modal__close" size="sm" :aria-label="t.ui.close" @click="open = false">
+            <HudIcon name="close" tone="mist" />
           </KsButton>
         </header>
         <div class="ks-modal__body"><slot /></div>
@@ -91,15 +97,41 @@ function onKey(event: KeyboardEvent) {
   inline-size: min(100%, 560px);
   max-block-size: 100%;
   overflow: hidden;
-  border: 1px solid transparent;
+  border: 1px solid var(--ks-gold-primary);
   border-radius: var(--ks-radius-md);
-  background: linear-gradient(var(--ks-bg-modal), var(--ks-bg-modal)) padding-box, var(--ks-border-gold) border-box;
-  box-shadow: var(--ks-shadow);
+  background: var(--ks-bg-panel);
+  box-shadow: var(--ks-hud-shadow);
 }
 .ks-modal:focus { outline: none }
-.ks-modal__header, .ks-modal__actions { padding: var(--ks-space-3) var(--ks-space-5); background: var(--ks-bg-panel) }
+.ks-modal__header, .ks-modal__actions { padding: var(--ks-space-3) var(--ks-space-5) }
 .ks-modal__header { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center }
-.ks-modal__header h2 { grid-column: 2; text-align: center; overflow-wrap: anywhere; font-size: var(--ks-font-lg) }
+.ks-modal__title {
+  grid-column: 2;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--ks-space-3);
+  color: var(--ks-gold-bright);
+}
+.ks-modal__title h2 { min-width: 0; text-align: center; overflow-wrap: anywhere; font-size: var(--ks-font-lg) }
+.ks-modal__title i {
+  position: relative;
+  block-size: 1px;
+  margin-inline: var(--ks-space-1);
+  background: var(--ks-gold-muted);
+}
+.ks-modal__title i::before {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 0;
+  inline-size: 6px;
+  block-size: 6px;
+  border: 1px solid var(--ks-gold-primary);
+  background: var(--ks-bg-panel);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.ks-modal__title i:last-child::before { inset-inline-start: 100% }
+.ks-modal .ks-modal__close { justify-self: end; aspect-ratio: 1; padding: 0; border-color: var(--ks-gold-muted) }
 .ks-modal__body { padding: var(--ks-space-5); overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere }
 .ks-modal__actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--ks-space-2) }
 </style>

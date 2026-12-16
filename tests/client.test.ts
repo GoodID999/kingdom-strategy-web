@@ -2,7 +2,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import manifest from '@kingdom/shared/asset-manifest.json'
-import { assetUrl, loadScene, validateManifest } from '../apps/client/src/assets.ts'
+import { assetUrl, loadScene, resolvePaintedIcon, validateManifest } from '../apps/client/src/assets.ts'
 import { onWake, syncClock } from '../apps/client/src/visibility.ts'
 import { createApp } from '../apps/server/src/app.ts'
 import { ManualGameClock } from '../apps/server/src/game-time.ts'
@@ -11,15 +11,38 @@ import { zhTW } from '../apps/client/src/i18n/zh-TW.ts'
 const root = 'apps/client/public'
 
 it('covers every prototype file once and verifies all byte counts and SHA-256 digests', async () => {
-  expect(validateManifest(manifest).size).toBe(28)
+  expect(validateManifest(manifest).size).toBe(manifest.assets.length)
   const folder = '/assets/prototype/morningstar-castle/'
   const files = await readdir(root + folder)
-  expect(manifest.assets.map(a => a.path).sort()).toEqual(files.map(f => folder + f).sort())
+  expect(manifest.assets.filter(a => a.id.startsWith('morningstar.')).map(a => a.path).sort())
+    .toEqual(files.map(f => folder + f).sort())
+  expect(files).toHaveLength(28)
   for (const asset of manifest.assets) {
     const bytes = await readFile(root + asset.path)
     expect(bytes.length).toBe(asset.bytes)
     expect(createHash('sha256').update(bytes).digest('hex')).toBe(asset.sha256)
   }
+})
+
+it('resolves square painted slots from manifest files or atlas frames and rejects invalid frames', () => {
+  const base = { path: '/assets/ui/hud-atlas.webp', bytes: 1, sha256: 'a'.repeat(64) }
+  const first = { ...base, id: 'ui.nav.shop', frame: { x: 64, y: 128, size: 64, width: 256, height: 512 } }
+  const second = { ...first, id: 'ui.nav.quests', frame: { ...first.frame, x: 128 } }
+  const portrait = { ...base, id: 'ui.portrait.ruler', path: '/assets/ui/ruler.webp' }
+  const catalog = validateManifest({ ...manifest, assets: [...manifest.assets, first, second, portrait] })
+  expect(resolvePaintedIcon(first.id, catalog)).toEqual({
+    url: base.path + '?hash=aaaaaaaaaaaa',
+    style: { width: '400%', height: '800%', left: '-100%', top: '-200%' },
+  })
+  expect(resolvePaintedIcon(second.id, catalog)?.style?.left).toBe('-200%')
+  expect(resolvePaintedIcon(portrait.id, catalog)).toEqual({ url: portrait.path + '?hash=aaaaaaaaaaaa', style: undefined })
+  expect(resolvePaintedIcon('ui.nav.heroes', catalog)).toBeUndefined()
+  expect(resolvePaintedIcon('morningstar.scene.opening', catalog)).toBeUndefined()
+  for (const invalid of [
+    { ...first, frame: { ...first.frame, x: 193 } },
+    { ...first, frame: { ...first.frame, height: 4096 } },
+    { ...first, path: '../outside.webp' },
+  ]) expect(() => validateManifest({ ...manifest, assets: [...manifest.assets, invalid] })).toThrow()
 })
 
 it('rejects a bad tier, duplicate IDs, invalid hashes, unsafe paths and missing entries', () => {

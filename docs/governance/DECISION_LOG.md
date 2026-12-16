@@ -90,7 +90,7 @@
 依 A05、A09 及 WO-005 採用 Vue 3 與原生 CSS。後續業務畫面從 [九個基礎元件](../../apps/client/src/components/ui) 組裝。元件預覽沿用已列管的晨星城原型底圖。
 
 - [Version C Tokens](../../apps/client/src/styles/tokens.css) 以 1440 × 810、16:9 為基準，版面用彈性欄格、窄窗重排及安全邊距保護。字階為 12／14／16／20 px，展示主標為 28～44 px，間距為 4／8／12／16／24／32 px。動態數字採 tabular-nums。
-- [視覺規範 §1、§2.2](../specs/視覺規範.md) 把主要確認定為翡翠漸層細金邊。WO-005 的 KsButton primary 依本單改採香檳金漸層（#F0D497 → #D4AF6A）及深字（#241A0E）。黑曜石底／面板／卡片沿用 #11151C／#181D26／#1F2530，新增彈窗 #171B24、懸浮 #272D39、資訊 #9AC5EF、滿倉 #FFC27E 與雙色金線框。Muted 文字採 #929BA9 提升深底對比。色值以實作 token 為準。
+- 歷史紀錄。[視覺規範 §1、§2.2](../specs/視覺規範.md) 把主要確認定為翡翠漸層細金邊。WO-005 曾將 KsButton primary 暫改為香檳金漸層（#F0D497 → #D4AF6A）及深字（#241A0E），並覆寫彈窗與弱化文字色。現行色票及按鈕語意見 [WO-006C](#wo-006c--version-c-原案色票六態與雙軌圖示2026-12-16)。
 - [數值格式化](../../apps/client/src/display-format.ts) 依絕對值分級。未滿 10,000 顯示完整千分位。未滿 1,000,000 用 K，最多 1 位小數。未滿 1,000,000,000 用 M，自該級距起用 B，兩者最多 2 位小數。縮寫直接捨去低位、刪除尾零、保留負號。範例為 9,999 → 9,999、12,999 → 12.9K、999,999 → 999.9K、1,234,567 → 1.23M、987,654,321,098 → 987.65B。超過 JavaScript 安全整數的精確值由呼叫端傳入 bigint。資源提示提供完整千分位、適用時附上限與滿倉狀態。
 - 名稱預設最多顯示 30 個字素，包含尾端省略號。公會前綴以 [TAG] 顯示，TAG 另限 8 個字素。使用 Intl.Segmenter 保留組合字與 Emoji，CSS 單行 ellipsis 配合容器寬度，title 與無障礙文字保留全名及完整前綴。
 - 倒數輸入為秒，負值歸零。未滿 24 小時採 HH:MM:SS，24 小時起採繁中字典的「{days}天 {time}」，時間部分顯示剩餘時分秒。
@@ -108,6 +108,65 @@
 | 企劃調試面板 | ks-z-designer | 70 |
 
 資源與名稱沿用瀏覽器原生 title 提示。後續自繪 Tooltip 使用表列層級。
+
+## WO-006 · Phase 2 拍板參考圖與主遊戲 HUD（2026-12-15）
+
+> 歷史紀錄。WO-006B 已廢止本節的版位決策，現行雙場景排版見下節。
+
+製作人一次性核可從設計庫 `ui-confirmed/` 唯讀複製以下 12 檔至 01 的 `docs/ui-references/`。這份清單限定 WO-006 的讀取路徑，往後工單仍適用隔離規則。來源、副本 SHA-256 與用途見[匯入清單](../ui-references/README.md)。
+
+| 核准來源相對路徑 | 01 檔案 |
+| --- | --- |
+| `city-ui-version-c-v7-pc-castle/01-pc-castle-normal.png` | `hud/castle-hud.png` |
+| `city-castle-ui-component-v1/13-castle-city-switcher-compact.png` | `hud/castle-city-switcher.png` |
+| `city-castle-ui-component-v1/09-castle-simple-population-icon.png` | `hud/castle-population-icon.png` |
+| `city-castle-ui-component-v1/14-castle-shop-normal-state.png` | `hud/castle-shop-button.png` |
+| `city-castle-ui-component-v1/16-castle-city-effects-icon-slots.png` | `hud/castle-city-effects-active.png` |
+| `city-castle-ui-component-v1/17-castle-city-effects-empty.png` | `hud/castle-city-effects-empty.png` |
+| `city-castle-ui-component-v1/18-castle-construction-states.png` | `hud/castle-construction-states.png` |
+| `city-mvp-art-v2/01-morningstar-opening-eight-assets.png` | `scenes/city-opening.png` |
+| `city-building-style-a-v2/79-morningstar-opening-eight-buildings.png` | `scenes/city-buildings.png` |
+| `city-world-map-style-review-v4/05-world-map-scales-and-pan-review.png` | `scenes/map-scales.png` |
+| `city-world-map-five-fields-three-stages-v1/04-near-five-fields-stage-comparison.png` | `scenes/field-stages.png` |
+| `city-world-gold-field-three-stages-v4/01-gold-field-three-stages.png` | `scenes/gold-stages.png` |
+
+- `GameShell` 的 1440×810 畫布區為 Z 0，向後續工作提供 `scene` 插槽的模式與城池。頂列與底列為 Z 10，右側佇列抽屜為 Z 20，彈窗與通知沿用 WO-005 層級。介面從九個已核可的 Vue 元件、原生 CSS 與 Version C tokens 組裝，文字由繁中字典提供。
+- `TopResourceBar` 與 `CitySwitcher` 區分分城木石鐵糧、人口、城市效果與領主共用金幣、寶石。資源提示顯示存量、適用上限、每小時產量及滿倉狀態。休眠離圖顯示原座標。
+- `RightQueueDrawer` 使用同一個可注入單調時鐘渲染建造、訓練、治療與城市效果的到期倒數。加速與取消提供操作鉤子。功能入口用標準彈窗呈現待開放狀態，右下香檳金主按鈕負責切換兩種場景。
+- 圖面差異依工單的 HUD 位置與 WO-005 色票實作。參考圖左側的施工與效果移到右側抽屜、頂列；底部商店移至頂列；左上場景入口由右下雙場景按鈕承接。部分元件圖的藍底依黑曜石色票呈現。施工圖中的付費、額外佇列上限與結算狀態待後續玩法工單接入。
+- App 預設進入 HUD。開發模式保留 WO-005 展示及選用的調試面板，正式編譯剔除兩個開發元件。HUD 體驗資料使用本機範例，伺服器健康與喚醒對時沿用既有端點。
+
+## WO-006B · 黃金國度雙場景 HUD 排版（2026-12-15）
+
+製作人廢止 WO-006 的「上下通用 PC 風＋右側抽屜」版位。設計庫 `ui-confirmed/` 的一次性補導授權限下表兩個來源。連同 WO-006 已核准 12 張，[白名單](../ui-references/README.md)共 14 張。後續驗證僅讀取 01 的副本與雜湊。
+
+| 唯一排版基準 | 核准來源相對路徑 |
+| --- | --- |
+| [內城 castle-layout-master.png](../ui-references/hud/castle-layout-master.png) | `city-ui-version-c-v14-pc-quick-quest/01-quick-quest-plaza-unbuilt.png` |
+| [世界地圖 world-map-layout-master.png](../ui-references/hud/world-map-layout-master.png) | `city-world-map-style-review-v4/01-pc-near-castle-junction.png` |
+
+- 以 1440×810 舞台為準，畫布 Z 0、常駐角落 HUD Z 10、城池選單 Z 20，其餘層級沿用 WO-005。兩圖共同固定左上領主／城別、城堡／地圖／城市、施工進度。切城清單向右展開，城堡效果有生效項目時才顯示在施工下方。點施工進度展開建造、訓練、治療分頁。
+- 右上由左至右為金幣、木材、石材、鐵礦、糧食、城市人口。領主共用寶石餘額由商店提示及彈窗呈現。左下快速任務位於訊息上方，開發工具收於訊息標題列。右下九格依序為商店、任務、英雄、部隊、背包、公會、信件、排行、設定。公會用語與色票遵循現行憲法及 WO-005。
+- 內城右緣直列建造、軍營、研究。世界地圖改在右上資源下方顯示區域地圖，含近景／區域／全圖、小地圖預留區、X／Y 與定位。左上「城堡」返回內城。快速任務文字隨場景切換，偵察文案只供版位預覽。兩個場景的實體渲染分屬 WO-007、WO-008。
+
+## WO-006C · Version C 原案色票、六態與雙軌圖示（2026-12-16）
+
+- 正式廢止 WO-005 的香檳金漸層主確認鈕及色票暫行覆寫。[視覺規範 §1、§2.2、§4.3](../specs/視覺規範.md) 為現行依據。[tokens.css](../../apps/client/src/styles/tokens.css) 鎖定 §2.2 的全套 30 個 `--ks-*` 變數及 Z-Index 0–70。主要確認用翡翠綠漸層（#226F52 → #164B37）與 1 px 香檳金細邊（#D4AF6A），次要用石墨灰，危險操作用暗紅細框及微底。
+- PC 常駐 HUD 使用黑曜石玻璃與 8 px 背景模糊。無滑鼠懸停能力時改用 95% 不透明度底色並停用背景模糊。強調面板與彈窗使用雙層 1 px 香檳金細線及四角菱形。彈窗標題置中，保留一個獨立方形關閉鈕。1440×810 HUD 沿 WO-006B 座標，彈窗開啟時亦維持舞台尺寸。
+- 系統功能圖示採 1.5 px 香檳金或柔霧白 SVG 線稿。領主頭像、遊戲物件與底部九格導覽採 1:1 彩繪槽，以 [asset-manifest.json](../../packages/shared/src/assets/asset-manifest.json) 的 `assets` 依穩定 ID 掛載。領主用 `ui.portrait.ruler`，資源用 `ui.resource.<kind>`，底部導覽用 `ui.nav.<destination>`，物品用 `ui.item.<name>`。核可交付可加入 `/assets/ui/` 下的獨立 WebP／PNG，或在同檔條目以 `frame: { x, y, size, width, height }` 指定像素方格，其中 `width`、`height` 為圖集尺寸，上限 2048 px。缺圖或載入失敗使用 `data-icon-track="painted-fallback"` 線稿。領主頭像維持方形細金框，物品槽維持方形凹槽及原案五階品質邊色。
+- `KsButton`、`KsTabs`、`KsPanel`、`KsItemSlot`、`KsActionFeedback` 統一 `data-state` 六態 `default`、`selected`、`submitting`、`disabled`、`success`、`retryable`。回饋條保留手動關閉及安全重試入口。交易呼叫端依已確認的交易結果及當下資格提供狀態，重試由呼叫端重送同一請求識別與內容。
+
+## WO-006D · 左上領主卡與 NPC 公共城市廣場（2026-12-16）
+
+- 左上領主卡固定於 (17,16)，尺寸 206×55 px。由左至右為 44×44 px 的 1:1 細金框頭像、等寬數字 `Lv.X` 與下方經驗條、當前城堡切換鈕。常駐內容省去領主名稱、公會前綴與「領主」二字。懸停頭像、等級或經驗條時，以 Tooltip 查閱完整名稱、公會和精確經驗值。經驗條使用 Version C 香檳金漸層與黑曜石凹槽。
+- 第二排「城堡」進入或返回個人內城，「地圖」進入世界地圖，「城市」代表 NPC 公共城市廣場，供玩家領主相遇並與 NPC 互動。廣場在後續階段開放，本階段顯示置中預覽提示並保留原場景。當前城堡切換鈕是八城清單的唯一入口。兩場景的常駐 HUD 座標沿用 WO-006B，色票沿用 WO-006C。
+
+## WO-006E · 領主名、等級經驗條與三場景常駐城堡列（2026-12-16）
+
+- 本單取代 WO-006D 的隱名、當前城堡下拉清單與 NPC 彈窗決策。領主卡固定於 (17,16)，212×55 px，保留 44×44 px 細金框方形頭像。上排只顯示領主名稱，省去公會前綴和「領主」二字。單行上限為 8 個中文字寬，超長以省略號收尾，保留完整字素。通用名稱仍採 30 字素。下排用黑曜石凹槽和香檳金填色，等寬 `Lv.X` 加深色描邊置中疊印。整卡懸停顯示完整姓名、公會及精確經驗值。
+- 《黃金國度》風格橫向城堡列由全域 `GameShell` 常駐於 (245,16)。依玩家擁有的城池逐一向右增加，含主城共 1～8 顆，無空位按鈕。每顆寬 76 px，間距 6 px。46×46 px 城堡圖框採 `ui.castle`，頭像採 `ui.portrait.ruler`，依 WO-006C 的 manifest 雙軌規則降級。選中城亮金框加柔光，休眠城降低圖示對比，城名單行置中截斷。
+- 右下 20 px 徽章依 `CityStatusBadge` 擴充。休眠 `hibernating` 月牙優先，其次為建築佇列有項目的 `building` 施工槌或空佇列的 `idle_build` 咖啡杯。`none` 保留為不顯示徽章。懸停顯示完整城名、主分城、座標、在圖狀態與徽章說明，休眠城標示原座標。
+- 第二排「城堡｜地圖｜城市」對應 `castle`、`world`、`npc-city`。「城市」只進入 NPC 公共城市廣場的中央預覽舞台，不遮罩 HUD，不加入個人城池。三場景點任何城堡按鈕均選中該城並直達內城，包含重點當前城與休眠城。木石鐵糧、人口、施工與效果跟隨城池，金幣和寶石由領主共用。其他版位沿用 WO-006D，色票沿用 WO-006C。
 
 ## 交接差異與實作前確認
 

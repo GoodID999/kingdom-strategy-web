@@ -28,10 +28,52 @@ button { color: inherit }
   clip-path: inset(50%);
   white-space: nowrap;
 }
-:root:has(.ks-modal-scrim) { overflow: hidden; scrollbar-gutter: stable }
+
+.ks-framed { position: relative }
+.ks-framed__corners {
+  position: absolute;
+  inset: 3px;
+  pointer-events: none;
+}
+.ks-framed__corners i {
+  position: absolute;
+  inline-size: 6px;
+  block-size: 6px;
+  border: 1px solid var(--ks-gold-primary);
+  background: var(--ks-bg-panel);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.ks-framed__corners i:nth-child(2n) { left: 100% }
+.ks-framed__corners i:nth-child(n + 3) { top: 100% }
+.ks-framed__corners i:nth-child(odd) { left: 0 }
+.ks-framed__corners i:nth-child(-n + 2) { top: 0 }
+
+.ks-flow[data-state="submitting"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 4px auto;
+  block-size: 2px;
+  background: linear-gradient(90deg, transparent, var(--ks-gold-bright), transparent) no-repeat;
+  background-size: 55% 100%;
+  animation: ks-flow 1s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes ks-flow { from { background-position: left } to { background-position: right } }
+.ks-spinner {
+  flex: none;
+  inline-size: 1em;
+  block-size: 1em;
+  border: 2px solid var(--ks-gold-primary);
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: ks-spin .8s linear infinite;
+}
+@keyframes ks-spin { to { transform: rotate(1turn) } }
+:root:has(.ks-modal-scrim) { overflow: hidden }
+:root:has(.showcase):has(.ks-modal-scrim) { scrollbar-gutter: stable }
+body:has(.game-shell) .ks-toasts { inset-block-end: calc(var(--ks-safe-block) + 88px) }
 
 @media (prefers-reduced-motion: reduce) {
   :root { --ks-transition-fast: 0ms }
+  .ks-flow[data-state="submitting"]::before, .ks-spinner { animation: none }
 }
-
-#app:has(.viewport) { display: grid; place-items: center }

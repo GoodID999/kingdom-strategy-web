@@ -1,9 +1,10 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { createHash } from 'node:crypto'
 import { ESLint } from 'eslint'
 import { build } from 'vite'
 import { expect, it, vi } from 'vitest'
-import { designerCopy } from '../apps/client/src/i18n/zh-TW.ts'
+import { designerCopy, hudCopy, showcaseCopy, zhTW } from '../apps/client/src/i18n/zh-TW.ts'
 
 it('rejects direct system time in server source with exactly one file exception', async () => {
   const eslint = new ESLint()
@@ -31,13 +32,107 @@ it('uses the approved guild terminology in client source and the localized dicti
   expect(await readFile(join(src, 'i18n/zh-TW.ts'), 'utf8')).toContain('公會')
 })
 
-it('physically removes the debug drawer and all its control copy from client dist even when opted in', async () => {
+it('locks the WO-006B reference directory to the fourteen approved PNG files and their recorded digests', async () => {
+  const root = 'docs/ui-references'
+  const expected = [
+    'README.md',
+    'hud/castle-hud.png', 'hud/castle-city-switcher.png', 'hud/castle-population-icon.png',
+    'hud/castle-shop-button.png', 'hud/castle-city-effects-active.png', 'hud/castle-city-effects-empty.png',
+    'hud/castle-construction-states.png', 'hud/castle-layout-master.png', 'hud/world-map-layout-master.png',
+    'scenes/city-opening.png', 'scenes/city-buildings.png', 'scenes/map-scales.png',
+    'scenes/field-stages.png', 'scenes/gold-stages.png',
+  ]
+  const entries = await readdir(root, { recursive: true, withFileTypes: true })
+  expect(entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort()).toEqual(['hud', 'scenes'])
+  const files = entries.filter(entry => !entry.isDirectory())
+  expect(files.every(file => file.isFile())).toBe(true)
+  expect(files.map(file => [file.parentPath.replaceAll('\\', '/').slice(root.length + 1), file.name].filter(Boolean).join('/')).sort())
+    .toEqual([...expected].sort())
+  const readme = await readFile(join(root, 'README.md'), 'utf8')
+  expect(readme).toContain('WO-006B')
+  const rows = readme.split('\n').filter(line => line.startsWith('| ['))
+  expect(rows).toHaveLength(14)
+  // Pin destination, approved source and digest independently of the descriptive text.
+  const approved = rows.map(line => line.split(' | ').slice(0, 3).join(' | ')).sort().join('\n')
+  expect(createHash('sha256').update(approved).digest('hex'))
+    .toBe('3ebd16ae7214adaec2ccdb14ca34e2616f05bb96165acd4aab2623895d56459f')
+  for (const file of expected.filter(path => path.endsWith('.png'))) {
+    const bytes = await readFile(join(root, file))
+    expect(bytes.subarray(0, 8).toString('hex'), file).toBe('89504e470d0a1a0a')
+    const digest = createHash('sha256').update(bytes).digest('hex')
+    expect(rows.find(line => line.includes('(' + file + ')')), file).toContain(digest)
+  }
+})
+
+it('keeps HUD colors in tokens and countdowns free of direct wall time reads', async () => {
+  const root = 'apps/client/src'
+  const hud = join(root, 'components/hud')
+  const files = [...(await readdir(hud)).map(file => join(hud, file)),
+    join(root, 'App.vue'), join(root, 'hud-clock.ts'), join(root, 'components/DesignerDebugDrawer.vue')]
+  for (const file of files) {
+    const source = await readFile(file, 'utf8')
+    expect(source, file).not.toMatch(/#[\da-f]{3,8}\b/i)
+    expect(source, file).not.toMatch(/\bDate\s*\.\s*now\s*\(|\bnew\s+Date\s*\(\s*\)/)
+  }
+})
+
+it('locks every visual specification token, retains the eight z-index levels and removes stale declarations', async () => {
+  const spec = await readFile('docs/specs/視覺規範.md', 'utf8')
+  const section = spec.split('### 2.2 ')[1]?.split('## 3. ')[0] ?? ''
+  const file = 'apps/client/src/styles/tokens.css'
+  const source = await readFile(file, 'utf8')
+  const declarations = (css: string) => [...css.matchAll(/(--ks-[\w-]+):\s*([^;]+);/g)].map(match => [match[1]!, match[2]!] as const)
+  const canonical = declarations(section)
+  expect(canonical).toHaveLength(30)
+  const actual = declarations(source)
+  const tokens = new Map(actual)
+  expect(tokens.size).toBe(actual.length)
+  for (const [key, value] of canonical) expect(tokens.get(key), key).toBe(value)
+  expect(tokens.get('--ks-primary-bg')).toBe('linear-gradient(180deg, #226F52 0%, #164B37 100%)')
+  expect(actual.filter(([name]) => name.startsWith('--ks-z-'))).toEqual([
+    ['--ks-z-canvas', '0'], ['--ks-z-hud', '10'], ['--ks-z-drawer', '20'], ['--ks-z-scrim', '30'],
+    ['--ks-z-modal', '40'], ['--ks-z-toast', '50'], ['--ks-z-tooltip', '60'], ['--ks-z-designer', '70'],
+  ])
+  const root = 'apps/client/src'
+  const files = (await readdir(root, { recursive: true })).filter(name => /\.(vue|css)$/.test(name))
+  const styles = await Promise.all(files.map(async name => {
+    const path = join(root, name)
+    const text = await readFile(path, 'utf8')
+    const css = name.endsWith('.vue') ? text.split('<style')[1] ?? '' : text
+    if (name.replaceAll('\\', '/') !== 'styles/tokens.css') expect(css, path).not.toMatch(/#[\da-f]{3,8}\b|\b(?:rgb|hsl)a?\(/i)
+    return css
+  }))
+  const usages = styles.join('\n')
+  const unused = actual.map(([key]) => key).filter(key => key !== '--ks-z-tooltip' && !usages.includes('var(' + key + ')'))
+  expect(unused).toEqual([])
+})
+
+it('pins 1:1 item slots, rarity borders and numeric corners', async () => {
+  const slot = await readFile('apps/client/src/components/ui/KsItemSlot.vue', 'utf8')
+  expect(slot).toMatch(/\.ks-item-slot\s*\{[^}]*aspect-ratio:\s*1;/)
+  for (const rarity of Object.keys(zhTW.ui.rarity)) {
+    expect(slot).toContain('[data-rarity="' + rarity + '"] { border-color: var(--ks-rarity-' + rarity + ') }')
+  }
+  expect(slot).toContain('ks-item-slot__level ks-numeric')
+  expect(slot).toContain('ks-item-slot__quantity ks-numeric')
+  expect(slot).toMatch(/\.ks-item-slot__level\s*\{ inset-block-start:/)
+  expect(slot).toMatch(/\.ks-item-slot__quantity\s*\{\s*inset-block-end:/)
+  expect(slot).toContain('inset-inline-end:')
+})
+
+it('physically removes showcase and debug code and exclusive copy from client dist even when opted in', async () => {
   const marker = 'kingdom-designer-debug-panel'
   const drawer = await readFile('apps/client/src/components/DesignerDebugDrawer.vue', 'utf8')
   expect(drawer).toContain(marker)
   expect(drawer).toContain('t.nextRecruitment')
   const labels = Object.values(designerCopy).flatMap(value => typeof value === 'string' ? [value] : Object.values(value))
-  const excluded = [marker, 'designer-controls', 'DesignerDebugDrawer', 'designer-panel', ...labels]
+  const sharedCopy = JSON.stringify([zhTW, hudCopy, designerCopy])
+  const showcaseLabels = Object.values(showcaseCopy).filter(label => /\p{Script=Han}/u.test(label) && !sharedCopy.includes(label))
+  const excluded = [
+    marker, 'designer-controls', 'designer--hud', 'DesignerDebugDrawer', 'designer-panel',
+    'city-count', 'onCityCount', 'onGrant', 'onClearQueues', 'onDisconnect', 'onAdvance',
+    'DesignSystemShowcase', 'showcase__', 'RightQueueDrawer', 'queue-drawer', ...showcaseLabels, ...labels,
+  ]
   vi.stubEnv('NODE_ENV', 'production')
   vi.stubEnv('VITE_ENABLE_DESIGNER_DEBUG', 'true')
   try {
@@ -46,7 +141,7 @@ it('physically removes the debug drawer and all its control copy from client dis
     const files = (await readdir(dist, { recursive: true, withFileTypes: true })).filter(file => file.isFile())
     expect(files.map(file => file.name)).toContain('index.html')
     expect(files.some(file => file.name.endsWith('.js'))).toBe(true)
-    let cityPresent = false
+    let shellPresent = false
     for (const file of files) {
       const content = await readFile(join(file.parentPath, file.name))
       for (const token of excluded) {
@@ -55,9 +150,9 @@ it('physically removes the debug drawer and all its control copy from client dis
         const literal = token.split(/(\{\w+\})/).filter(part => /\p{Script=Han}/u.test(part))
         for (const part of literal) expect(content.includes(part), file.name + ' · ' + part).toBe(false)
       }
-      cityPresent ||= content.includes('morningstar.scene.opening')
+      shellPresent ||= file.name.endsWith('.js') && content.includes('game-canvas') && content.includes('hud-queues')
     }
-    expect(cityPresent).toBe(true)
+    expect(shellPresent).toBe(true)
   } finally {
     vi.unstubAllEnvs()
   }

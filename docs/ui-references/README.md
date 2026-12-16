@@ -1,0 +1,22 @@
+# Phase 2 拍板 UI 參考圖
+
+來源根目錄為設計庫的 `ui-confirmed/`。WO-006 一次核准前 12 張，WO-006B 一次核准末 2 張，共 14 張。圖檔僅供設計比對。
+
+內城與世界地圖 HUD 排版分別以 [castle-layout-master.png](hud/castle-layout-master.png) 和 [world-map-layout-master.png](hud/world-map-layout-master.png) 為唯一最高權威。其他圖補充元件狀態與場景細節。
+
+| 01 檔案 | 核准來源相對路徑 | SHA-256 | 用途 |
+| --- | --- | --- | --- |
+| [hud/castle-hud.png](hud/castle-hud.png) | `city-ui-version-c-v7-pc-castle/01-pc-castle-normal.png` | `9a6664dd9b77901d16379c8da64e71976ecd42d85df96e7772b3c82814431212` | 1440×810 主城常駐 HUD |
+| [hud/castle-city-switcher.png](hud/castle-city-switcher.png) | `city-castle-ui-component-v1/13-castle-city-switcher-compact.png` | `4e14dffbadea7226dc3c8eaa4ab18a4318ad1f1f019d9c7d8d2ae781f8fc52d8` | 城池切換與狀態 |
+| [hud/castle-population-icon.png](hud/castle-population-icon.png) | `city-castle-ui-component-v1/09-castle-simple-population-icon.png` | `340b26fc0e2c0c9a29aee342c6196c976890e758b1ac7e69db3f31fee15da6eb` | 人口狀態膠囊 |
+| [hud/castle-shop-button.png](hud/castle-shop-button.png) | `city-castle-ui-component-v1/14-castle-shop-normal-state.png` | `0b225651245b1c2ddb13e8b76f833b342cd97bece67a86df510293a22878f6cd` | 商店入口 |
+| [hud/castle-city-effects-active.png](hud/castle-city-effects-active.png) | `city-castle-ui-component-v1/16-castle-city-effects-icon-slots.png` | `dba2c149aa02cb445f3b4a628a157474edddf360b67b70f91be6b452de177804` | 城市效果倒數 |
+| [hud/castle-city-effects-empty.png](hud/castle-city-effects-empty.png) | `city-castle-ui-component-v1/17-castle-city-effects-empty.png` | `47b99fd6339a6fd19ea63dc728aa0ea94209b8684fa94557d9a6e382c1ce6473` | 城市效果空狀態 |
+| [hud/castle-construction-states.png](hud/castle-construction-states.png) | `city-castle-ui-component-v1/18-castle-construction-states.png` | `727eedab1618ed3add542059981ad25ab68bfa62aa47c4d9a247a3d1b453acd7` | 左上施工進度各狀態 |
+| [scenes/city-opening.png](scenes/city-opening.png) | `city-mvp-art-v2/01-morningstar-opening-eight-assets.png` | `24e65ebe574d0f60d96739c3c0a5185064e35d33bf06bd482538202b809f4c5b` | 晨星城開場構圖 |
+| [scenes/city-buildings.png](scenes/city-buildings.png) | `city-building-style-a-v2/79-morningstar-opening-eight-buildings.png` | `79928d341d88e1ecd0fd741af75b7300f0634263eb36c6187351e88692c713f2` | 晨星城八座建築 |
+| [scenes/map-scales.png](scenes/map-scales.png) | `city-world-map-style-review-v4/05-world-map-scales-and-pan-review.png` | `c5e06f8d40275ebd5d5332551ce6fd2ec27a18592e837ac17d969f1e098106f4` | 世界地圖比例與平移 |
+| [scenes/field-stages.png](scenes/field-stages.png) | `city-world-map-five-fields-three-stages-v1/04-near-five-fields-stage-comparison.png` | `40bae79ddbbad87ba3a9b899b7919d35149900c893e28b95974180147d1fbc04` | 五類野地三階段 |
+| [scenes/gold-stages.png](scenes/gold-stages.png) | `city-world-gold-field-three-stages-v4/01-gold-field-three-stages.png` | `37ded70997008722c06cd9acc4959a1f3fd0ec5d0d002772f0713471fac449bb` | 金礦野地三階段 |
+| [hud/castle-layout-master.png](hud/castle-layout-master.png) | `city-ui-version-c-v14-pc-quick-quest/01-quick-quest-plaza-unbuilt.png` | `e88658f7a73a744a4430ac6029c1d873172940a9312f8a00f6c04412a51a1f8e` | WO-006B · 內城 HUD 唯一權威排版基準 |
+| [hud/world-map-layout-master.png](hud/world-map-layout-master.png) | `city-world-map-style-review-v4/01-pc-near-castle-junction.png` | `ad84b311e1813f6129933f042154f7fe2eaf3535ede0412fe4f6d58b2469f4a5` | WO-006B · 世界地圖 HUD 唯一權威排版基準 |

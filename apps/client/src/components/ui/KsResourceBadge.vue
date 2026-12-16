@@ -8,22 +8,25 @@ const props = defineProps<{
   resource: keyof typeof t.resources
   value: number | bigint
   capacity?: number | bigint
+  hourly?: number | bigint
   isFull?: boolean
 }>()
-const details = computed(() => interpolate(
-  props.capacity === undefined ? t.ui.resourceExact : t.ui.resourceCapacity,
-  {
+const details = computed(() => {
+  const amount = interpolate(props.capacity === undefined ? t.ui.resourceExact : t.ui.resourceCapacity, {
     resource: t.resources[props.resource],
     value: formatFullNumber(props.value),
     capacity: props.capacity === undefined ? '' : formatFullNumber(props.capacity),
-  },
-) + (props.isFull ? ' · ' + t.ui.full : ''))
+  })
+  const hourly = props.hourly === undefined ? '' : interpolate(t.ui.resourceHourly, { hourly: formatFullNumber(props.hourly) })
+  return [amount, hourly, props.isFull ? t.ui.full : ''].filter(Boolean).join(' · ')
+})
 </script>
 
 <template>
   <span class="ks-resource" :data-full="isFull || undefined" :title="details">
     <span class="ks-visually-hidden">{{ details }}</span>
-    <span class="ks-ellipsis" aria-hidden="true">{{ t.resources[resource] }}</span>
+    <span class="ks-ellipsis ks-resource__label" aria-hidden="true">{{ t.resources[resource] }}</span>
+    <slot name="icon" />
     <strong class="ks-numeric ks-ellipsis" aria-hidden="true">{{ formatCompactNumber(value) }}</strong>
     <span v-if="isFull" class="ks-resource__full" aria-hidden="true">{{ t.ui.full }}</span>
   </span>

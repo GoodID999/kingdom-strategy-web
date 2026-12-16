@@ -2,8 +2,11 @@
 import { computed, defineAsyncComponent, onBeforeUnmount, ref } from 'vue'
 import { assetUrl } from '../assets'
 import { showcaseCopy as t, zhTW } from '../i18n/zh-TW'
+import HudIcon from './hud/HudIcon.vue'
+import KsActionFeedback from './ui/KsActionFeedback.vue'
 import KsButton from './ui/KsButton.vue'
 import KsEmptyState from './ui/KsEmptyState.vue'
+import KsItemSlot from './ui/KsItemSlot.vue'
 import KsModal from './ui/KsModal.vue'
 import KsNameLabel from './ui/KsNameLabel.vue'
 import KsPanel from './ui/KsPanel.vue'
@@ -11,9 +14,10 @@ import KsProgressBar from './ui/KsProgressBar.vue'
 import KsResourceBadge from './ui/KsResourceBadge.vue'
 import KsTabs from './ui/KsTabs.vue'
 import KsToastStack from './ui/KsToastStack.vue'
+import type { UiState } from './ui/ui-state'
 
-defineProps<{ connection: string, lastSync: string }>()
-defineEmits<{ city: [], disconnect: [], wake: [] }>()
+defineProps<{ connection: string, lastSync: string, now: number }>()
+defineEmits<{ city: [], disconnect: [], wake: [], advance: [milliseconds: number] }>()
 
 const Designer = import.meta.env.DEV && import.meta.env.VITE_ENABLE_DESIGNER_DEBUG === 'true'
   ? defineAsyncComponent(() => import('./DesignerDebugDrawer.vue')) : undefined
@@ -21,7 +25,9 @@ const Designer = import.meta.env.DEV && import.meta.env.VITE_ENABLE_DESIGNER_DEB
 const terrain = assetUrl('morningstar.terrain.opening')
 const grant = ref(0n)
 const modalOpen = ref(false)
-const loading = ref(false)
+const feedbackState = ref<UiState>('default')
+const states = Object.keys(zhTW.ui.states) as UiState[]
+const rarities = Object.keys(zhTW.ui.rarity) as (keyof typeof zhTW.ui.rarity)[]
 let operation: ReturnType<typeof setTimeout> | undefined
 const toasts = ref<{ id: number, message: string, tone: 'success' | 'warning' }[]>([])
 let toastSequence = 0
@@ -30,11 +36,15 @@ function notify(message = t.toast, tone: 'success' | 'warning' = 'success') {
   toasts.value = [...toasts.value.slice(-2), { id: ++toastSequence, message, tone }]
 }
 
+function selectState(state: UiState) {
+  clearTimeout(operation)
+  feedbackState.value = state
+}
+
 function submit() {
-  loading.value = true
+  selectState('submitting')
   operation = setTimeout(() => {
-    loading.value = false
-    notify()
+    feedbackState.value = 'success'
   }, 1800)
 }
 onBeforeUnmount(() => clearTimeout(operation))
@@ -119,8 +129,45 @@ const tabs = computed(() => [
           <KsButton @click="notify()">{{ t.secondary }}</KsButton>
           <KsButton variant="danger" @click="notify(t.dangerToast, 'warning')">{{ t.danger }}</KsButton>
           <KsButton variant="ghost" size="sm" @click="tab = 'healing'">{{ t.ghost }}</KsButton>
-          <KsButton :loading="loading" @click="submit">{{ loading ? t.loading : t.pending }}</KsButton>
-          <KsButton v-if="!loading" loading>{{ t.loading }}</KsButton>
+        </div>
+      </KsPanel>
+
+      <KsPanel :title="t.slotExamples">
+        <div class="showcase__slots">
+          <div v-for="(rarity, index) in rarities" :key="rarity">
+            <KsItemSlot :label="t.sampleEquipment" :item="{
+              assetId: 'ui.item.helmet', fallback: 'helmet', rarity, enhancement: index + 1, quantity: index + 1,
+            }" />
+            <span>{{ zhTW.ui.rarity[rarity] }}</span>
+          </div>
+          <div>
+            <KsItemSlot :label="t.slotExamples" />
+            <span>{{ zhTW.ui.emptySlot }}</span>
+          </div>
+        </div>
+      </KsPanel>
+
+      <KsPanel :title="t.iconTracks">
+        <div class="showcase__icons">
+          <div><HudIcon name="lock" tone="mist" />{{ t.lineTrack }}</div>
+          <div><HudIcon name="ruler" asset-id="ui.portrait.ruler" />{{ t.paintedTrack }}</div>
+        </div>
+      </KsPanel>
+
+      <KsPanel :title="t.actionStates" variant="accent">
+        <div class="showcase__buttons">
+          <KsButton v-for="state in states" :key="state" size="sm" :aria-pressed="feedbackState === state"
+            :state="feedbackState === state ? 'selected' : 'default'" @click="selectState(state)">
+            {{ zhTW.ui.states[state] }}
+          </KsButton>
+        </div>
+        <div class="showcase__feedback">
+          <KsButton variant="primary" :state="feedbackState" :disabled-reason="zhTW.ui.insufficientGold" @click="submit">
+            {{ t.pending }}
+          </KsButton>
+          <KsActionFeedback :state="feedbackState"
+            :message="feedbackState === 'success' ? t.demoSuccess : feedbackState === 'disabled' ? zhTW.ui.insufficientGold : undefined"
+            @retry="submit" @dismiss="selectState('default')" />
         </div>
       </KsPanel>
     </div>
@@ -133,7 +180,7 @@ const tabs = computed(() => [
       </template>
     </KsModal>
     <KsToastStack :items="toasts" @dismiss="id => toasts = toasts.filter(item => item.id !== id)" />
-    <component :is="Designer" v-if="Designer" :last-sync="lastSync"
+    <component :is="Designer" v-if="Designer" :last-sync="lastSync" :now="now" @advance="$emit('advance', $event)"
       @grant="amount => grant += BigInt(amount)" @clear-queues="active = false"
       @disconnect="$emit('disconnect')" @wake="$emit('wake')" />
   </main>
@@ -172,9 +219,10 @@ const tabs = computed(() => [
 .showcase__hero::after {
   content: "";
   z-index: var(--ks-z-canvas);
-  background: linear-gradient(90deg, #0f1319 3%, #10141bed 34%, #10141b20 87%), linear-gradient(0deg, #0f1319a6, transparent 70%);
+  background: linear-gradient(90deg, var(--ks-bg-recessed) 3%, var(--ks-bg-hud-glass) 34%, transparent 87%),
+    linear-gradient(0deg, var(--ks-bg-hud-glass), transparent 70%);
 }
-.showcase__hero-content { z-index: var(--ks-z-hud); padding: var(--ks-space-5) var(--ks-safe-inline) }
+.showcase__hero-content { z-index: var(--ks-z-hud); padding: var(--ks-space-6) var(--ks-safe-inline) }
 .showcase__hero-content p { color: var(--ks-gold-bright); font-size: var(--ks-font-xs); letter-spacing: .14em }
 h1 { font: 700 var(--ks-font-xl)/1.25 var(--ks-font-display); margin-block: var(--ks-space-2) }
 .showcase__reference { color: var(--ks-text-secondary); font-size: var(--ks-font-sm) }
@@ -202,5 +250,10 @@ h1 { font: 700 var(--ks-font-xl)/1.25 var(--ks-font-display); margin-block: var(
 dt { color: var(--ks-text-secondary); font-size: var(--ks-font-xs) }
 dd { min-inline-size: 0; max-inline-size: 30ch; margin: 0 }
 .showcase__buttons { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ks-space-2) }
+.showcase__slots, .showcase__icons { display: flex; flex-wrap: wrap; gap: var(--ks-space-4) }
+.showcase__slots > div { display: grid; justify-items: center; gap: var(--ks-space-1) }
+.showcase__icons > div { display: flex; align-items: center; gap: var(--ks-space-2) }
+.showcase__icons .hud-icon { font-size: 32px }
+.showcase__feedback { display: grid; justify-items: start; gap: var(--ks-space-3); margin-block-start: var(--ks-space-4) }
 @media (max-width: 780px) { .showcase__grid { grid-template-columns: minmax(0, 1fr) } }
 </style>

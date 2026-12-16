@@ -24,12 +24,12 @@ Invoke-RestMethod -Uri http://127.0.0.1:3000/health -SkipHttpErrorCheck
 npm run dev:client
 ```
 
-開啟 Vite 印出的本機網址。預設為 [localhost:5173](http://localhost:5173/)。可切換八棟建築名稱，右上角可重新對時。切回分頁也會更新伺服器時間。靜態城景只作原型預覽，尚無遊戲進度或玩家指令。
+開啟 Vite 印出的本機網址，預設為 [localhost:5173](http://localhost:5173/)。以 1440×810 視口核對[雙場景基準圖](docs/ui-references/README.md)。左上「城堡／地圖」切換場景，「城市」或當前城堡打開八城清單。點「施工進度」展開建造、訓練、治療。選 1 號分城可預覽施工倒數和城堡效果。右上顯示共用金幣與分城資源，右下商店可查寶石。內城右側有建造、軍營、研究，世界地圖在資源下方顯示區域地圖與比例切換。左下訊息標題列可重新對時，開發模式另有「Version C 元件預覽」入口。切回分頁時也會更新伺服器時間。
 
 - HTTP 200 需 PostgreSQL 執行 SELECT 1、Redis 回應 PONG，兩欄均為 `ok`。任一探測失敗回傳 HTTP 503，失敗欄為 `error`。後端離線與依賴服務未就緒分別顯示。
 - 未啟動資料服務仍可跑兩個開發指令及 `npm run test:unit`。完整測試需要本機 PostgreSQL 16 及 Redis 7。
 - [變數範本](.env.example) 列出本機非機密預設。PORT 預設 3000，前後端須一致。WORLD_TIMEZONE 預設 Asia/Taipei。世界時間以 UTC 傳輸，日切與週五 15:00 取下一個嚴格晚於當下的重置時點。
-- 在前端啟動前以環境變數 `VITE_ENABLE_DESIGNER_DEBUG=true` 開啟本機企劃面板入口。只預留入口，未開放遊戲狀態修改。正式編譯固定剔除。VITE_ 變數一律視為公開資訊。
+- 在前端啟動前以環境變數 `VITE_ENABLE_DESIGNER_DEBUG=true` 開啟本機企劃面板。發資源與清佇列作用於當前預覽城池，金幣發放更新共用錢包，快轉更新預覽倒數，復線／喚醒重新查詢伺服器時間。正式編譯固定剔除企劃面板。VITE_ 變數一律視為公開資訊。
 
 ## 資料庫與核心交易
 

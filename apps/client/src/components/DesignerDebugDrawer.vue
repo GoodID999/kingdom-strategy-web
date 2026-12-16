@@ -6,20 +6,21 @@ import { interpolate } from '../i18n/interpolate'
 import { designerCopy as t } from '../i18n/zh-TW'
 import KsButton from './ui/KsButton.vue'
 
-defineProps<{ lastSync: string }>()
+const props = defineProps<{ lastSync: string, now: number, inHud?: boolean, cityCount?: number }>()
 const emit = defineEmits<{
+  cityCount: [count: number]
   grant: [amount: number]
   clearQueues: []
+  advance: [milliseconds: number]
   disconnect: []
   wake: []
 }>()
 
 const open = ref(false)
-const simulatedTime = ref(Date.now())
 const clock = new Intl.DateTimeFormat('zh-TW', {
   timeZone: 'Asia/Taipei', dateStyle: 'short', timeStyle: 'medium', hourCycle: 'h23',
 })
-const displayTime = computed(() => clock.format(simulatedTime.value))
+const displayTime = computed(() => clock.format(props.now))
 const history = ref<{ id: number, message: string }[]>([])
 let sequence = 0
 const x = ref<number | ''>(0)
@@ -32,9 +33,9 @@ function record(message: string) {
 }
 
 function shift(step: number | 'daily' | 'recruitment', message: string) {
-  simulatedTime.value = typeof step === 'number'
-    ? simulatedTime.value + step : nextPreviewReset(simulatedTime.value, step)
-  record(message + ' · ' + displayTime.value)
+  const target = typeof step === 'number' ? props.now + step : nextPreviewReset(props.now, step)
+  emit('advance', target - props.now)
+  record(message + ' · ' + clock.format(target))
 }
 
 function spawn() {
@@ -52,15 +53,24 @@ function spawn() {
 </script>
 
 <template>
-  <aside id="kingdom-designer-debug-panel" class="designer">
-    <KsButton size="sm" :aria-expanded="open" :aria-controls="open ? 'designer-controls' : undefined" @click="open = !open">
-      {{ t.title }}
+  <aside id="kingdom-designer-debug-panel" class="designer" :class="{ 'designer--hud': inHud }">
+    <KsButton size="sm" :title="t.title" :aria-label="t.title" :aria-expanded="open"
+      :aria-controls="open ? 'designer-controls' : undefined" @click="open = !open">
+      {{ inHud ? '⚙' : t.title }}
     </KsButton>
     <div v-if="open" id="designer-controls" class="designer__controls" :aria-label="t.title">
       <p class="designer__muted">{{ t.preview }}</p>
+      <section v-if="inHud">
+        <h2>{{ t.castleCount }}</h2>
+        <div class="designer__row">
+          <KsButton v-for="count in [1, 3, 8] as const" :key="count" size="sm"
+            :aria-pressed="cityCount === count" :state="cityCount === count ? 'selected' : 'default'"
+            @click="emit('cityCount', count)">{{ t.castleOptions[count] }}</KsButton>
+        </div>
+      </section>
       <section>
         <h2>{{ t.time }}</h2>
-        <time class="ks-numeric" :datetime="new Date(simulatedTime).toISOString()">{{ displayTime }}</time>
+        <time class="ks-numeric" :datetime="new Date(now).toISOString()">{{ displayTime }}</time>
         <div class="designer__row">
           <KsButton size="sm" @click="shift(300_000, t.forwardFive)">{{ t.forwardFive }}</KsButton>
           <KsButton size="sm" @click="shift(3_600_000, t.forwardHour)">{{ t.forwardHour }}</KsButton>
@@ -125,6 +135,9 @@ function spawn() {
   font-size: var(--ks-font-xs);
 }
 .designer > * { pointer-events: auto }
+.designer--hud { position: static; width: auto; color: var(--ks-text-primary) }
+.designer--hud > .ks-button { min-width: 22px; min-height: 20px; padding: 0; font-size: var(--ks-font-xs) }
+.designer--hud .designer__controls { position: absolute; bottom: 84px; left: 372px; width: 400px; max-height: 550px }
 .designer__controls {
   grid-row: 1;
   inline-size: 100%;

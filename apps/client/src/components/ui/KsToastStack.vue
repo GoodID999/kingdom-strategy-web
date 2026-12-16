@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { zhTW as t } from '../../i18n/zh-TW'
+import HudIcon from '../hud/HudIcon.vue'
 import KsButton from './KsButton.vue'
 
 defineProps<{ items: readonly { id: string | number, message: string, tone?: 'success' | 'warning' | 'danger' | 'info' }[] }>()
@@ -12,7 +13,7 @@ defineEmits<{ dismiss: [id: string | number] }>()
       <div v-for="item in items" :key="item.id" class="ks-toast" :data-tone="item.tone">
         <p>{{ item.message }}</p>
         <KsButton variant="ghost" size="sm" :aria-label="t.ui.dismiss" @click="$emit('dismiss', item.id)">
-          <span aria-hidden="true">×</span>
+          <HudIcon name="close" tone="mist" />
         </KsButton>
       </div>
     </div>
