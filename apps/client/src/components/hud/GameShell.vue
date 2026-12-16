@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { interpolate } from '../../i18n/interpolate'
-import { hudCopy as t } from '../../i18n/zh-TW'
+import { buildingCopy, hudCopy as t } from '../../i18n/zh-TW'
 import { camera, previewWorld, type Scale, type WorldData } from '../../pixi/world-map-model'
 import type { Rect } from '../../pixi/asset-loader'
 import WorldMapCanvas from '../WorldMapCanvas.vue'
+import BuildingActionModal from '../modals/BuildingActionModal.vue'
 import MorningstarCityCanvas from '../MorningstarCityCanvas.vue'
 import KsButton from '../ui/KsButton.vue'
 import KsModal from '../ui/KsModal.vue'
@@ -19,7 +20,7 @@ import HudIcon from './HudIcon.vue'
 import LordProfileCard from './LordProfileCard.vue'
 import TopResourceBar from './TopResourceBar.vue'
 import WorldMapControls from './WorldMapControls.vue'
-import { cityCoordinates, type Destination, type HudCity, type HudRuler, type QueueAction, type Scene } from './hud-model'
+import { cityCoordinates, type Destination, type HudCity, type HudRuler, type PrepareBuilding, type QueueAction, type Scene } from './hud-model'
 
 const props = defineProps<{
   cities: readonly HudCity[]
@@ -35,8 +36,9 @@ const props = defineProps<{
   live?: boolean
   pending?: boolean
   message?: string
+  prepareBuilding?: PrepareBuilding
 }>()
-const emit = defineEmits<{ select: [cityId: string], land: [], error: [reason: unknown] }>()
+const emit = defineEmits<{ select: [cityId: string], land: [], refreshStock: [], error: [reason: unknown] }>()
 
 const scene = ref<Scene>('castle')
 const scenes = [
@@ -48,6 +50,28 @@ const quickQuest = computed(() => scene.value === 'world' ? t.quickQuest.world :
 const shortcuts = ['build', 'barracks', 'research'] as const
 const destination = ref<Destination>('heroes')
 const modalOpen = ref(false)
+const slot = ref<string>()
+const site = computed(() => props.city.sites?.find(s => s.slotId === slot.value))
+watch(() => !!site.value && props.snapshotAt !== undefined && props.now - props.snapshotAt >= 60_000, due => {
+  if (due && !props.pending && !document.hidden) emit('refreshStock')
+})
+const covered = computed(() => modalOpen.value || !!site.value)
+const completions = ref<{ id: string, message: string, until: number }[]>([])
+const recent = computed(() => completions.value.filter(row => props.now < row.until))
+watch(() => props.city, (current, previous) => {
+  if (current.id !== previous.id) {
+    slot.value = undefined
+    completions.value = []
+    return
+  }
+  for (const job of previous.queues.construction) {
+    const plot = current.sites?.find(s => s.slotId === job.slotId)
+    const before = previous.sites?.find(s => s.slotId === job.slotId)
+    if (!plot?.current || plot.current.level <= (before?.current?.level ?? 0)) continue
+    completions.value = [...recent.value, { id: plot.slotId, until: props.now + 10000, message: interpolate(buildingCopy.done,
+      { name: buildingCopy.names[plot.type], level: plot.current.level }) }]
+  }
+})
 const toasts = ref<{ id: number, message: string, tone: 'info' }[]>([])
 let sequence = 0
 
@@ -57,13 +81,36 @@ function enterCastle(cityId: string) {
 }
 
 function openDestination(target: Destination) {
+  if (target === 'build' || target === 'quests') {
+    const sites = props.city.sites
+    const plot = target === 'quests' ? sites?.find(s => s.type === 'plaza') :
+      sites?.find(s => !s.current && !props.city.queues.construction.some(j => j.slotId === s.slotId)) ?? sites?.[0]
+    if (plot && props.prepareBuilding && props.city.status === 'on_map') {
+      slot.value = plot.slotId
+      return
+    }
+  }
   destination.value = target
   modalOpen.value = true
 }
 
 function notify(message: string) {
-  toasts.value = [...toasts.value.slice(-2), { id: ++sequence, message, tone: 'info' }]
+  const id = ++sequence
+  toasts.value = [...toasts.value.slice(-2), { id, message, tone: 'info' }]
+  return id
 }
+
+const cancelledAt = ref<{ id: number, until: number }>()
+function cancelled() {
+  cancelledAt.value = { id: notify(buildingCopy.cancelled), until: props.now + 3000 }
+}
+watch(() => props.now, now => {
+  const stamp = cancelledAt.value
+  if (stamp && now >= stamp.until) {
+    toasts.value = toasts.value.filter(t => t.id !== stamp.id)
+    cancelledAt.value = undefined
+  }
+})
 
 const mapCanvas = useTemplateRef<InstanceType<typeof WorldMapCanvas>>('mapCanvas')
 const openedAt = props.now
@@ -105,10 +152,10 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
         </KsPanel>
       </div>
       <slot v-else name="scene" :mode="scene" :city="city">
-        <MorningstarCityCanvas v-if="scene === 'castle'" :key="city.status" :city="city" :covered="modalOpen"
-          :live="live" :pending="pending" @land="emit('land')" />
+        <MorningstarCityCanvas v-if="scene === 'castle'" :key="city.status" :city="city" :covered="covered"
+          :live="live" :pending="pending" @inspect="slot = $event" @land="emit('land')" />
         <WorldMapCanvas v-else ref="mapCanvas" :key="sceneKey" :data="data" :cities="cities" :home="home"
-          :ruler="ruler.name" :now="now" :covered="modalOpen" :refresh="refresh" :wake="wake"
+          :ruler="ruler.name" :now="now" :covered="covered" :refresh="refresh" :wake="wake"
           @viewport="viewport" @notify="notify" @error="emit('error', $event)" />
       </slot>
     </section>
@@ -122,7 +169,8 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
           <HudIcon :name="icon" />{{ label }}
         </KsButton>
       </nav>
-      <CityQueues :city="city" :now="now" :submit-action="queueAction" />
+      <CityQueues :city="city" :now="now" :submit-action="queueAction" @inspect="slot = $event" />
+      <button v-for="row in recent" :key="row.id" class="hud-frame finished" @click="slot = row.id">✓ {{ row.message }}</button>
       <CityEffectsBar :effects="city.effects" :now="now" />
     </div>
     <CastleStrip :cities="cities" :selected-id="city.id" @select="enterCastle" />
@@ -148,6 +196,9 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
     </KsPanel>
     <BottomNavBar :gem="wallet.gem" :reward-ready="!live" :active="modalOpen ? destination : undefined" @open="openDestination" />
 
+    <BuildingActionModal v-if="site && prepareBuilding" :site="site" :city="city" :now="now"
+      :completed="recent.some(row => row.id === site?.slotId)" :prepare="prepareBuilding" :pending="pending"
+      @close="slot = undefined" @select="slot = $event" @cancelled="cancelled" />
     <KsModal v-model="modalOpen" :title="t.destinations[destination]">
       <div v-if="destination === 'shop'" class="wallet">
         <KsResourceBadge resource="gold" :value="wallet.gold">
@@ -203,6 +254,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
   gap: var(--ks-space-2);
 }
 .castle-info > * { pointer-events: auto }
+.finished { width: 192px; padding: var(--ks-space-1); color: var(--ks-success-text); font-size: var(--ks-font-xs); cursor: pointer }
 .castle-info:has(#hud-queues) { z-index: var(--ks-z-drawer) }
 .scenes { display: grid; grid-template-columns: repeat(3, 1fr); width: 192px; height: 32px; padding: 3px }
 .scenes .ks-button {

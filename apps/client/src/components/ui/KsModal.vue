@@ -102,6 +102,7 @@ function onKey(event: KeyboardEvent) {
   background: var(--ks-bg-panel);
   box-shadow: var(--ks-hud-shadow);
 }
+.ks-modal > .ks-framed__corners { inset: 5px }
 .ks-modal:focus { outline: none }
 .ks-modal__header, .ks-modal__actions { padding: var(--ks-space-3) var(--ks-space-5) }
 .ks-modal__header { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center }

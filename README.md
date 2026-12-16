@@ -35,6 +35,10 @@ npm run dev:client
 
 [盤點、15 頁正式 Excel 表頭與交付流程](docs/governance/WO-009_BALANCE.md)列出本機假設與待補欄位。開發與測試直接讀取 01 內的版本化 JSON。正式編譯入口與正式環境只載入正式清單，未交付時啟動會失敗。使用 `npm run verify:hud` 可透過本機 Chrome 驗證隔離訪客世界與三場景 HUD。
 
+## WO-010 建築實機驗收
+
+在本機 PostgreSQL 16、Redis 7 和 Chrome 就緒後執行 `npm run verify:hud`。手動操作可執行 `node --env-file-if-exists=.env tests/local-world.ts` 並開啟終端所列的單次准入網址。開始施工無須加載分城測資。先在政務廳升至 Lv.2，再點伐木場。左下齒輪可在此隔離世界快轉或補給。點施工列可檢視或二次確認取消。結束時按 Ctrl+C 清除隔離世界。正式伺服器沒有這組調試路由。
+
 ## 資料庫與核心交易
 
 - `npm run db:migrate` 依序套用 [SQL 版本檔](apps/server/migrations)。整批在同一交易取得 advisory lock，核對已套用的檔名及 SHA-256 後才執行新版本。重跑不重建資料，已套用版本若需修正請另加下一號 SQL。啟動 Fastify 不自動變更資料庫。
@@ -54,7 +58,7 @@ npm run dev:client
 
 ## WO-004 核心 HTTP API
 
-啟動前執行 `npm run db:migrate`。開發庫需另有核可的世界與可用格位，Migration 不載入地圖或開局資產。開發伺服器轉送 `/api`。九條路由均採 POST JSON，回應禁止快取。請求上限 4096 位元組，未知欄位及數字字串均拒絕。
+啟動前執行 `npm run db:migrate`。開發庫需另有核可的世界與可用格位，Migration 不載入地圖或開局資產。開發伺服器轉送 `/api`。含 WO-010 建築交易共十二條路由，均採 POST JSON，回應禁止快取。請求上限 4096 位元組，未知欄位及數字字串均拒絕。
 
 共用欄位為 `worldId`、`requestId`、`expectedRevision`，創角以外另帶 `playerId`。世界及領主 ID 用小寫 UUIDv7。請求鍵限 1～128 個英數字、底線、點、冒號或連字號。版號使用非負整數。玩家工作階段以 Authorization 標頭的 Bearer 方式傳送，創角及離線工作使用各自的伺服器授權。不得將授權、憑證或工作階段識別寫入 URL 或記錄。
 
@@ -67,12 +71,15 @@ npm run dev:client
 | `/api/world/aoi` | 玩家、x、y、width、height | 半開視窗，單次查詢寬高各 1～1024，地圖邊界依世界配置裁切。 |
 | `/api/internal/cities/hibernate` | 離線工作 X-Admission | 核對離線期限與資格後整批釋地。玩家工作階段無此權限。 |
 | `/api/cities/return` | 玩家、region | 將休眠城池整批落回所選開放區。 |
+| `/api/cities/:cityId/buildings/construct` | 玩家、slotId、buildingType | 依城市快照的 sites 固定地塊開工，回傳 job、revision 及最新快照。 |
+| `/api/cities/:cityId/buildings/upgrade` | 玩家、buildingId | 依完成等級決定下一級，扣費並鎖定 job.finishesAt。 |
+| `/api/cities/:cityId/buildings/cancel` | 玩家、jobId | 到期前取消，四項原實扣各退一半並無條件捨去，施工人口全退。 |
 | `/api/offline/delta` | 玩家、sinceRevision | 回傳目前快照、至多 50 筆事件、到期提示與 productionDue。以 nextRevision 續頁。 |
 | `/api/offline/catch-up` | 玩家 | 依完成建築、駐軍糧耗及 GameClock 結算完整分鐘，回傳分錄、餘數及最新快照。 |
 
 [授權介面](apps/server/src/admissions.ts) 只供可信伺服器呼叫。連線 Redis 後以 `createAdmissions(redis, clock)` 建立簽發端。訪客入口完成 IP 准入與 Turnstile 後呼叫 `guest`，轉綁入口完成供應商驗證後呼叫 `bind`，離線工作呼叫 `hibernate`。傳給對應路由的 X-Admission 限原世界、請求鍵、版號及該操作身分，有效 5 分鐘，可用 `revoke` 撤銷。服務未提供公開簽票路由，外部供應商及常駐工作未接入。正式代理部署需讓可信入口與 API 對請求來源 IP 有一致判定。
 
-失效或撤銷的工作階段回 401，授權不符回 403。異動重送沿用同一請求鍵與內容，`committedRevision` 屬於原收據，`revision` 是鎖內核對的領主版號。若操作已提交但回應遺失，先以原請求重試。新版號衝突回 409 `STALE_REVISION` 及目前版號。用此版號搭配上次已同步的 sinceRevision 查差量後再送新意圖。查詢不產生收據。暫行門檻與覆寫方式見[決策紀錄](docs/governance/DECISION_LOG.md)。
+失效或撤銷的工作階段回 401，授權不符回 403。異動重送沿用同一請求鍵與內容，`committedRevision` 屬於原收據，`revision` 是鎖內核對的領主版號。若操作已提交但回應遺失，先以原請求重試。新版號衝突回 409 `STALE_REVISION` 及目前版號。用此版號搭配上次已同步的 sinceRevision 查差量後再送新意圖。工作階段及差量查詢遇到到期施工時，伺服器在鎖內結算並記錄獨立工程收據。客戶端先採納回傳的 revision 再續查。暫行門檻與覆寫方式見[決策紀錄](docs/governance/DECISION_LOG.md)。
 
 ## 工程門禁
 

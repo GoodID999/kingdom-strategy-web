@@ -242,7 +242,7 @@ it('pays whole offline minutes once, carries remainders and discards time at cap
      VALUES ($1,$2,$2,$3,$4,'training',$5,'A','{}',$6,$6,$7,$6)`,
     [job, f.worldId, f.playerId, f.first, uuid(), time.now(), endsAt])
   time.advance(59_999)
-  expect(await readPlayerDelta(pool, time, f, 0)).toMatchObject({ productionDue: false, dueJobs: [], events: [] })
+  expect(await readPlayerDelta(pool, redis, time, f, 0)).toMatchObject({ productionDue: false, dueJobs: [], events: [] })
   await expect(player(f.request(), intent)).rejects.toThrow('No production due')
   time.advance(30_001)
   await expect(settle(f.request(), spend)).rejects.toThrow('Production settlement required')
@@ -253,7 +253,7 @@ it('pays whole offline minutes once, carries remainders and discards time at cap
     settledThrough: new Date(clock.now().getTime() + 60_000).toISOString() }])
   expect(await f.balances()).toEqual({ [wood]: 1n })
   time.advance(30_000)
-  expect(await readPlayerDelta(pool, time, f, 0)).toMatchObject({
+  expect(await readPlayerDelta(pool, redis, time, f, 0)).toMatchObject({
     revision: 1, nextRevision: 1, productionDue: true, dueJobs: [{ job_id: job, ends_at: endsAt }],
     events: [{ event_id: a.eventId, kind: 'resources.produced' }],
   })
@@ -265,12 +265,12 @@ it('pays whole offline minutes once, carries remainders and discards time at cap
   expect(await player(request, intent)).toEqual(a)
   await settle(f.request(3), spend)
   time.advance(1)
-  expect(await readPlayerDelta(pool, time, f, 4)).toMatchObject({ events: [], productionDue: false })
+  expect(await readPlayerDelta(pool, redis, time, f, 4)).toMatchObject({ events: [], productionDue: false })
   time.advance(59_999)
   await player(f.request(4), intent)
   expect(await f.balances()).toEqual({ [wood]: 3n })
-  await expect(readPlayerDelta(pool, time, f, 6)).rejects.toThrow('cursor')
-  await expect(readPlayerDelta(pool, time, { ...f, sessionId: uuid() }, 0)).rejects.toThrow('Invalid session')
+  await expect(readPlayerDelta(pool, redis, time, f, 6)).rejects.toThrow('cursor')
+  await expect(readPlayerDelta(pool, redis, time, { ...f, sessionId: uuid() }, 0)).rejects.toThrow('Invalid session')
 })
 
 it('rolls fractional progress back with a rejected event, then persists carry even without a whole unit', async () => {

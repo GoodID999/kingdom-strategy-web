@@ -1,8 +1,9 @@
 import type { Container } from 'pixi.js'
-import type { Building, Rect } from './asset-loader'
+import type { Rect } from './asset-loader'
 
 interface Point { x: number, y: number }
 interface View extends Point { scale: number }
+export interface Building { slotId: string, body: { rect: Rect } }
 interface Target { building: Building, label: Rect }
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))

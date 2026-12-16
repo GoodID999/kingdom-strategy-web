@@ -1,3 +1,22 @@
+import type { BuildingType, Rules } from './config/schema.ts'
+
+type BuildingLevel = Rules['buildings'][number]
+export interface BuildingSite {
+  slotId: string
+  type: BuildingType
+  assetId: string
+  buildingId?: string
+  current?: BuildingLevel
+  target?: BuildingLevel
+  currentManpowerCapacity?: number
+  manpowerCapacity?: number
+}
+
+export type BuildingAction =
+  | { kind: 'construct', slotId: string, buildingType: BuildingType }
+  | { kind: 'upgrade', buildingId: string }
+  | { kind: 'cancel', jobId: string }
+
 export const DEFAULT_WORLD_TIMEZONE = 'Asia/Taipei'
 
 export interface WorldConfig {
@@ -38,6 +57,7 @@ export interface PlayerSnapshot {
   level: number
   cities: {
     id: string, slot: number, capital: boolean, status: 'dormant' | 'on_map'
+    sites: BuildingSite[]
     badge: 'idle_build' | 'building' | 'hibernating', foodDebt: string, consumptionPerMinute: string
     x: number | null, y: number | null, population: number, capacity: number
   }[]
@@ -45,6 +65,8 @@ export interface PlayerSnapshot {
     city: string | null, key: string, balance: string, capacity: string | null, hourly: string | null
   }[]
   jobs: {
+    cost?: BuildingLevel['cost'], populationCost?: number
+    slotId?: string, targetLevel?: number, buildingType?: BuildingType
     id: string, city: string, kind: 'construction' | 'training' | 'treatment', started: string, ends: string
   }[]
 }

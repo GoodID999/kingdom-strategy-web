@@ -1,0 +1,231 @@
+<script setup lang="ts">
+import { computed, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
+import type { BuildingAction, BuildingSite } from '@kingdom/shared'
+import { GameError } from '../../api/game-client'
+import { paintSite } from '../../pixi/site-art'
+import { buildingArt } from '../../assets'
+import { formatFullNumber as number } from '../../display-format'
+import { interpolate } from '../../i18n/interpolate'
+import { buildingCopy as t, hudCopy as hud, zhTW } from '../../i18n/zh-TW'
+import { remainingSeconds, resourceKinds, type HudCity, type PrepareBuilding } from '../hud/hud-model'
+import HudIcon from '../hud/HudIcon.vue'
+import KsActionFeedback from '../ui/KsActionFeedback.vue'
+import KsButton from '../ui/KsButton.vue'
+import KsModal from '../ui/KsModal.vue'
+import KsProgressBar from '../ui/KsProgressBar.vue'
+import EmptySiteModal from './EmptySiteModal.vue'
+
+const props = defineProps<{
+  site: BuildingSite, city: HudCity, now: number, prepare: PrepareBuilding, pending?: boolean, completed?: boolean
+}>()
+const emit = defineEmits<{ close: [], select: [slotId: string], cancelled: [] }>()
+const name = computed(() => t.names[props.site.type])
+const job = computed(() => props.city.queues.construction.find(j => j.slotId === props.site.slotId))
+const empty = computed(() => !props.site.current && !job.value)
+const target = computed(() => props.site.target)
+const level = (n: number) => interpolate(t.level, { level: n })
+const preview = computed(() => buildingArt(props.site.assetId))
+const miniature = useTemplateRef<HTMLCanvasElement>('miniature')
+watchEffect(() => {
+  const element = miniature.value
+  const ctx = element?.getContext('2d')
+  if (!element || !ctx) return
+  ctx.clearRect(0, 0, element.width, element.height)
+  paintSite(ctx, props.site.type, element.width, element.height)
+})
+const confirming = ref(false)
+const busy = ref(false)
+const retry = shallowRef<() => Promise<void>>()
+const error = ref('')
+const locked = computed(() => busy.value || !!retry.value || !!props.pending)
+const costs = computed(() => resourceKinds.map(key => {
+  const amount = job.value?.cost?.[key] ?? target.value?.cost[key] ?? 0
+  return { key, amount, missing: amount - props.city.resources[key].value }
+}))
+const effects = computed(() => {
+  const { current, manpowerCapacity } = props.site
+  const next = target.value ?? current
+  const rows: { label: string, before: number, after: number }[] = []
+  if (!next) return rows
+  for (const key of resourceKinds) {
+    const resource = zhTW.resources[key]
+    if (next.hourly[key]) rows.push({ label: interpolate(t.hourly, { resource }),
+      before: current?.hourly[key] ?? 0, after: next.hourly[key] })
+    if (next.storage[key]) rows.push({ label: interpolate(t.capacity, { resource }),
+      before: current?.storage[key] ?? 0, after: next.storage[key] })
+  }
+  if (next.populationCap) rows.push({ label: interpolate(t.capacity, { resource: hud.population }),
+    before: current?.populationCap ?? 0, after: next.populationCap })
+  if (manpowerCapacity || props.site.currentManpowerCapacity) rows.push({ label: t.manpower,
+    before: props.site.currentManpowerCapacity ?? 0, after: manpowerCapacity ?? 0 })
+  return rows
+})
+const checks = computed(() => {
+  const rows: { text: string, missing: boolean }[] = []
+  const row = target.value
+  if (!row || job.value) return rows
+  for (const [type, required] of [['town-hall', row.hallRequired], ['plaza', row.plazaRequired]] as const) {
+    if (!required) continue
+    const current = props.city.sites?.find(s => s.type === type)?.current?.level ?? 0
+    const missing = current < required
+    rows.push({ missing, text: interpolate(missing ? t.need : t.meets, { name: t.names[type], level: required, current }) })
+  }
+  const { value, capacity } = props.city.population
+  if (row.type !== 'house') {
+    for (const [label, required, actual] of [[t.threshold, row.populationRequired, value],
+      [t.free, row.populationCost, capacity - value]] as const) {
+      if (required) rows.push({ missing: actual < required, text: interpolate(t.requirement, { label, actual, required }) +
+        (actual < required ? ' · ' + interpolate(t.shortage, { value: required - actual }) : '') })
+    }
+  }
+  if (props.city.queues.construction.length >= props.city.constructionCapacity) rows.push({ missing: true, text: t.full })
+  return rows
+})
+const blocked = computed(() => checks.value.some(row => row.missing) || costs.value.some(c => c.missing > 0))
+watch(() => props.site.slotId, () => { error.value = ''; confirming.value = false })
+watch(job, value => { if (!value) confirming.value = false })
+
+async function send(operation: () => Promise<void>) {
+  if (busy.value) return
+  const cancellation = confirming.value
+  busy.value = true
+  retry.value = undefined
+  error.value = ''
+  try {
+    await operation()
+    if (cancellation) emit('cancelled')
+    emit('close')
+  } catch (reason) {
+    if (reason instanceof GameError && !['REQUEST_BUSY', 'SERVICE_UNAVAILABLE', 'INVALID_RESPONSE'].includes(reason.message)) {
+      error.value = t.errors[reason.message as keyof typeof t.errors] ?? t.rejected
+    } else retry.value = operation
+  } finally {
+    busy.value = false
+  }
+}
+
+function submit() {
+  if (locked.value) return
+  const { buildingId, slotId, type } = props.site
+  let action: BuildingAction
+  if (job.value) {
+    if (!confirming.value) { confirming.value = true; return }
+    action = { kind: 'cancel', jobId: job.value.id }
+  } else if (blocked.value || !target.value) return
+  else if (buildingId) action = { kind: 'upgrade', buildingId }
+  else action = { kind: 'construct', slotId, buildingType: type }
+  void send(props.prepare(props.city.id, action))
+}
+</script>
+
+<template>
+  <KsModal :title="empty ? t.empty + ' · ' + name : name" :model-value="true" @update:model-value="!busy && emit('close')">
+    <div class="building-action ks-numeric">
+      <EmptySiteModal v-if="empty" :city="city" :selected="site.slotId" :locked="locked" @select="emit('select', $event)" />
+      <KsProgressBar v-if="job" :label="job.name" :remaining-seconds="remainingSeconds(job.endsAt, now)"
+        :value="100 * (now - job.startedAt) / (job.endsAt - job.startedAt)" />
+      <div v-if="completed && !job" class="complete" role="status">
+        ✓ {{ interpolate(t.done, { name, level: site.current?.level ?? 1 }) }}
+      </div>
+      <div class="overview">
+        <div class="art">
+          <img v-if="preview" :src="preview" :alt="name">
+          <canvas v-else ref="miniature" width="320" height="224" :aria-label="name" />
+          <strong>{{ name }} · {{ site.current ? level(site.current.level) : interpolate(t.target, { level: 1 }) }}</strong>
+        </div>
+        <div class="details">
+          <p>{{ t.purposes[site.type] }}</p>
+          <div class="stats">
+            <span>{{ zhTW.innerCity.level }}</span>
+            <span>{{ site.current ? level(site.current.level) : '—' }}</span>
+            <span v-if="target">→</span><strong v-if="target">{{ level(target.level) }}</strong>
+            <template v-for="row in effects" :key="row.label">
+              <span class="stat-label">{{ row.label }}</span><b>{{ number(row.before) }}</b>
+              <span v-if="target">→</span><strong v-if="target">{{ number(row.after) }}</strong>
+            </template>
+          </div>
+          <div v-if="target" class="time">
+            <span>{{ t.duration }} <b>{{ interpolate(t.minutes, { count: job ? (job.endsAt - job.startedAt) / 60000 : target.minutes }) }}</b></span>
+            <span><HudIcon name="population" tone="mist" />{{ t.population }} <b>+{{ job?.populationCost ?? target.populationCost }}</b></span>
+          </div>
+        </div>
+      </div>
+      <template v-if="target || job">
+        <h3>{{ t.cost }}</h3>
+        <ul class="costs">
+          <li v-for="c in costs" :key="c.key" :class="{ missing: !job && c.missing > 0 }">
+            <HudIcon :name="c.key" :asset-id="'ui.resource.' + c.key" />
+            {{ zhTW.resources[c.key] }} <b>{{ number(c.amount) }}</b>
+            <small v-if="!job && c.missing > 0">{{ interpolate(t.shortage, { value: c.missing }) }}</small>
+          </li>
+        </ul>
+        <div class="requirements">
+          <span v-if="job">{{ job.endsAt <= now ? hud.awaitingSettlement : t.working }}</span>
+          <div v-else>
+            <p v-if="!checks.length && !blocked">✓ {{ t.ready }}</p>
+            <p v-for="row in checks" :key="row.text" :class="{ missing: row.missing }">{{ row.missing ? '!' : '✓' }} {{ row.text }}</p>
+          </div>
+          <span>{{ t.slots }} {{ city.queues.construction.length }} / {{ city.constructionCapacity }}</span>
+        </div>
+      </template>
+      <p v-else class="complete">{{ t.atMax }}</p>
+      <p v-if="confirming" class="missing" role="alert">{{ t.refund }}</p>
+      <p v-if="error" class="missing" role="alert">{{ error }}</p>
+      <KsActionFeedback v-if="busy" state="submitting" :message="t.loading" />
+      <KsActionFeedback v-else-if="retry" state="retryable" :message="t.failure"
+        @retry="retry && send(retry)" @dismiss="emit('close')" />
+    </div>
+    <template #actions>
+      <KsButton v-if="confirming" :disabled="locked" @click="confirming = false">{{ t.keep }}</KsButton>
+      <KsButton v-if="job" variant="danger" class="confirm-work" :loading="busy" :disabled="locked || job.endsAt <= now"
+        @click="submit">{{ confirming ? t.confirm : t.cancel }}</KsButton>
+      <KsButton v-else-if="target" variant="primary" class="confirm-work" :loading="busy" :disabled="blocked || locked"
+        @click="submit">{{ empty ? t.build + name : t.upgrade }} {{ level(target.level) }}</KsButton>
+    </template>
+  </KsModal>
+</template>
+
+<style scoped>
+.building-action, .details { display: grid; gap: var(--ks-space-3); font-size: var(--ks-font-sm) }
+.overview { display: grid; grid-template-columns: 32% 1fr; gap: var(--ks-space-3) }
+.art, .stats, .time, .costs li, .requirements, .complete {
+  background: var(--ks-bg-recessed);
+  border: var(--ks-hud-separator);
+  border-radius: var(--ks-radius-sm);
+  padding: var(--ks-space-2);
+}
+.art {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  place-items: center;
+  background: radial-gradient(ellipse at 50% 40%, var(--ks-bg-floating), var(--ks-bg-recessed) 70%);
+  border: var(--ks-hud-frame);
+  color: var(--ks-gold-bright);
+}
+.art img, .art canvas { width: 94%; height: 112px; object-fit: contain }
+.art strong { width: 100%; border-top: var(--ks-hud-frame); padding-top: var(--ks-space-2); text-align: center }
+.details { align-content: center; gap: var(--ks-space-2); color: var(--ks-text-secondary) }
+.details p, h3 { color: var(--ks-gold-bright); font-size: var(--ks-font-sm) }
+.stats { display: grid; grid-template-columns: 1fr auto auto auto; gap: var(--ks-space-2); align-items: center }
+.stat-label { grid-column: 1 }
+.stats strong, .complete, .requirements { color: var(--ks-success-text) }
+.stats strong { background: var(--ks-success-bg); padding: var(--ks-space-1) var(--ks-space-2); text-align: center }
+.time, .requirements, .time span, .costs li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ks-space-1);
+  font-size: var(--ks-font-xs);
+}
+.time b, .stats b { color: var(--ks-text-primary) }
+.costs { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--ks-space-1); margin: 0; padding: 0 }
+.costs li { flex-wrap: wrap }
+.costs b { margin-left: auto; font-size: var(--ks-font-sm) }
+.costs small { width: 100%; text-align: right; font-size: var(--ks-font-xs) }
+.costs .hud-icon, .time .hud-icon { font-size: 18px }
+.requirements, .complete { border: var(--ks-hud-frame); line-height: 1.7 }
+.requirements > span:last-child { color: var(--ks-text-secondary) }
+.missing { color: var(--ks-danger-text) }
+.costs .missing { border-color: var(--ks-danger-border); background: var(--ks-danger-bg) }
+.confirm-work { min-width: 184px }
+</style>

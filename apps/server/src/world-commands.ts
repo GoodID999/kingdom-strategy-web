@@ -1,72 +1,27 @@
-import { createHash } from 'node:crypto'
+import { digest, guarded, readReceipt, saveReceipt } from './request-lock.ts'
 import type { GameClock } from '@kingdom/shared'
 import type { Redis } from 'ioredis'
-import type { Pool, PoolClient } from 'pg'
-import { inTransaction, type PlayerRequest } from './database.ts'
+import type { Pool } from 'pg'
+import type { PlayerRequest } from './database.ts'
 import { changeMap, type MapIntent } from './world-map.ts'
 import { bindGuest, checkGuest, checkInactivity, insertGuest, lockOfflinePlayer, lockSession, StaleRevision,
   type Binding, type GuestChecks, type GuestIntent, type IdlePolicy } from './identity.ts'
 import { configFor } from './balance.ts'
 import { grantOpening } from './economy.ts'
 import { readSnapshot } from './snapshot.ts'
-import { catchUp } from './offline.ts'
+import { changeBuilding, BuildingError, type BuildingIntent, type BuildingJob } from './buildings.ts'
+import { settleBuildings } from './building-settlement.ts'
+import { catchUp } from './production.ts'
 import { recordEvent } from './settlement.ts'
 import { createUuidV7 } from './uuid.ts'
 
 type OwnerRequest = Omit<PlayerRequest, 'sessionId'>
 type Result = Parameters<typeof recordEvent>[3] & {
+  job?: BuildingJob
   opening?: Awaited<ReturnType<typeof grantOpening>>['opening']
   guest?: Awaited<ReturnType<typeof insertGuest>>
   map?: Awaited<ReturnType<typeof changeMap>>
   production?: Awaited<ReturnType<typeof catchUp>>['production']
-}
-
-function digest(value: unknown) {
-  return createHash('sha256').update(JSON.stringify(value)).digest('hex')
-}
-
-async function guarded<T>(
-  pool: Pool, redis: Redis, key: string, token: string,
-  connectRedis: (() => Promise<void>) | undefined,
-  work: (db: PoolClient, acquire: () => Promise<void>) => Promise<T>,
-) {
-  let acquired = false
-  try {
-    return await inTransaction(pool, db => work(db, async () => {
-      await connectRedis?.()
-      acquired = await redis.set(key, token, 'PX', 30_000, 'NX') === 'OK'
-      if (!acquired) throw new Error('Request busy')
-    }))
-  } finally {
-    if (acquired) {
-      await redis.eval(
-        "if redis.call('get',KEYS[1]) == ARGV[1] then return redis.call('del',KEYS[1]) end",
-        1, key, token,
-      ).catch(() => console.warn('Redis request lock release failed'))
-    }
-  }
-}
-
-async function readReceipt(db: PoolClient, request: OwnerRequest, hash: string) {
-  const { rows: [previous] } = await db.query<{ payload_hash: string, result_snapshot: Result }>(
-    `SELECT r.payload_hash, e.result_snapshot FROM operation_receipts r
-       JOIN domain_events e USING (world_id, player_id, event_id)
-      WHERE r.world_id = $1 AND r.player_id = $2 AND r.request_id = $3`,
-    [request.worldId, request.playerId, request.requestId])
-  if (previous && previous.payload_hash !== hash) throw new Error('Request payload mismatch')
-  return previous?.result_snapshot
-}
-
-async function saveReceipt(
-  db: PoolClient, request: OwnerRequest, origin: string, hash: string, result: Result, id: string, now: Date,
-) {
-  await db.query(
-    `INSERT INTO operation_receipts
-       (operation_id, world_id, origin_world_id, player_id, request_id,
-        payload_hash, expected_revision, event_id, created_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-    [id, request.worldId, origin, request.playerId, request.requestId,
-      hash, request.expectedRevision, result.eventId, now])
 }
 
 export function createGuestService(pool: Pool, redis: Redis, clock: GameClock, checks: GuestChecks) {
@@ -120,7 +75,7 @@ export function createGuestService(pool: Pool, redis: Redis, clock: GameClock, c
   }
 }
 
-type PlayerIntent = Exclude<MapIntent, { kind: 'hibernate' }> | Binding | { kind: 'catchUp' }
+type PlayerIntent = Exclude<MapIntent, { kind: 'hibernate' }> | Binding | BuildingIntent | { kind: 'catchUp' }
 type Operation =
   | { request: PlayerRequest, intent: PlayerIntent }
   | { request: OwnerRequest, intent: { kind: 'hibernate' }, policy: IdlePolicy }
@@ -138,16 +93,23 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
     }
     const hash = digest([expectedRevision, intent])
     const key = 'kingdom:request:' + digest([worldId, playerId, requestId])
-    return guarded(pool, redis, key, uuid(), options.connectRedis, async (db, acquire) => {
+    const outcome = await guarded(pool, redis, key, uuid(), options.connectRedis, async (db, acquire) => {
       const player = 'policy' in op
         ? await lockOfflinePlayer(db, request)
         : await lockSession(db, op.request, clock)
       const previous = await readReceipt(db, request, hash)
-      if (previous) return { receipt: previous, revision: player.revision,
-        snapshot: intent.kind === 'catchUp' ? await readSnapshot(db, request, player) : undefined }
-      if (player.revision !== expectedRevision) throw new StaleRevision(player.revision)
-      await acquire()
+      const building = intent.kind === 'construct' || intent.kind === 'upgrade' || intent.kind === 'cancel'
+      const withSnapshot = building || intent.kind === 'catchUp'
+      if (!previous && player.revision !== expectedRevision) throw new StaleRevision(player.revision)
       const now = clock.now()
+      if (previous) {
+        if (withSnapshot) await settleBuildings(db, request, player, now, uuid, 'view', acquire)
+        return { receipt: previous as Result, revision: player.revision,
+          snapshot: withSnapshot ? await readSnapshot(db, request, player) : undefined }
+      }
+      await acquire()
+      const completed = withSnapshot && await settleBuildings(db, request, player, now, uuid,
+        building ? intent : 'catchUp')
       const result: Result = {
         eventId: uuid(), requestId, configVersion: player.config_version, committedRevision: player.revision + 1,
         reasonCode: intent.kind === 'catchUp' ? 'NATURAL_PRODUCTION' : intent.kind.toUpperCase(),
@@ -155,13 +117,25 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
       }
       let kind: string
       let cityIds: string[] = []
-      if (intent.kind === 'bind') {
+      if (building) {
+        kind = intent.kind === 'cancel' ? 'BUILDING_CANCELLED' : 'BUILDING_STARTED'
+        try {
+          Object.assign(result, await changeBuilding(db, request, player.origin_world_id,
+            configFor(player.config_version), intent, now, uuid))
+        } catch (error) {
+          // A late cancellation must not roll back an already due completion.
+          if (completed && error instanceof BuildingError) return { error }
+          throw error
+        }
+        cityIds = [intent.cityId]
+      } else if (intent.kind === 'bind') {
         kind = 'guest.bound'
         await bindGuest(db, player.account_id, worldId, intent, now, uuid)
       } else if (intent.kind === 'catchUp') {
         configFor(player.config_version)
         kind = 'resources.produced'
         const batch = await catchUp(db, request, now, uuid)
+        if (!completed && !batch.cityIds.length) throw new Error('No production due')
         cityIds = batch.cityIds
         result.lines = batch.lines
         result.production = batch.production
@@ -178,14 +152,16 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
       await recordEvent(db, request, player.origin_world_id, result, cityIds, kind)
       await saveReceipt(db, request, player.origin_world_id, hash, result, uuid(), now)
       return { receipt: result, revision: result.committedRevision,
-        snapshot: intent.kind === 'catchUp' ? await readSnapshot(db, request, player) : undefined }
+        snapshot: withSnapshot ? await readSnapshot(db, request, player) : undefined }
     })
+    if (outcome.error) throw outcome.error
+    return outcome
   }
 
   return {
     async submit(op: Operation) {
       const { receipt, revision, snapshot } = await execute(structuredClone(op))
-      return { ...receipt, revision, snapshot }
+      return { ...receipt, revision, snapshot, ...(receipt.job && { serverNow: clock.now().toISOString() }) }
     },
     player: async (request: PlayerRequest, intent: PlayerIntent) =>
       (await execute({ request: { ...request }, intent: structuredClone(intent) })).receipt,

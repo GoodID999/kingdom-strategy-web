@@ -1,6 +1,7 @@
-import type { PlayerSnapshot, WorldCell, WorldConfig } from '@kingdom/shared'
+/// <reference types="vite/client" />
+import type { BuildingAction, PlayerSnapshot, WorldCell, WorldConfig } from '@kingdom/shared'
 import { camera, WorldData } from '../pixi/world-map-model'
-import { hudCopy, mapCopy, zhTW } from '../i18n/zh-TW'
+import { buildingCopy, hudCopy, mapCopy, zhTW } from '../i18n/zh-TW'
 import { interpolate } from '../i18n/interpolate'
 import type { HudCity, HudRuler } from '../components/hud/hud-model'
 
@@ -56,11 +57,14 @@ function project(snapshot: PlayerSnapshot, playerId: string) {
     for (const job of snapshot.jobs) {
       if (job.city !== city.id) continue
       const kind = job.kind === 'treatment' ? 'healing' : job.kind
-      queues[kind].push({ id: job.id, name: hudCopy.queues[kind],
+      const name = job.buildingType && job.targetLevel
+        ? interpolate(buildingCopy.job, { name: buildingCopy.names[job.buildingType], level: job.targetLevel })
+        : hudCopy.queues[kind]
+      queues[kind].push({ id: job.id, name, slotId: job.slotId, cost: job.cost, populationCost: job.populationCost,
         startedAt: Date.parse(job.started), endsAt: Date.parse(job.ends) })
     }
     return {
-      id: city.id, name: city.capital ? zhTW.city : interpolate(hudCopy.branch, { index: city.slot - 1 }),
+      id: city.id, sites: city.sites, name: city.capital ? zhTW.city : interpolate(hudCopy.branch, { index: city.slot - 1 }),
       isCapital: city.capital, slot: city.slot, status: city.status, x: city.x ?? NaN, y: city.y ?? NaN,
       population: { value: city.population, capacity: city.capacity },
       resources: { wood: resource('wood'), stone: resource('stone'), iron: resource('iron'), food: resource('food') },
@@ -87,8 +91,7 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
   }
 
   async function post<T extends Receipt>(route: string, fields: Record<string, unknown>, signal: AbortSignal,
-    admission?: Admission): Promise<T> {
-    const requestId = admission?.requestId ?? crypto.randomUUID()
+    admission?: Admission, requestId: string = admission?.requestId ?? crypto.randomUUID()): Promise<T> {
     const owner = session && { worldId: session.worldId, playerId: session.playerId, expectedRevision: session.expectedRevision }
     const response = await send('/api/' + route, {
       method: 'POST', cache: 'no-store', mode: 'same-origin', redirect: 'error',
@@ -108,6 +111,30 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
     return result
   }
 
+  function accept(revision: number) {
+    if (session && revision > session.expectedRevision) save({ ...session, expectedRevision: revision })
+  }
+
+  function prepare(cityId: string, action: BuildingAction) {
+    if (!session) throw new GameError('INVALID_SESSION')
+    const { kind, ...fields } = action
+    const { expectedRevision } = session
+    const requestId = crypto.randomUUID()
+    return async (signal: AbortSignal) => {
+      const result = await post<Check>('cities/' + cityId + '/buildings/' + kind,
+        { ...fields, expectedRevision }, signal, undefined, requestId)
+      accept(result.revision)
+      return { ...project(result.snapshot, session!.playerId), timestamp: Date.parse(result.serverNow),
+        configVersion: result.snapshot.configVersion }
+    }
+  }
+
+  const localControl = import.meta.env.DEV && import.meta.env.VITE_LOCAL_WORLD === 'true'
+    ? async (cityId: string, step: number, signal: AbortSignal) => {
+      const result = await post<Receipt>('local-world/control', { cityId, step }, signal)
+      accept(result.revision)
+    } : undefined
+
   async function sync(signal: AbortSignal, action: 'wake' | 'resync' | 'return' = 'wake') {
     if (!session) {
       grant ??= getGrant()
@@ -122,7 +149,11 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
       save({ ...session, expectedRevision: conflict.revision })
       conflict = undefined
     }
-    const check = () => post<Check>('session/check', {}, signal)
+    async function check() {
+      const result = await post<Check>('session/check', {}, signal)
+      accept(result.revision)
+      return result
+    }
     let current = await check()
     if (!world || action === 'resync') {
       world = await post<WorldConfig & Receipt>('world', {}, signal)
@@ -151,6 +182,7 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
     let mapChanged = false
     do {
       delta = await post<Delta>('offline/delta', { sinceRevision: cursor }, signal)
+      accept(delta.revision)
       mapChanged ||= delta.events.some(event => event.kind.startsWith('map.'))
       if (delta.nextRevision <= cursor) break
       cursor = delta.nextRevision
@@ -167,5 +199,5 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
     return { ...project(current.snapshot, session.playerId), data, mapChanged, configVersion: current.snapshot.configVersion,
       timestamp: Date.parse(time), timezone: world.world_timezone }
   }
-  return { sync }
+  return { sync, prepare, localControl }
 }

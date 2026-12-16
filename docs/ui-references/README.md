@@ -1,6 +1,6 @@
-# Phase 2 拍板 UI 參考圖
+# Phase 2／3 拍板 UI 參考圖
 
-來源根目錄為設計庫的 `ui-confirmed/`。WO-006 一次核准前 12 張，WO-006B 一次核准末 2 張，共 14 張。圖檔僅供設計比對。
+來源根目錄為設計庫的 `ui-confirmed/`。WO-006 一次核准前 12 張，WO-006B 一次核准接續 2 張，WO-010 一次核准末 7 張，共 21 張。圖檔僅供設計比對。
 
 內城與世界地圖 HUD 排版分別以 [castle-layout-master.png](hud/castle-layout-master.png) 和 [world-map-layout-master.png](hud/world-map-layout-master.png) 為唯一最高權威。其他圖補充元件狀態與場景細節。
 
@@ -20,3 +20,10 @@
 | [scenes/gold-stages.png](scenes/gold-stages.png) | `city-world-gold-field-three-stages-v4/01-gold-field-three-stages.png` | `37ded70997008722c06cd9acc4959a1f3fd0ec5d0d002772f0713471fac449bb` | 金礦野地三階段 |
 | [hud/castle-layout-master.png](hud/castle-layout-master.png) | `city-ui-version-c-v14-pc-quick-quest/01-quick-quest-plaza-unbuilt.png` | `e88658f7a73a744a4430ac6029c1d873172940a9312f8a00f6c04412a51a1f8e` | WO-006B · 內城 HUD 唯一權威排版基準 |
 | [hud/world-map-layout-master.png](hud/world-map-layout-master.png) | `city-world-map-style-review-v4/01-pc-near-castle-junction.png` | `ad84b311e1813f6129933f042154f7fe2eaf3535ede0412fe4f6d58b2469f4a5` | WO-006B · 世界地圖 HUD 唯一權威排版基準 |
+| [modals/building-site.png](modals/building-site.png) | `city-construction-ui-v2/01-empty-site-detail.png` | `5ed566384a3f88466b26aaae53d69f9c677ca88d649f22de65e18ede199a8d34` | WO-010 · 空地施工選擇與詳情 |
+| [modals/sawmill-upgrade-requirements.png](modals/sawmill-upgrade-requirements.png) | `city-ui-version-c-v8-pc-sawmill/01-pc-sawmill-upgrade.png` | `af81e0833e9812ccc6fcb2fef4934fdab74ec7317a8843c04882813267647f8d` | WO-010 · 列出前置條件及缺口 |
+| [modals/sawmill-upgrade-ready.png](modals/sawmill-upgrade-ready.png) | `city-ui-version-c-v8-pc-sawmill/02-pc-sawmill-upgrade-ready.png` | `fa094c7595a109c7d2cd81cda2c299e38dc271f92b88b14b32fba4db1fec1fba` | WO-010 · 可升級就緒 |
+| [modals/sawmill-upgrade-progress.png](modals/sawmill-upgrade-progress.png) | `city-ui-version-c-v8-pc-sawmill/04-pc-sawmill-upgrade-progress.png` | `e02908be99b8e07032e2d54dd8615557a503ea0f987db6d558cb5bab9195165e` | WO-010 · 施工中與倒數 |
+| [modals/sawmill-upgrade-complete.png](modals/sawmill-upgrade-complete.png) | `city-ui-version-c-v8-pc-sawmill/05-pc-sawmill-upgrade-complete.png` | `43389a00ba5ce335b1e6850289bf22b3873063bb12620bcb79095b751906d750` | WO-010 · 完工回饋 |
+| [modals/building-upgrade-loading.png](modals/building-upgrade-loading.png) | `player-feedback-revisions-v1/13-plaza-upgrade-loading.png` | `516413ad89b39f75426275d36e77ce390e39ec7334ad4b89d5a11c16cc26d0c7` | WO-010 · 請求中鎖定 |
+| [modals/building-upgrade-load-error.png](modals/building-upgrade-load-error.png) | `player-feedback-revisions-v1/14-plaza-upgrade-load-error.png` | `ee5ec85af448df2126dd8cc8dde594e8663dde211be5bee6f5151415a805f1a8` | WO-010 · 連線失敗與安全重試 |

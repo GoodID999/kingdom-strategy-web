@@ -1,4 +1,5 @@
 import { Sprite, WebGLRenderer } from 'pixi.js'
+import type { HudCity } from '../components/hud/hud-model'
 import { SceneTextures, loadScene, type Building } from './asset-loader'
 import { bindCamera } from './camera'
 import { buildCitySprites } from './city-art'
@@ -6,11 +7,11 @@ import { createCityStage, createRenderLoop } from './render-lifecycle'
 
 interface CityEvents {
   ready: () => void
-  select: (building: Building) => void
+  select: (slotId: string, building?: Building) => void
   fail: (reason: 'webgl' | 'assets') => void
 }
 
-export function mountCity(canvas: HTMLCanvasElement, events: CityEvents, covered: boolean) {
+export function mountCity(canvas: HTMLCanvasElement, events: CityEvents, covered: boolean, city: HudCity) {
   const textures = new SceneTextures()
   const { signal } = textures
   const layers = createCityStage()
@@ -75,7 +76,9 @@ export function mountCity(canvas: HTMLCanvasElement, events: CityEvents, covered
       }))
       signal.throwIfAborted()
       art = buildCitySprites(layers, textures, parts)
-      camera = bindCamera(canvas, layers.stage, art.targets, loop.interact, art.hover, events.select, signal)
+      camera = bindCamera(canvas, layers.stage, art.targets, loop.interact, art.hover,
+        plot => events.select(plot.slotId, buildings.find(b => b.slotId === plot.slotId)), signal)
+      art.sync(city)
       loop.interact()
       events.ready()
     } catch {
@@ -86,6 +89,13 @@ export function mountCity(canvas: HTMLCanvasElement, events: CityEvents, covered
   return {
     destroy,
     reset() { camera?.reset() },
+    sync(next: HudCity) {
+      city = next
+      if (!art) return
+      camera?.cancel()
+      art.sync(city)
+      loop?.interact()
+    },
     cover(value: boolean) {
       covered = value
       if (value) camera?.cancel()

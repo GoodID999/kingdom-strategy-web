@@ -12,7 +12,7 @@ import KsModal from './ui/KsModal.vue'
 import KsPanel from './ui/KsPanel.vue'
 
 const props = defineProps<{ city: HudCity, covered: boolean, live?: boolean, pending?: boolean }>()
-defineEmits<{ land: [] }>()
+const emit = defineEmits<{ land: [], inspect: [slotId: string] }>()
 const t = zhTW.innerCity
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
 const state = ref<'loading' | 'ready' | 'assets' | 'webgl'>('loading')
@@ -33,16 +33,20 @@ watch(canvas, async element => {
     if (element !== canvas.value) return
     scene = mountCity(element, {
       ready: () => { state.value = 'ready' },
-      select: building => { selection.value = building },
+      select: (slotId, building) => {
+        if (props.city.sites?.some(s => s.slotId === slotId)) emit('inspect', slotId)
+        else selection.value = building
+      },
       fail: reason => {
         selection.value = undefined
         state.value = reason
       },
-    }, covered.value)
+    }, covered.value, props.city)
   } catch {
     if (element === canvas.value) state.value = 'assets'
   }
 }, { flush: 'post' })
+watch(() => props.city, value => scene?.sync(value))
 watch(covered, value => scene?.cover(value))
 watch(() => props.city.id, () => {
   selection.value = undefined

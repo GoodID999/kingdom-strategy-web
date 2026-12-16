@@ -67,8 +67,8 @@ async function lockQuest(client: PoolClient, request: Request, questId: string, 
   return { kind: 'claim' as const, questId, ...quest }
 }
 
-async function prepareLines(
-  client: PoolClient, request: Request, changes: Change[], uuid: () => string, now: Date,
+export async function prepareLines(
+  client: PoolClient, request: Pick<Request, 'worldId' | 'playerId'>, changes: Change[], uuid: () => string, now: Date,
 ) {
   const { worldId, playerId } = request
   const params = [worldId, playerId, changes.map(change => change.assetId)]

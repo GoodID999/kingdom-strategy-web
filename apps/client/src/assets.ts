@@ -53,6 +53,10 @@ export function validateManifest(data: Omit<typeof manifest, 'assets'> & { asset
 
 const paths = validateManifest(manifest)
 
+export function buildingArt(id: string) {
+  return paths.get(id)?.url
+}
+
 export function assetUrl(id: string) {
   const url = paths.get(id)?.url
   if (!url) throw new Error('Unknown asset: ' + id)

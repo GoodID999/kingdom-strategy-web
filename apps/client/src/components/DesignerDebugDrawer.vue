@@ -21,6 +21,7 @@ const emit = defineEmits<{
 }>()
 
 const open = ref(false)
+const localWorld = import.meta.env.DEV && import.meta.env.VITE_LOCAL_WORLD === 'true'
 const clock = new Intl.DateTimeFormat('zh-TW', {
   timeZone: 'Asia/Taipei', dateStyle: 'short', timeStyle: 'medium', hourCycle: 'h23',
 })
@@ -65,8 +66,7 @@ function spawn() {
     <div v-if="open" id="designer-controls" class="designer__controls" :aria-label="t.title">
       <p class="designer__muted">{{ live ? t.live : t.preview }} · {{ connection }}</p>
       <p v-if="world">{{ t.chunks }} {{ world.count }} · {{ t.textures }} {{ activeCityTextures() + activeWorldTextures() }}</p>
-      <template v-if="!live">
-      <section v-if="inHud">
+      <section v-if="!live && inHud">
         <h2>{{ t.castleCount }}</h2>
         <div class="designer__row">
           <KsButton v-for="count in [1, 3, 8] as const" :key="count" size="sm"
@@ -74,20 +74,21 @@ function spawn() {
             @click="emit('cityCount', count)">{{ t.castleOptions[count] }}</KsButton>
         </div>
       </section>
-      <section>
+      <section v-if="!live || localWorld">
         <h2>{{ t.time }}</h2>
         <time class="ks-numeric" :datetime="new Date(now).toISOString()">{{ displayTime }}</time>
         <div class="designer__row">
           <KsButton size="sm" @click="shift(300_000, t.forwardFive)">{{ t.forwardFive }}</KsButton>
           <KsButton size="sm" @click="shift(3_600_000, t.forwardHour)">{{ t.forwardHour }}</KsButton>
-          <KsButton size="sm" @click="shift('daily', t.nextDay)">{{ t.nextDay }}</KsButton>
-          <KsButton size="sm" @click="shift('recruitment', t.nextRecruitment)">{{ t.nextRecruitment }}</KsButton>
+          <KsButton v-if="!live" size="sm" @click="shift('daily', t.nextDay)">{{ t.nextDay }}</KsButton>
+          <KsButton v-if="!live" size="sm" @click="shift('recruitment', t.nextRecruitment)">{{ t.nextRecruitment }}</KsButton>
         </div>
       </section>
-      <section>
+      <section v-if="!live || localWorld">
         <h2>{{ t.resources }}</h2>
         <KsButton size="sm" @click="emit('grant', 1000); record(t.grant)">{{ t.grant }}</KsButton>
       </section>
+      <template v-if="!live">
       <section>
         <h2>{{ t.queues }}</h2>
         <KsButton size="sm" @click="emit('clearQueues'); record(t.clear)">{{ t.clear }}</KsButton>

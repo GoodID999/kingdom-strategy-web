@@ -41,7 +41,7 @@ export const zhTW = {
     art: '原型素材',
     tier: 'artTier: {tier}',
     upgrade: '建築升級',
-    locked: 'Phase 3 開放',
+    locked: '請先連線至城池',
     back: '返回內城',
     types: {
       'morningstar.building.quarry.lv1': '石材生產',
@@ -91,6 +91,36 @@ export const zhTW = {
   },
 }
 
+export const buildingCopy = {
+  names: {
+    'town-hall': '政務廳', house: '民房', warehouse: '倉庫', granary: '糧倉', farm: '農田', quarry: '採石場',
+    lumberyard: '伐木場', forge: '鍛冶場', plaza: '城市廣場', barracks: '步兵營地', range: '弓兵靶場',
+    stable: '騎士馬廄', tower: '間諜塔樓', seminary: '神學院', arena: '聖殿角鬥場', shelter: '避難所',
+  },
+  purposes: {
+    'town-hall': '提高城內建築可達等級', house: '提高城市人口上限', warehouse: '儲存木材、石材與鐵礦',
+    granary: '儲存糧食', farm: '收穫糧食', quarry: '開採石材', lumberyard: '生產木材', forge: '生產鐵礦',
+    plaza: '集結城市兵源', barracks: '訓練步兵', range: '訓練弓兵', stable: '訓練騎兵', tower: '訓練斥候',
+    shelter: '安置本城傷兵', seminary: '研究神學', arena: '英雄競技',
+  },
+  empty: '空地施工', site: '地塊', level: 'Lv.{level}', job: '{name} Lv.{level}', build: '建造', upgrade: '升級',
+  target: '建成 Lv.{level}', atMax: '已達目前最高等級', cost: '施工費用',
+  hourly: '每小時{resource}產量', capacity: '{resource}上限', manpower: '兵源容量', duration: '工時',
+  minutes: '{count} 分鐘', population: '施工人口', threshold: '人口門檻', free: '剩餘容量', slots: '施工名額',
+  requirement: '{label} {actual}（需要 {required}）',
+  need: '需要{name} Lv.{level}（目前 Lv.{current}）', meets: '{name} Lv.{level} 已達成',
+  shortage: '缺 {value}', full: '施工名額已滿', ready: '已符合施工條件', working: '施工中',
+  done: '{name} Lv.{level} 已完工', cancelled: '施工已取消，已退回一半費用。', cancel: '取消施工',
+  confirm: '確認取消施工', keep: '繼續施工', refund: '各項實扣資源退回一半，無條件捨去。施工人口全數釋回。',
+  loading: '正在送出施工指令…', failure: '未收到伺服器確認，請安全重試。', rejected: '城池狀態已變更，請重新對時。',
+  errors: {
+    CITY_HIBERNATED: '城池休眠中，請先重返地圖。', JOB_NOT_ACTIVE: '此工程已結束，無法取消。', SITE_BUSY: '此地塊已有工程。',
+    QUEUE_FULL: '施工名額已滿。', PREREQUISITES: '請先完成前置建築。', POPULATION: '請檢查城市人口與剩餘容量。',
+    INSUFFICIENT_RESOURCES: '資源不足，請檢查施工費用。', INVALID_SITE: '地塊與建築不符。', MAX_LEVEL: '已達目前最高等級。',
+    STALE_REVISION: zhTW.conflict, INVALID_SESSION: zhTW.invalidSession,
+  },
+}
+
 export const hudCopy = {
   previewRuler: { name: '晨星守望者艾琳娜', guildName: '曙光公會' },
   level: 'Lv.{level}',
@@ -127,7 +157,7 @@ export const hudCopy = {
   buildBoost: '建造增益',
   queueTitle: '城池佇列',
   construction: '施工進度',
-  idle: '目前無施工',
+  idle: '目前無進行中項目',
   slots: '{used} / {capacity}',
   collapseQueues: '收合佇列',
   expandQueues: '展開佇列',

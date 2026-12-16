@@ -2,6 +2,7 @@ import type { PlayerSnapshot } from '@kingdom/shared'
 import { resources } from '@kingdom/shared/config'
 import type { PoolClient } from 'pg'
 import { configFor } from './balance.ts'
+import { readSites } from './buildings.ts'
 import { readEconomies } from './economy.ts'
 
 type City = PlayerSnapshot['cities'][number]
@@ -11,6 +12,7 @@ export async function readSnapshot(db: PoolClient, owner: { worldId: string, pla
   player: { level: number, config_version: string }): Promise<PlayerSnapshot> {
   const config = configFor(player.config_version)
   const params = [owner.worldId, owner.playerId]
+  const sites = await readSites(db, owner, config)
   const economies = await readEconomies(db, owner)
   const { rows: cities } = await db.query<City>(
     `SELECT t.city_id AS id, t.account_slot AS slot, t.city_id = p.main_city_id AS capital,
@@ -26,10 +28,14 @@ export async function readSnapshot(db: PoolClient, owner: { worldId: string, pla
       WHERE a.world_id = $1 AND a.player_id = $2 AND a.bucket IN ('currency','renown','resource','manpower')
       ORDER BY a.city_id,a.asset_key`, params)
   const { rows: jobs } = await db.query<PlayerSnapshot['jobs'][number]>(
-    `SELECT job_id AS id, city_id AS city, kind, started_at AS started, ends_at AS ends
-       FROM city_jobs WHERE world_id = $1 AND player_id = $2 AND completed_at IS NULL
+    `SELECT job_id AS id, city_id AS city, kind, started_at AS started, ends_at AS ends,
+            cost_snapshot->'cost' AS cost, (cost_snapshot->>'populationCost')::int AS "populationCost",
+            cost_snapshot->>'slotId' AS "slotId", cost_snapshot->>'buildingType' AS "buildingType",
+            (cost_snapshot->>'targetLevel')::int AS "targetLevel"
+       FROM city_jobs WHERE world_id = $1 AND player_id = $2 AND completed_at IS NULL AND cancelled_at IS NULL
         AND started_at IS NOT NULL ORDER BY queued_at, job_id`, params)
   for (const city of cities) {
+    city.sites = sites(city.id)
     const economy = economies.get(city.id)
     city.badge = city.status === 'dormant' ? 'hibernating' :
       jobs.some(job => job.city === city.id && job.kind === 'construction') ? 'building' : 'idle_build'

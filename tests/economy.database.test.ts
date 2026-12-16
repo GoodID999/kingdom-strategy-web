@@ -15,7 +15,7 @@ async function opening() {
   const { playerId, cityId } = result.guest!
   const owner = { worldId, playerId, sessionId }
   const request = (expectedRevision: number) => ({ ...owner, requestId: uuid(), expectedRevision })
-  const delta = () => readPlayerDelta(pool, clock, owner, 0)
+  const delta = () => readPlayerDelta(pool, redis, clock, owner, 0)
   const commands = createWorldCommands(pool, redis, clock)
   const settle = createSettlementService(pool, redis, clock, () => [])
   const change = (revision: number, assetId: string, amount: number) => settle(request(revision), {

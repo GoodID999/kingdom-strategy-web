@@ -1,3 +1,4 @@
+import type { BuildingAction, BuildingSite } from '@kingdom/shared'
 import { hudCopy as t, zhTW } from '../../i18n/zh-TW'
 import { interpolate } from '../../i18n/interpolate'
 
@@ -16,7 +17,12 @@ export interface HudRuler {
   nextPrestige?: number | null
 }
 
+export type PrepareBuilding = (cityId: string, action: BuildingAction) => () => Promise<void>
+
 export interface QueueJob {
+  slotId?: string
+  cost?: Record<typeof resourceKinds[number], number>
+  populationCost?: number
   id: string
   name: string
   startedAt: number
@@ -34,6 +40,7 @@ export interface HudCity {
   name: string
   isCapital: boolean
   slot: number
+  sites?: BuildingSite[]
   constructionCapacity: number
   badge?: CityStatusBadge
   foodDebt?: number

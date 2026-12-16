@@ -15,6 +15,7 @@ const props = defineProps<{
   now: number
   submitAction: (cityId: string, jobId: string, action: QueueAction) => Promise<void>
 }>()
+defineEmits<{ inspect: [slotId: string] }>()
 const open = ref(false)
 const selected = ref<string>('construction')
 const pending = ref<{ jobId: string, action: QueueAction }>()
@@ -53,9 +54,12 @@ async function act(job: QueueJob, action: QueueAction) {
         <KsEmptyState v-if="!jobs.length" :title="t.noQueues" />
         <ul v-else class="jobs">
           <li v-for="job in jobs" :key="job.id">
-            <KsProgressBar :label="job.name" :value="progress(job)" :remaining-seconds="remainingSeconds(job.endsAt, now)" />
+            <button v-if="job.slotId" class="inspect" @click="$emit('inspect', job.slotId)">
+              <KsProgressBar :label="job.name" :value="progress(job)" :remaining-seconds="remainingSeconds(job.endsAt, now)" />
+            </button>
+            <KsProgressBar v-else :label="job.name" :value="progress(job)" :remaining-seconds="remainingSeconds(job.endsAt, now)" />
             <p v-if="job.endsAt <= now">{{ t.awaitingSettlement }}</p>
-            <div v-else class="actions">
+            <div v-else-if="!job.slotId" class="actions">
               <KsButton size="sm" :loading="pending?.jobId === job.id && pending?.action === 'accelerate'"
                 :disabled="Boolean(pending)" @click="act(job, 'accelerate')">{{ t.accelerate }}</KsButton>
               <KsButton size="sm" variant="ghost" :loading="pending?.jobId === job.id && pending?.action === 'cancel'"
@@ -66,8 +70,10 @@ async function act(job: QueueJob, action: QueueAction) {
       </KsTabs>
     </KsPanel>
     <template v-else-if="city.queues.construction.length">
-      <KsProgressBar v-for="job in city.queues.construction" :key="job.id" class="summary"
-        :label="job.name" :value="progress(job)" :remaining-seconds="remainingSeconds(job.endsAt, now)" />
+      <button v-for="job in city.queues.construction" :key="job.id" class="inspect summary"
+        @click="job.slotId ? $emit('inspect', job.slotId) : open = true">
+        <KsProgressBar :label="job.name" :value="progress(job)" :remaining-seconds="remainingSeconds(job.endsAt, now)" />
+      </button>
     </template>
     <p v-else class="idle">{{ t.idle }}</p>
   </aside>
@@ -88,6 +94,10 @@ async function act(job: QueueJob, action: QueueAction) {
 .queue-toggle .hud-icon { font-size: 18px }
 .queue-toggle strong { margin-left: auto; color: var(--ks-text-primary); font-size: var(--ks-font-sm) }
 .idle { padding-left: 24px; line-height: 17px; color: var(--ks-text-secondary) }
+.inspect { width: 100%; padding: 0; text-align: left; background: none; border: 0; color: inherit; cursor: pointer }
+.inspect:hover { color: var(--ks-gold-bright) }
+.inspect :deep(.ks-progress__row) { flex-wrap: nowrap }
+.inspect :deep(.ks-progress__values) { flex-shrink: 0 }
 .summary { padding-block: var(--ks-space-1) }
 .summary :deep(.ks-progress__row) { gap: 2px; margin-bottom: 2px; font-size: var(--ks-font-caption) }
 .summary :deep(.ks-progress__values > span:first-child) { display: none }

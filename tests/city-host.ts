@@ -18,7 +18,7 @@ export function mockCityCanvas() {
   return Object.assign(new EventTarget(), {
     width: 1440, height: 810, style: {},
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 1440, height: 810 }),
-    getContext: () => ({ getExtension: () => null }),
+    getContext: (mode: string) => mode === '2d' ? document.createElement('canvas').getContext('2d') : { getExtension: () => null },
     setPointerCapture() {}, hasPointerCapture: () => false, releasePointerCapture() {},
   })
 }
@@ -44,7 +44,7 @@ export function installCityHost() {
     createElement: () => ({
       getContext() {
         return {
-          canvas: this, scale() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {},
+          canvas: this, save() {}, restore() {}, scale() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {},
           fill() {}, stroke() {}, fillText() {}, fillRect() {}, drawImage() {}, ellipse() {}, clearRect() {},
           strokeRect() {}, roundRect() {}, measureText: (value: string) => ({ width: value.length * 12 }),
           createRadialGradient: () => ({ addColorStop() {} }),

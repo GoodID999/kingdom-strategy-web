@@ -104,3 +104,43 @@ it('serves just one non-cacheable loopback launch page and proxies health and AP
     await local.close()
   }
 }, 20000)
+
+it('recovers a lost success with the original request key and revision and projects one queue, badge and completion', async () => {
+  const admissions = createAdmissions(redis, clock)
+  const worldId = await createTestWorld(pool)
+  const input = { worldId, region: 'A', requestId: uuid(), expectedRevision: 0 as const }
+  const ticket = await admissions.guest({ ...input, subjectHash: uuid() }, ip, true)
+  const requests: string[] = []
+  const send: typeof fetch = async (url, options) => {
+    const response = await fetch(base + url, options)
+    if (String(url).endsWith('/buildings/construct')) {
+      requests.push(String(options?.body))
+      if (requests.length === 1) {
+        await response.arrayBuffer()
+        throw new TypeError('Connection interrupted')
+      }
+    }
+    return response
+  }
+  const signal = new AbortController().signal
+  try {
+    const client = createGameClient(store(), () => ({ ...input, ticket }), send)
+    const [home] = (await client.sync(signal)).cities
+    const submit = client.prepare(home!.id, { kind: 'construct', slotId: 'morningstar.plaza.01', buildingType: 'plaza' })
+    await expect(submit(signal)).rejects.toThrow('Connection interrupted')
+    const [active] = (await submit(signal)).cities
+    expect(requests).toHaveLength(2)
+    expect(requests[0]).toEqual(requests[1])
+    expect(active?.badge).toBe('building')
+    expect(active?.resources.wood.value).toBe(520)
+    expect(active?.queues.construction).toMatchObject([{ name: '城市廣場 Lv.1', slotId: 'morningstar.plaza.01' }])
+    clock.advance(600000)
+    const [complete] = (await client.sync(signal)).cities
+    expect(complete?.queues.construction).toEqual([])
+    expect(complete?.badge).toBe('idle_build')
+    expect(complete?.sites?.find(s => s.type === 'plaza')?.current?.level).toBe(1)
+    expect((await client.sync(signal)).cities[0]?.badge).toBe('idle_build')
+  } finally {
+    await admissions.revoke(ticket)
+  }
+})

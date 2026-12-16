@@ -1,3 +1,6 @@
+import BuildingActionModal from '../apps/client/src/components/modals/BuildingActionModal.vue'
+import { loadConfig } from '@kingdom/shared/config'
+import { pathToFileURL } from 'node:url'
 import { createRenderer, h, nextTick, reactive, ref } from 'vue'
 import { expect, it, vi } from 'vitest'
 import { installCityHost, mockCityCanvas } from './city-host.ts'
@@ -840,6 +843,93 @@ it.each(['world', 'npc-city'] as const)('releases Pixi on %s and rebuilds once v
     expect(host.close).toHaveBeenCalledTimes(34)
   } finally {
     unmount()
+    host.dispose()
+  }
+})
+
+const activeConfig = loadConfig('local-acceptance-placeholder', pathToFileURL('packages/shared/src/config/generated/'))
+
+it('lists specific hall, population and material gaps and keeps the upgrade locked until ready', async () => {
+  const host = installCityHost()
+  const root = node('root')
+  const city = reactive(createHudPreview(0).cities[0]!)
+  const row = activeConfig.building('lumberyard', 2)
+  const site = { slotId: 'morningstar.lumberyard.01', type: row.type, assetId: 'morningstar.building.lumberyard.lv1',
+    buildingId: 'mill', current: activeConfig.building('lumberyard', 1), target: row }
+  city.sites = [site, { slotId: 'town-hall', type: 'town-hall', assetId: 'morningstar.building.town-hall.lv1',
+    current: activeConfig.building('town-hall', 1) }]
+  city.population.value = 36
+  city.resources.wood.value = 15
+  const prepare = vi.fn()
+  const app = renderer.createApp({ render: () => h(BuildingActionModal, { city, site, now: 0, prepare }) })
+  app.mount(root)
+  try {
+    await nextTick()
+    const modal = byClass(teleportBody, 'ks-modal')[0]!
+    expect(content(modal)).toContain('需要政務廳 Lv.2（目前 Lv.1）')
+    expect(content(modal)).toContain('缺 185')
+    expect(content(modal)).toContain('剩餘容量 0（需要 1）')
+    expect(content(modal)).not.toContain('升級未開放')
+    const button = byClass(modal, 'confirm-work')[0]!
+    press(button)
+    expect(prepare).not.toHaveBeenCalled()
+    expect(button.props.disabled).toBe(true)
+    city.sites[1]!.current = activeConfig.building('town-hall', 2)
+    city.resources.wood.value = 200
+    city.population.value = 22
+    await nextTick()
+    expect(button.props.disabled).toBe(false)
+    expect(content(modal)).toContain('480')
+  } finally {
+    app.unmount()
+    host.dispose()
+  }
+})
+
+it('selects a fixed plot, locks pending input and retries the identical prepared action from the persistent bar', async () => {
+  const host = installCityHost()
+  const root = node('root')
+  const city = createHudPreview(0).cities[0]!
+  const plots = (['plaza', 'house'] as const).map((type, i) => ({
+    type, assetId: 'morningstar.building.' + type + '.lv1', target: activeConfig.building(type, 1),
+    slotId: 'morningstar.' + type + '.0' + (i + 1),
+    manpowerCapacity: type === 'plaza' ? activeConfig.rules.plaza[0]!.capacity : undefined,
+  }))
+  city.sites = [...plots, { slotId: 'town-hall', type: 'town-hall', assetId: 'morningstar.building.town-hall.lv1',
+    current: activeConfig.building('town-hall', 1) }]
+  const selected = ref(plots[0]!)
+  let reject!: (reason: Error) => void
+  const pending = new Promise<void>((_, fail) => { reject = fail })
+  const operation = vi.fn().mockReturnValueOnce(pending).mockResolvedValueOnce(undefined)
+  const prepare = vi.fn(() => operation)
+  const close = vi.fn()
+  const app = renderer.createApp({ render: () => h(BuildingActionModal, { city, site: selected.value,
+    now: 0, prepare, onClose: close, onSelect: (id: string) => { selected.value = plots.find(p => p.slotId === id)! } }) })
+  app.mount(root)
+  try {
+    await nextTick()
+    const modal = byClass(teleportBody, 'ks-modal')[0]!
+    expect(content(modal)).toContain('兵源容量')
+    press(buttonWith(modal, '民房'))
+    await nextTick()
+    expect(content(modal)).toContain('城市人口上限')
+    const submit = byClass(modal, 'confirm-work')[0]!
+    press(submit)
+    await nextTick()
+    expect(submit.props['aria-busy']).toBe(true)
+    expect(prepare).toHaveBeenCalledExactlyOnceWith(city.id, {
+      kind: 'construct', slotId: 'morningstar.house.02', buildingType: 'house',
+    })
+    reject(new TypeError('Network'))
+    await vi.waitFor(() => expect(content(modal)).toContain(t.ui.safeRetry))
+    expect(byClass(modal, 'ks-action-feedback')[0]!.props['data-state']).toBe('retryable')
+    press(buttonWith(modal, t.ui.safeRetry))
+    await nextTick()
+    expect(operation).toHaveBeenCalledTimes(2)
+    expect(prepare).toHaveBeenCalledTimes(1)
+    expect(close).toHaveBeenCalledOnce()
+  } finally {
+    app.unmount()
     host.dispose()
   }
 })

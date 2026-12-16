@@ -15,7 +15,7 @@ interface Opening {
   textureScale: number
   terrain: ImageEntry & { assetId: string }
   buildings: {
-    assetId: BuildingId, level: number, sceneAnchorPx: Pair, body: Part, groundShadow: Part
+    slotId: string, assetId: BuildingId, level: number, sceneAnchorPx: Pair, body: Part, groundShadow: Part
   }[]
 }
 
@@ -51,7 +51,7 @@ export async function loadScene(signal: AbortSignal) {
   return {
     width, height,
     terrain: imageEntry('morningstar.terrain.opening', terrain),
-    buildings: buildings.map(({ assetId: id, level, sceneAnchorPx: [x, y], body, groundShadow }) => {
+    buildings: buildings.map(({ slotId, assetId: id, level, sceneAnchorPx: [x, y], body, groundShadow }) => {
       if (!Object.hasOwn(zhTW.buildings, id) || !Number.isSafeInteger(level) || level < 1) {
         throw new Error('Invalid building')
       }
@@ -65,7 +65,7 @@ export async function loadScene(signal: AbortSignal) {
         }
         return { ...imageEntry(key, item), rect }
       }
-      return { id, level, x, y, body: part(id, body), shadow: part(id + '.shadow', groundShadow) }
+      return { slotId, id, level, x, y, body: part(id, body), shadow: part(id + '.shadow', groundShadow) }
     }).sort((a, b) => a.y - b.y),
   }
 }

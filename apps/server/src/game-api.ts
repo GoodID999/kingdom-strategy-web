@@ -4,7 +4,8 @@ import { createAdmissions } from './admissions.ts'
 import type { openConnections } from './connections.ts'
 import { inTransaction, readWorld, type PlayerRequest } from './database.ts'
 import { lockSession, StaleRevision } from './identity.ts'
-import { readSnapshot } from './snapshot.ts'
+import { BuildingError } from './buildings.ts'
+import type { BuildingType } from '@kingdom/shared/config'
 import { readPlayerDelta } from './offline.ts'
 import { createGuestService, createWorldCommands } from './world-commands.ts'
 import { readWindow } from './world-map.ts'
@@ -44,6 +45,7 @@ const failures = new Map<string, [number, string]>([
   ['Guest already created', [409, 'GUEST_EXISTS']], ['Guest credential required', [409, 'GUEST_REQUIRED']],
   ['Player not eligible for dormancy', [409, 'NOT_IDLE']], ['Missing offline history', [409, 'NOT_IDLE']],
   ['No landing available', [409, 'NO_LANDING']], ['No cities to transition', [409, 'NO_CITIES']],
+  ['City ownership mismatch', [403, 'CITY_OWNERSHIP']],
   ['No production due', [409, 'NO_PRODUCTION_DUE']],
 ])
 
@@ -56,6 +58,7 @@ export function registerGameApi(
   const commands = createWorldCommands(pool, redis, clock, { connectRedis, landing: policy.landing })
   api.addHook('onRequest', async (_req, reply) => { reply.header('Cache-Control', 'no-store') })
   api.setErrorHandler((error, _request, reply) => {
+    if (error instanceof BuildingError) return reply.code(409).send({ error: error.message })
     if (error instanceof StaleRevision) {
       return reply.code(409).send({ error: 'STALE_REVISION', revision: error.revision })
     }
@@ -102,25 +105,47 @@ export function registerGameApi(
 
   api.post<{ Body: Owner & { region: string } }>('/cities/return', schema({ ...owner, region }),
     async req => commands.submit({ request: player(req), intent: { kind: 'return', region: req.body.region } }))
+  const buildings = '/cities/:cityId/buildings/'
+  const plot = { type: 'string', pattern: '^[a-z0-9.-]{1,80}$' }
+  function buildingSchema(fields: Record<string, unknown>) {
+    const options = schema({ ...owner, ...fields })
+    return { ...options, schema: { ...options.schema,
+      params: { type: 'object', required: ['cityId'], properties: { cityId: id } } } }
+  }
+  type Route<T> = { Body: Owner & T, Params: { cityId: string } }
+  api.post<Route<{ slotId: string, buildingType: BuildingType }>>(buildings + 'construct',
+    buildingSchema({ slotId: plot, buildingType: plot }), async req => commands.submit({ request: player(req),
+      intent: { kind: 'construct', cityId: req.params.cityId, slotId: req.body.slotId, buildingType: req.body.buildingType } }))
+  api.post<Route<{ buildingId: string }>>(buildings + 'upgrade', buildingSchema({ buildingId: id }),
+    async req => commands.submit({ request: player(req),
+      intent: { kind: 'upgrade', cityId: req.params.cityId, buildingId: req.body.buildingId } }))
+  api.post<Route<{ jobId: string }>>(buildings + 'cancel', buildingSchema({ jobId: id }),
+    async req => commands.submit({ request: player(req),
+      intent: { kind: 'cancel', cityId: req.params.cityId, jobId: req.body.jobId } }))
+
   api.post<{ Body: Owner }>('/offline/catch-up', schema(owner),
     async req => commands.submit({ request: player(req), intent: { kind: 'catchUp' } }))
   api.post<{ Body: Owner & { sinceRevision: number } }>('/offline/delta', schema({ ...owner, sinceRevision: revision }),
     async req => ({ requestId: req.body.requestId,
-      ...await readPlayerDelta(pool, clock, player(req), req.body.sinceRevision, req.body.expectedRevision) }))
+      ...await readPlayerDelta(pool, redis, clock, player(req), req.body.sinceRevision, req.body.expectedRevision,
+        connectRedis, req.body.requestId) }))
 
-  function query(request: PlayerRequest, kind: 'session' | 'world' | 'aoi', area?: Area) {
+  function query(request: PlayerRequest, area?: Area) {
     return inTransaction(pool, async db => {
       const current = await lockSession(db, request, clock, request.expectedRevision)
       const meta = { requestId: request.requestId, revision: current.revision, serverNow: clock.now().toISOString() }
-      if (kind === 'world') return { ...meta, ...await readWorld(db, clock, request.worldId) }
       if (area) return { ...meta, chunks: await readWindow(db, clock, request, area) }
-      const snapshot = await readSnapshot(db, request, current)
-      return { ...meta, expiresAt: current.expires_at.toISOString(), snapshot }
+      return { ...meta, ...await readWorld(db, clock, request.worldId) }
     })
   }
-  api.post<{ Body: Owner }>('/session/check', schema(owner), async req => query(player(req), 'session'))
-  api.post<{ Body: Owner }>('/world', schema(owner), async req => query(player(req), 'world'))
+  api.post<{ Body: Owner }>('/session/check', schema(owner), async req => {
+    const { requestId, expectedRevision } = req.body
+    const { snapshot, revision, expiresAt, serverNow } = await readPlayerDelta(pool, redis, clock,
+      player(req), expectedRevision, expectedRevision, connectRedis, requestId)
+    return { requestId, revision, expiresAt, serverNow, snapshot }
+  })
+  api.post<{ Body: Owner }>('/world', schema(owner), async req => query(player(req)))
   api.post<{ Body: Owner & Area }>('/world/aoi',
     schema({ ...owner, x: coordinate, y: coordinate, width: extent, height: extent }),
-    async req => query(player(req), 'aoi', req.body))
+    async req => query(player(req), req.body))
 }

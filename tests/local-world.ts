@@ -1,5 +1,7 @@
 import { activeConfig } from '../apps/server/src/balance.ts'
-import type { GameClock } from '@kingdom/shared'
+import { lockSession } from '../apps/server/src/identity.ts'
+import { createSettlementService } from '../apps/server/src/settlement.ts'
+import { guarded } from '../apps/server/src/request-lock.ts'
 import { once } from 'node:events'
 import { createServer } from 'vite'
 import { createAdmissions } from '../apps/server/src/admissions.ts'
@@ -62,7 +64,13 @@ export async function stockGuest(pool: Game['pool'], worldId: string, instant: D
 }
 
 // Single-use loopback entry. The trusted test fixture, never the browser, supplies the admission.
-export async function startLocalWorld(clock: GameClock = new SystemGameClock()) {
+function adjustableClock() {
+  const system = new SystemGameClock()
+  let offset = 0
+  return { now: () => new Date(system.now().getTime() + offset), advance: (ms: number) => { offset += ms } }
+}
+
+export async function startLocalWorld(clock = adjustableClock()) {
   const config = postgresOptions(process.env)
   const local = ['localhost', ip, '::1', '[::1]']
   if (!local.includes(config.host ?? '') ||
@@ -95,9 +103,37 @@ export async function startLocalWorld(clock: GameClock = new SystemGameClock()) 
     const requestId = uuid()
     ticket = await admissions.guest({ worldId, requestId, expectedRevision: 0, region: 'A', subjectHash: uuid() }, ip, true)
     let served = false
+    const grant = createSettlementService(pool, redis, clock, () => [])
+    const steps = new Set<string>()
+    app.post<{ Body: { worldId: string, playerId: string, cityId: string, step: number,
+      requestId: string, expectedRevision: number } }>('/api/local-world/control', async (req, reply) => {
+      const { step, cityId, playerId, expectedRevision, requestId } = req.body
+      const sessionId = req.headers.authorization?.split('Bearer ')[1]
+      if (!sessionId || req.body.worldId !== worldId || ![0,300_000,3_600_000].includes(step) ||
+          !requestId || !Number.isInteger(expectedRevision)) return reply.code(400).send({ error: 'INVALID_REQUEST' })
+      const request = { worldId, playerId, expectedRevision, requestId, sessionId }
+      if (step) {
+        await guarded(pool, redis, 'local-world:' + worldId, uuid(), connectRedis, async (db, acquire) => {
+          await lockSession(db, request, clock, expectedRevision)
+          await acquire()
+          if (!steps.has(requestId)) clock.advance(step)
+          steps.add(requestId)
+        })
+        return { requestId, revision: expectedRevision }
+      }
+      const assets = await pool.query<{ asset_id: string }>(
+        "SELECT asset_id FROM assets WHERE world_id=$1 AND player_id=$2 AND ((city_id=$3 AND bucket='resource') OR asset_key='gold')",
+        [worldId, playerId, cityId])
+      if (assets.rowCount !== 5) return reply.code(403).send({ error: 'CITY_OWNERSHIP' })
+      const result = await grant(request, { kind: 'post', reasonCode: 'LOCAL_GRANT',
+        changes: assets.rows.map(row => ({ assetId: row.asset_id, delta: 1000 })) })
+      return { requestId, revision: result.committedRevision }
+    })
     const api = await app.listen({ host: ip, port: 0 })
     vite = await createServer({
       root: 'apps/client',
+      define: { 'import.meta.env.VITE_LOCAL_WORLD': JSON.stringify('true'),
+        'import.meta.env.VITE_ENABLE_DESIGNER_DEBUG': JSON.stringify('true') },
       server: { host: ip, headers: { 'Cache-Control': 'no-store' }, proxy: { '/api': api, '/health': api } },
       plugins: [{
         name: 'isolated-guest',
@@ -115,6 +151,13 @@ export async function startLocalWorld(clock: GameClock = new SystemGameClock()) 
         `SELECT (SELECT count(*)::int FROM city_buildings WHERE world_id=$1) AS buildings,
                 (SELECT count(*)::int FROM asset_ledger WHERE world_id=$1) AS lines,
                 (SELECT count(*)::int FROM outbox WHERE world_id=$1) AS events,
+                (SELECT count(*)::int FROM domain_events e JOIN outbox o USING(event_id)
+                  WHERE e.world_id=$1 AND kind='BUILDING_COMPLETED') AS completed,
+                (SELECT count(*)::int FROM domain_events e JOIN asset_ledger l USING(event_id)
+                  WHERE e.world_id=$1 AND reason_code='BUILDING_QUEUE_CANCEL_REFUND') AS refunds,
+                (SELECT json_object_agg(asset_key,balance) FROM asset_balances WHERE world_id=$1 AND bucket='resource') AS stock,
+                (SELECT population FROM cities WHERE world_id=$1 AND account_slot=1) AS population,
+                (SELECT completed_level FROM city_buildings WHERE world_id=$1 AND building_type='lumberyard') AS mill,
                 current_setting('server_version') AS postgres`, [worldId])
       return { ...row, redis: (await redis.info('server')).match(/redis_version:([\d.]+)/)?.[1] }
     }

@@ -3,7 +3,7 @@ import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, shallowRef
 import { createGameClient, GameError } from './api/game-client'
 import { previewWorld, type WorldData } from './pixi/world-map-model'
 import GameShell from './components/hud/GameShell.vue'
-import { createHudPreview, resourceKinds } from './components/hud/hud-model'
+import { createHudPreview, resourceKinds, type PrepareBuilding } from './components/hud/hud-model'
 import KsButton from './components/ui/KsButton.vue'
 import { createHudClock } from './hud-clock'
 import { mapCopy, showcaseCopy, zhTW as t } from './i18n/zh-TW'
@@ -42,6 +42,8 @@ let interval: ReturnType<typeof globalThis.setInterval> | undefined
 
 function updateTime() {
   now.value = clock.now()
+  if (status.value === 'online' && !document.hidden && !request && cities.value.some(c =>
+    c.queues.construction.some(j => j.slotId && j.endsAt <= now.value))) void sync()
 }
 
 function report(error: unknown) {
@@ -53,7 +55,31 @@ function report(error: unknown) {
       live.value ? mapCopy.error : ''
 }
 
-async function sync(action: 'wake' | 'resync' | 'return' = 'wake') {
+const prepareBuilding: PrepareBuilding = (id, action) => {
+  const submit = client!.prepare(id, action)
+  return async () => {
+    if (request || simulatedOffline) throw new GameError('REQUEST_BUSY')
+    const current = new AbortController()
+    request = current
+    try {
+      const result = await submit(current.signal)
+      hud.value = { cities: result.cities, wallet: result.wallet, ruler: result.ruler }
+      configVersion.value = result.configVersion
+      clock.sync(result.timestamp, true)
+      snapshotAt.value = result.timestamp
+      status.value = 'online'
+      message.value = ''
+      updateTime()
+    } catch (error) {
+      if (error instanceof GameError && ['INVALID_SESSION', 'STALE_REVISION'].includes(error.message)) report(error)
+      throw error
+    } finally {
+      request = undefined
+    }
+  }
+}
+
+async function sync(action: 'wake' | 'resync' | 'return' = 'wake', step?: number) {
   if (simulatedOffline || request) return
   const current = new AbortController()
   request = current
@@ -64,6 +90,10 @@ async function sync(action: 'wake' | 'resync' | 'return' = 'wake') {
       if (!health.ok) throw new GameError('SERVICE_UNAVAILABLE')
     }
     client ??= createGameClient()
+    if (isDevelopment && step !== undefined && client.localControl) {
+      if (!step) await client.sync(current.signal)
+      await client.localControl(city.value.id, step, current.signal)
+    }
     const result = await client.sync(current.signal, action)
     if (current.signal.aborted) return
     hud.value = { cities: result.cities, wallet: result.wallet, ruler: result.ruler }
@@ -106,13 +136,13 @@ function wakePreview() {
 }
 
 function advancePreview(milliseconds: number) {
-  if (live.value) return
+  if (live.value) return void sync('wake', milliseconds)
   clock.advance(milliseconds)
   updateTime()
 }
 
 function grantPreview(amount: number) {
-  if (live.value) return
+  if (live.value) return void sync('wake', 0)
   for (const kind of resourceKinds) {
     const resource = city.value.resources[kind]
     resource.value = Math.min(resource.capacity, resource.value + amount)
@@ -133,7 +163,7 @@ function setCityCount(count: number) {
 
 onMounted(() => {
   detach = onWake(wakeClock)
-  interval = globalThis.setInterval(updateTime, 250)
+  interval = globalThis.setInterval(updateTime, 1000)
   void sync()
 })
 onUnmounted(() => {
@@ -149,8 +179,9 @@ onUnmounted(() => {
   <template v-else>
     <GameShell :cities="cities" :city="city" :ruler="hud.ruler" :wallet="hud.wallet" :now="now"
       :snapshot-at="status === 'online' ? snapshotAt : undefined" :config-version="configVersion"
+      :prepare-building="live ? prepareBuilding : undefined"
       :world="world" :refresh="refresh" :wake="wake" :live="!!live" :pending="status === 'syncing'" :message="message"
-      @select="cityId = $event" @land="sync('return')" @error="report">
+      @select="cityId = $event" @land="sync('return')" @refresh-stock="sync()" @error="report">
       <template #status>
         <div class="shell-status">
           <KsButton size="sm" variant="ghost" class="shell-status__connection" :data-status="status"

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { ESLint } from 'eslint'
 import { build } from 'vite'
 import { expect, it, vi } from 'vitest'
-import { designerCopy, hudCopy, showcaseCopy, zhTW } from '../apps/client/src/i18n/zh-TW.ts'
+import { buildingCopy, designerCopy, hudCopy, showcaseCopy, zhTW } from '../apps/client/src/i18n/zh-TW.ts'
 
 it('rejects direct system time in server source with exactly one file exception', async () => {
   const eslint = new ESLint()
@@ -29,14 +29,21 @@ it('uses the approved guild terminology in client source and the localized dicti
   const src = 'apps/client/src'
   const files = (await readdir(src, { recursive: true })).filter(file => /\.(ts|css|vue)$/.test(file))
   for (const file of files) expect(await readFile(join(src, file), 'utf8'), file)
-    .not.toMatch(/聯盟|\u7d93\u9a57|experience|nextLevelExp/i)
+    .not.toMatch(/升級未開放|強制偵查|聯盟|\u7d93\u9a57|experience|nextLevelExp/i)
   expect(await readFile(join(src, 'i18n/zh-TW.ts'), 'utf8')).toContain('公會')
 })
 
-it('locks the WO-006B reference directory to the fourteen approved PNG files and their recorded digests', async () => {
+it('locks the WO-010 reference directory to the 21 approved PNG files and their recorded digests', async () => {
   const root = 'docs/ui-references'
   const expected = [
     'README.md',
+    'modals/building-site.png',
+    'modals/sawmill-upgrade-requirements.png',
+    'modals/sawmill-upgrade-ready.png',
+    'modals/sawmill-upgrade-progress.png',
+    'modals/sawmill-upgrade-complete.png',
+    'modals/building-upgrade-loading.png',
+    'modals/building-upgrade-load-error.png',
     'hud/castle-hud.png', 'hud/castle-city-switcher.png', 'hud/castle-population-icon.png',
     'hud/castle-shop-button.png', 'hud/castle-city-effects-active.png', 'hud/castle-city-effects-empty.png',
     'hud/castle-construction-states.png', 'hud/castle-layout-master.png', 'hud/world-map-layout-master.png',
@@ -44,7 +51,7 @@ it('locks the WO-006B reference directory to the fourteen approved PNG files and
     'scenes/field-stages.png', 'scenes/gold-stages.png',
   ]
   const entries = await readdir(root, { recursive: true, withFileTypes: true })
-  expect(entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort()).toEqual(['hud', 'scenes'])
+  expect(entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort()).toEqual(['hud', 'modals', 'scenes'])
   const files = entries.filter(entry => !entry.isDirectory())
   expect(files.every(file => file.isFile())).toBe(true)
   expect(files.map(file => [file.parentPath.replaceAll('\\', '/').slice(root.length + 1), file.name].filter(Boolean).join('/')).sort())
@@ -52,11 +59,13 @@ it('locks the WO-006B reference directory to the fourteen approved PNG files and
   const readme = await readFile(join(root, 'README.md'), 'utf8')
   expect(readme).toContain('WO-006B')
   const rows = readme.split('\n').filter(line => line.startsWith('| ['))
-  expect(rows).toHaveLength(14)
+  expect(rows).toHaveLength(21)
+  expect(readme).toContain('WO-010')
+  expect(readme).not.toContain('15-plaza-upgrade-unavailable')
   // Pin destination, approved source and digest independently of the descriptive text.
   const approved = rows.map(line => line.split(' | ').slice(0, 3).join(' | ')).sort().join('\n')
   expect(createHash('sha256').update(approved).digest('hex'))
-    .toBe('3ebd16ae7214adaec2ccdb14ca34e2616f05bb96165acd4aab2623895d56459f')
+    .toBe('6d8137b83ba2617c9438869680f4fc15013e120367b093df9d84ee8b3cb60eec')
   for (const file of expected.filter(path => path.endsWith('.png'))) {
     const bytes = await readFile(join(root, file))
     expect(bytes.subarray(0, 8).toString('hex'), file).toBe('89504e470d0a1a0a')
@@ -69,7 +78,8 @@ it('keeps HUD colors in tokens and countdowns free of direct wall time reads', a
   const root = 'apps/client/src'
   const hud = join(root, 'components/hud')
   const pixi = join(root, 'pixi')
-  const files = [...(await readdir(hud)).map(file => join(hud, file)),
+  const modals = join(root, 'components/modals')
+  const files = [...(await readdir(modals)).map(file => join(modals, file)), ...(await readdir(hud)).map(file => join(hud, file)),
     ...(await readdir(pixi)).map(file => join(pixi, file)), join(root, 'components/MorningstarCityCanvas.vue'),
     join(root, 'App.vue'), join(root, 'hud-clock.ts'), join(root, 'components/DesignerDebugDrawer.vue'),
     join(root, 'components/WorldMapCanvas.vue'), join(root, 'api/game-client.ts')]
@@ -132,15 +142,16 @@ it('physically removes showcase and debug code and exclusive copy from client di
   expect(drawer).toContain(marker)
   expect(drawer).toContain('t.nextRecruitment')
   const labels = Object.values(designerCopy).flatMap(value => typeof value === 'string' ? [value] : Object.values(value))
-  const sharedCopy = JSON.stringify([zhTW, hudCopy, designerCopy])
+  const sharedCopy = JSON.stringify([zhTW, hudCopy, buildingCopy, designerCopy])
   const showcaseLabels = Object.values(showcaseCopy).filter(label => /\p{Script=Han}/u.test(label) && !sharedCopy.includes(label))
   const excluded = [
-    marker, 'designer-controls', 'designer--hud', 'DesignerDebugDrawer', 'designer-panel',
+    marker, 'local-world/control', 'LOCAL_GRANT', 'designer-controls', 'designer--hud', 'DesignerDebugDrawer', 'designer-panel',
     'city-count', 'onCityCount', 'onGrant', 'onClearQueues', 'onDisconnect', 'onAdvance',
     'DesignSystemShowcase', 'showcase__', 'RightQueueDrawer', 'queue-drawer', ...showcaseLabels, ...labels,
   ]
   vi.stubEnv('NODE_ENV', 'production')
   vi.stubEnv('VITE_ENABLE_DESIGNER_DEBUG', 'true')
+  vi.stubEnv('VITE_LOCAL_WORLD', 'true')
   try {
     await build({ root: 'apps/client', mode: 'production', logLevel: 'warn' })
     const dist = 'apps/client/dist'
