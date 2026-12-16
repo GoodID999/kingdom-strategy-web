@@ -24,12 +24,16 @@ Invoke-RestMethod -Uri http://127.0.0.1:3000/health -SkipHttpErrorCheck
 npm run dev:client
 ```
 
-開啟 Vite 印出的本機網址，預設為 [localhost:5173](http://localhost:5173/)。以 1440×810 視口核對[雙場景基準圖](docs/ui-references/README.md)。左上「城堡／地圖」切換場景，「城市」或當前城堡打開八城清單。點「施工進度」展開建造、訓練、治療。選 1 號分城可預覽施工倒數和城堡效果。右上顯示共用金幣與分城資源，右下商店可查寶石。內城右側有建造、軍營、研究，世界地圖在資源下方顯示區域地圖與比例切換。左下訊息標題列可重新對時，開發模式另有「Version C 元件預覽」入口。切回分頁時也會更新伺服器時間。
+開啟 Vite 印出的本機網址，預設為 [localhost:5173](http://localhost:5173/)。以 1440×810 視口核對[雙場景基準圖](docs/ui-references/README.md)。左上「城堡／地圖」切換場景，「城市」進入 NPC 廣場預覽，點常駐城堡列切換己城。點「施工進度」展開建造、訓練、治療。選 1 號分城可預覽施工倒數和城堡效果。右上顯示共用金幣與分城資源，右下商店可查寶石。內城右側有建造、軍營、研究，世界地圖在資源下方顯示區域地圖與比例切換。左下訊息標題列可重新對時，開發模式另有「Version C 元件預覽」入口。切回分頁時也會更新伺服器時間。
 
 - HTTP 200 需 PostgreSQL 執行 SELECT 1、Redis 回應 PONG，兩欄均為 `ok`。任一探測失敗回傳 HTTP 503，失敗欄為 `error`。後端離線與依賴服務未就緒分別顯示。
 - 未啟動資料服務仍可跑兩個開發指令及 `npm run test:unit`。完整測試需要本機 PostgreSQL 16 及 Redis 7。
 - [變數範本](.env.example) 列出本機非機密預設。PORT 預設 3000，前後端須一致。WORLD_TIMEZONE 預設 Asia/Taipei。世界時間以 UTC 傳輸，日切與週五 15:00 取下一個嚴格晚於當下的重置時點。
 - 在前端啟動前以環境變數 `VITE_ENABLE_DESIGNER_DEBUG=true` 開啟本機企劃面板。發資源與清佇列作用於當前預覽城池，金幣發放更新共用錢包，快轉更新預覽倒數，復線／喚醒重新查詢伺服器時間。正式編譯固定剔除企劃面板。VITE_ 變數一律視為公開資訊。
+
+## WO-009 平衡配置與本機驗收
+
+[盤點、15 頁正式 Excel 表頭與交付流程](docs/governance/WO-009_BALANCE.md)列出本機假設與待補欄位。開發與測試直接讀取 01 內的版本化 JSON。正式編譯入口與正式環境只載入正式清單，未交付時啟動會失敗。使用 `npm run verify:hud` 可透過本機 Chrome 驗證隔離訪客世界與三場景 HUD。
 
 ## 資料庫與核心交易
 
@@ -56,15 +60,15 @@ npm run dev:client
 
 | 路徑 | 授權與附加輸入 | 回應或效果 |
 |---|---|---|
-| `/api/guests` | 訪客 X-Admission、版號 0、region | 主城、領主及首個 sessionId 同筆建立。 |
+| `/api/guests` | 訪客 X-Admission、版號 0、region | 主城、領主、首個 sessionId、八棟建築、開局資產與開局事件同筆提交。 |
 | `/api/guests/bind` | 玩家及轉綁 X-Admission | 依已驗證的服務商與主體雜湊綁定，撤銷訪客憑證。 |
-| `/api/session/check` | 玩家 | 工作階段到期點、領主版號及伺服器時間。 |
+| `/api/session/check` | 玩家 | 工作階段到期點、領主版號、伺服器時間及含 configVersion、共用餘額、城別資源、人口、佇列與徽章的快照。 |
 | `/api/world` | 玩家 | 世界配置、區塊大小、開放區域與重置時間。 |
 | `/api/world/aoi` | 玩家、x、y、width、height | 半開視窗，單次查詢寬高各 1～1024，地圖邊界依世界配置裁切。 |
 | `/api/internal/cities/hibernate` | 離線工作 X-Admission | 核對離線期限與資格後整批釋地。玩家工作階段無此權限。 |
 | `/api/cities/return` | 玩家、region | 將休眠城池整批落回所選開放區。 |
-| `/api/offline/delta` | 玩家、sinceRevision | 回傳至多 50 筆事件、到期提示與 productionDue。以 nextRevision 續頁。 |
-| `/api/offline/catch-up` | 玩家 | 依資料庫產率與 GameClock 結算完整分鐘，回傳分錄與餘數。 |
+| `/api/offline/delta` | 玩家、sinceRevision | 回傳目前快照、至多 50 筆事件、到期提示與 productionDue。以 nextRevision 續頁。 |
+| `/api/offline/catch-up` | 玩家 | 依完成建築、駐軍糧耗及 GameClock 結算完整分鐘，回傳分錄、餘數及最新快照。 |
 
 [授權介面](apps/server/src/admissions.ts) 只供可信伺服器呼叫。連線 Redis 後以 `createAdmissions(redis, clock)` 建立簽發端。訪客入口完成 IP 准入與 Turnstile 後呼叫 `guest`，轉綁入口完成供應商驗證後呼叫 `bind`，離線工作呼叫 `hibernate`。傳給對應路由的 X-Admission 限原世界、請求鍵、版號及該操作身分，有效 5 分鐘，可用 `revoke` 撤銷。服務未提供公開簽票路由，外部供應商及常駐工作未接入。正式代理部署需讓可信入口與 API 對請求來源 IP 有一致判定。
 

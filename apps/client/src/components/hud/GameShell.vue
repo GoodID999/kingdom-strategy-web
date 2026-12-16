@@ -27,6 +27,8 @@ const props = defineProps<{
   ruler: HudRuler
   wallet: { gold: number, gem: number }
   now: number
+  snapshotAt?: number
+  configVersion?: string
   world?: WorldData
   refresh?: number
   wake?: number
@@ -91,7 +93,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
 </script>
 
 <template>
-  <main class="game-shell">
+  <main class="game-shell" :data-config-version="configVersion">
     <section id="game-canvas" class="canvas" :data-scene="scene"
       :aria-label="interpolate(t.canvas, { scene: t.scenes[scene], city: city.name,
         coordinates: cityCoordinates(city), status: t.cityStatus[city.status] })">
@@ -124,7 +126,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
       <CityEffectsBar :effects="city.effects" :now="now" />
     </div>
     <CastleStrip :cities="cities" :selected-id="city.id" @select="enterCastle" />
-    <TopResourceBar :city="city" :gold="wallet.gold" />
+    <TopResourceBar :city="city" :gold="wallet.gold" :elapsed-ms="snapshotAt === undefined ? 0 : now - snapshotAt" />
     <nav v-if="scene === 'castle'" class="hud-frame city-shortcuts" :aria-label="t.castle">
       <KsButton v-for="item in shortcuts" :key="item" variant="ghost" @click="openDestination(item)">
         <HudIcon :name="item" />{{ t.destinations[item] }}

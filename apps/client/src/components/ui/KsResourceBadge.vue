@@ -10,6 +10,7 @@ const props = defineProps<{
   capacity?: number | bigint
   hourly?: number | bigint
   isFull?: boolean
+  detail?: string
 }>()
 const details = computed(() => {
   const amount = interpolate(props.capacity === undefined ? t.ui.resourceExact : t.ui.resourceCapacity, {
@@ -18,7 +19,7 @@ const details = computed(() => {
     capacity: props.capacity === undefined ? '' : formatFullNumber(props.capacity),
   })
   const hourly = props.hourly === undefined ? '' : interpolate(t.ui.resourceHourly, { hourly: formatFullNumber(props.hourly) })
-  return [amount, hourly, props.isFull ? t.ui.full : ''].filter(Boolean).join(' · ')
+  return [amount, hourly, props.detail, props.isFull ? t.ui.full : ''].filter(Boolean).join(' · ')
 })
 </script>
 

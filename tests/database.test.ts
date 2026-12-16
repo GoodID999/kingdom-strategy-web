@@ -1,3 +1,4 @@
+import { activeConfig } from '../apps/server/src/balance.ts'
 import { once } from 'node:events'
 import { expect, it, vi } from 'vitest'
 import { createRedis } from '../apps/server/src/connections.ts'
@@ -12,10 +13,10 @@ function post(reasonCode: string, ...lines: [string, number][]) {
 }
 
 it('applies each version once, rejects changed history and stores logical UTC timestamps', async () => {
-  expect(applied).toEqual(['0001_worlds_and_players.sql', '0002_economy.sql', '0003_world_map.sql'])
-  expect(await migrate(pool, clock)).toEqual([])
+  expect(applied).toEqual(['0001_worlds_and_players.sql', '0002_economy.sql', '0003_world_map.sql', '0004_city_buildings.sql'])
+  expect(await Promise.all([migrate(pool, clock), migrate(pool, clock)])).toEqual([[], []])
   const { rows } = await pool.query("SELECT name, checksum, applied_at, current_setting('timezone') AS tz FROM schema_migrations")
-  expect(rows.map(row => ({ applied_at: row.applied_at, tz: row.tz }))).toEqual(Array(3).fill({ applied_at: clock.now(), tz: 'UTC' }))
+  expect(rows.map(row => ({ applied_at: row.applied_at, tz: row.tz }))).toEqual(Array(4).fill({ applied_at: clock.now(), tz: 'UTC' }))
   await pool.query("UPDATE schema_migrations SET checksum = 'changed'")
   try {
     await expect(migrate(pool, clock)).rejects.toThrow('Migration history mismatch')
@@ -119,7 +120,7 @@ it('commits cross-city resource and troop changes with shared currency, inventor
   const [a, b] = await Promise.all([settle(command, transfer), settle(command, transfer)])
   expect(a).toEqual(b)
   const exit = await settle(request(2), post('EXIT', [formation, -4], [wounded, 3], [dead, 1], [book, -1], [gold, -5]))
-  expect(exit).toMatchObject({ reasonCode: 'EXIT', committedRevision: 3, configVersion: 'A' })
+  expect(exit).toMatchObject({ reasonCode: 'EXIT', committedRevision: 3, configVersion: activeConfig.configVersion })
   expect(await settle(command, { ...transfer, changes: transfer.changes.toReversed() })).toEqual(a)
   expect(await balances()).toEqual({
     [wood]: 13n, [otherWood]: 7n, [home]: 3n, [away]: 3n, [formation]: 1n, [wounded]: 3n,

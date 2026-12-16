@@ -1,3 +1,4 @@
+import { activeConfig } from '../apps/server/src/balance.ts'
 import { existsSync } from 'node:fs'
 import { afterAll, beforeAll, expect } from 'vitest'
 import { createPostgres, createRedis, postgresOptions } from '../apps/server/src/connections.ts'
@@ -53,7 +54,7 @@ export async function fixture() {
     await db.query(
       `INSERT INTO worlds (world_id, origin_world_id, code, map_width, map_height,
          region_width, region_height, open_regions, config_version, updated_at)
-       VALUES ($1,$1,$2,384,192,16,12,ARRAY['A','B'],'A',$3)`, [worldId, uuid(), now])
+       VALUES ($1,$1,$2,384,192,16,12,ARRAY['A','B'],$4,$3)`, [worldId, uuid(), now, activeConfig.configVersion])
     await db.query(
       'INSERT INTO accounts (account_id, world_id, origin_world_id, updated_at) VALUES ($1,$2,$2,$3)',
       [account, worldId, now])

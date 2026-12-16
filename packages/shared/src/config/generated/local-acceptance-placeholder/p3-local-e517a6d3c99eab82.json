@@ -1,0 +1,1368 @@
+{
+  "configVersion": "p3-local-e517a6d3c99eab82",
+  "rules": {
+    "configProfile": "local-acceptance-placeholder",
+    "opening": {
+      "resources": {
+        "wood": 620,
+        "stone": 500,
+        "iron": 380,
+        "food": 720
+      },
+      "gold": 9000,
+      "premium": 0,
+      "renown": 0,
+      "level": 1,
+      "population": 22,
+      "manpower": 32,
+      "constructionSlots": 2
+    },
+    "slots": [
+      {
+        "type": "town-hall",
+        "slotId": "town-hall",
+        "assetId": "morningstar.building.town-hall.lv1",
+        "level": 1
+      },
+      {
+        "type": "house",
+        "slotId": "morningstar.house.01",
+        "assetId": "morningstar.building.house.lv1",
+        "level": 1
+      },
+      {
+        "type": "warehouse",
+        "slotId": "morningstar.warehouse.01",
+        "assetId": "morningstar.building.warehouse.lv1",
+        "level": 1
+      },
+      {
+        "type": "granary",
+        "slotId": "morningstar.granary.01",
+        "assetId": "morningstar.building.granary.lv1",
+        "level": 1
+      },
+      {
+        "type": "quarry",
+        "slotId": "morningstar.quarry.01",
+        "assetId": "morningstar.building.quarry.lv1",
+        "level": 1
+      },
+      {
+        "type": "forge",
+        "slotId": "morningstar.forge.01",
+        "assetId": "morningstar.building.forge.lv1",
+        "level": 1
+      },
+      {
+        "type": "lumberyard",
+        "slotId": "morningstar.lumberyard.01",
+        "assetId": "morningstar.building.lumberyard.lv1",
+        "level": 1
+      },
+      {
+        "type": "farm",
+        "slotId": "morningstar.farm.01",
+        "assetId": "morningstar.building.farm.lv1",
+        "level": 1
+      }
+    ],
+    "lordLevels": [
+      {
+        "level": 1,
+        "renown": 0,
+        "salary": 3000
+      },
+      {
+        "level": 2,
+        "renown": 50,
+        "salary": 3000
+      },
+      {
+        "level": 3,
+        "renown": 110,
+        "salary": 3000
+      },
+      {
+        "level": 4,
+        "renown": 180,
+        "salary": 3500
+      }
+    ],
+    "buildings": [
+      {
+        "type": "town-hall",
+        "level": 1,
+        "hourly": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 100,
+          "stone": 120,
+          "iron": 50,
+          "food": 20
+        },
+        "minutes": 10,
+        "hallRequired": 0,
+        "plazaRequired": 0
+      },
+      {
+        "type": "town-hall",
+        "level": 2,
+        "hourly": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 200,
+          "stone": 240,
+          "iron": 100,
+          "food": 40
+        },
+        "minutes": 20,
+        "hallRequired": 1,
+        "plazaRequired": 0
+      },
+      {
+        "type": "town-hall",
+        "level": 3,
+        "hourly": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 300,
+          "stone": 360,
+          "iron": 150,
+          "food": 60
+        },
+        "minutes": 30,
+        "hallRequired": 2,
+        "plazaRequired": 0
+      },
+      {
+        "type": "town-hall",
+        "level": 4,
+        "hourly": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 400,
+          "stone": 480,
+          "iron": 200,
+          "food": 80
+        },
+        "minutes": 40,
+        "hallRequired": 3,
+        "plazaRequired": 0
+      },
+      {
+        "type": "town-hall",
+        "level": 5,
+        "hourly": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 500,
+          "stone": 600,
+          "iron": 250,
+          "food": 100
+        },
+        "minutes": 50,
+        "hallRequired": 4,
+        "plazaRequired": 0
+      },
+      {
+        "type": "town-hall",
+        "level": 6,
+        "hourly": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 600,
+          "stone": 720,
+          "iron": 300,
+          "food": 120
+        },
+        "minutes": 60,
+        "hallRequired": 5,
+        "plazaRequired": 0
+      },
+      {
+        "type": "house",
+        "level": 1,
+        "hourly": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "populationCap": 36,
+        "populationRequired": 0,
+        "populationCost": 0,
+        "cost": {
+          "wood": 100,
+          "stone": 120,
+          "iron": 50,
+          "food": 20
+        },
+        "minutes": 10,
+        "hallRequired": 1,
+        "plazaRequired": 0
+      },
+      {
+        "type": "house",
+        "level": 2,
+        "hourly": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "populationCap": 72,
+        "populationRequired": 0,
+        "populationCost": 0,
+        "cost": {
+          "wood": 200,
+          "stone": 240,
+          "iron": 100,
+          "food": 40
+        },
+        "minutes": 20,
+        "hallRequired": 2,
+        "plazaRequired": 0
+      },
+      {
+        "type": "warehouse",
+        "level": 1,
+        "hourly": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "storage": {
+          "wood": 50000,
+          "stone": 40000,
+          "iron": 30000,
+          "food": 0
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 100,
+          "stone": 120,
+          "iron": 50,
+          "food": 20
+        },
+        "minutes": 10,
+        "hallRequired": 1,
+        "plazaRequired": 0
+      },
+      {
+        "type": "warehouse",
+        "level": 2,
+        "hourly": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "storage": {
+          "wood": 100000,
+          "stone": 80000,
+          "iron": 60000,
+          "food": 0
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 200,
+          "stone": 240,
+          "iron": 100,
+          "food": 40
+        },
+        "minutes": 20,
+        "hallRequired": 2,
+        "plazaRequired": 0
+      },
+      {
+        "type": "granary",
+        "level": 1,
+        "hourly": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 60000
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 100,
+          "stone": 120,
+          "iron": 50,
+          "food": 20
+        },
+        "minutes": 10,
+        "hallRequired": 1,
+        "plazaRequired": 0
+      },
+      {
+        "type": "granary",
+        "level": 2,
+        "hourly": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 120000
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 200,
+          "stone": 240,
+          "iron": 100,
+          "food": 40
+        },
+        "minutes": 20,
+        "hallRequired": 2,
+        "plazaRequired": 0
+      },
+      {
+        "type": "quarry",
+        "level": 1,
+        "hourly": {
+          "wood": 0,
+          "stone": 160,
+          "iron": 0,
+          "food": 0
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 100,
+          "stone": 120,
+          "iron": 50,
+          "food": 20
+        },
+        "minutes": 10,
+        "hallRequired": 1,
+        "plazaRequired": 0
+      },
+      {
+        "type": "quarry",
+        "level": 2,
+        "hourly": {
+          "wood": 0,
+          "stone": 320,
+          "iron": 0,
+          "food": 0
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 200,
+          "stone": 240,
+          "iron": 100,
+          "food": 40
+        },
+        "minutes": 20,
+        "hallRequired": 2,
+        "plazaRequired": 0
+      },
+      {
+        "type": "forge",
+        "level": 1,
+        "hourly": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 120,
+          "food": 0
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 100,
+          "stone": 120,
+          "iron": 50,
+          "food": 20
+        },
+        "minutes": 10,
+        "hallRequired": 1,
+        "plazaRequired": 0
+      },
+      {
+        "type": "forge",
+        "level": 2,
+        "hourly": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 240,
+          "food": 0
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 200,
+          "stone": 240,
+          "iron": 100,
+          "food": 40
+        },
+        "minutes": 20,
+        "hallRequired": 2,
+        "plazaRequired": 0
+      },
+      {
+        "type": "lumberyard",
+        "level": 1,
+        "hourly": {
+          "wood": 240,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 100,
+          "stone": 120,
+          "iron": 50,
+          "food": 20
+        },
+        "minutes": 10,
+        "hallRequired": 1,
+        "plazaRequired": 0
+      },
+      {
+        "type": "lumberyard",
+        "level": 2,
+        "hourly": {
+          "wood": 480,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 200,
+          "stone": 240,
+          "iron": 100,
+          "food": 40
+        },
+        "minutes": 20,
+        "hallRequired": 2,
+        "plazaRequired": 0
+      },
+      {
+        "type": "farm",
+        "level": 1,
+        "hourly": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 340
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 100,
+          "stone": 120,
+          "iron": 50,
+          "food": 20
+        },
+        "minutes": 10,
+        "hallRequired": 1,
+        "plazaRequired": 0
+      },
+      {
+        "type": "farm",
+        "level": 2,
+        "hourly": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 680
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 200,
+          "stone": 240,
+          "iron": 100,
+          "food": 40
+        },
+        "minutes": 20,
+        "hallRequired": 2,
+        "plazaRequired": 0
+      },
+      {
+        "type": "plaza",
+        "level": 1,
+        "hourly": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 100,
+          "stone": 120,
+          "iron": 50,
+          "food": 20
+        },
+        "minutes": 10,
+        "hallRequired": 1,
+        "plazaRequired": 0
+      },
+      {
+        "type": "barracks",
+        "level": 1,
+        "hourly": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 100,
+          "stone": 120,
+          "iron": 50,
+          "food": 20
+        },
+        "minutes": 10,
+        "hallRequired": 3,
+        "plazaRequired": 1
+      },
+      {
+        "type": "range",
+        "level": 1,
+        "hourly": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 100,
+          "stone": 120,
+          "iron": 50,
+          "food": 20
+        },
+        "minutes": 10,
+        "hallRequired": 3,
+        "plazaRequired": 1
+      },
+      {
+        "type": "stable",
+        "level": 1,
+        "hourly": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 100,
+          "stone": 120,
+          "iron": 50,
+          "food": 20
+        },
+        "minutes": 10,
+        "hallRequired": 6,
+        "plazaRequired": 1
+      },
+      {
+        "type": "tower",
+        "level": 1,
+        "hourly": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 100,
+          "stone": 120,
+          "iron": 50,
+          "food": 20
+        },
+        "minutes": 10,
+        "hallRequired": 3,
+        "plazaRequired": 1
+      },
+      {
+        "type": "shelter",
+        "level": 1,
+        "hourly": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 100,
+          "stone": 120,
+          "iron": 50,
+          "food": 20
+        },
+        "minutes": 10,
+        "hallRequired": 4,
+        "plazaRequired": 0
+      },
+      {
+        "type": "seminary",
+        "level": 1,
+        "hourly": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 100,
+          "stone": 120,
+          "iron": 50,
+          "food": 20
+        },
+        "minutes": 10,
+        "hallRequired": 3,
+        "plazaRequired": 0
+      },
+      {
+        "type": "arena",
+        "level": 1,
+        "hourly": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "storage": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 0
+        },
+        "populationCap": 0,
+        "populationRequired": 0,
+        "populationCost": 1,
+        "cost": {
+          "wood": 100,
+          "stone": 120,
+          "iron": 50,
+          "food": 20
+        },
+        "minutes": 10,
+        "hallRequired": 1,
+        "plazaRequired": 1
+      }
+    ],
+    "units": [
+      {
+        "id": "infantry",
+        "facility": "barracks",
+        "populationCost": 1,
+        "trainCost": {
+          "wood": 10,
+          "stone": 5,
+          "iron": 5,
+          "food": 10
+        },
+        "trainMinutes": 1,
+        "healCost": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 5
+        },
+        "healMinutes": 1
+      },
+      {
+        "id": "archer",
+        "facility": "range",
+        "populationCost": 1,
+        "trainCost": {
+          "wood": 10,
+          "stone": 5,
+          "iron": 5,
+          "food": 10
+        },
+        "trainMinutes": 1,
+        "healCost": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 5
+        },
+        "healMinutes": 1
+      },
+      {
+        "id": "cavalry",
+        "facility": "stable",
+        "populationCost": 2,
+        "trainCost": {
+          "wood": 10,
+          "stone": 5,
+          "iron": 5,
+          "food": 10
+        },
+        "trainMinutes": 1,
+        "healCost": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 5
+        },
+        "healMinutes": 1
+      },
+      {
+        "id": "scout",
+        "facility": "tower",
+        "populationCost": 1,
+        "trainCost": {
+          "wood": 10,
+          "stone": 5,
+          "iron": 5,
+          "food": 10
+        },
+        "trainMinutes": 1,
+        "healCost": {
+          "wood": 0,
+          "stone": 0,
+          "iron": 0,
+          "food": 5
+        },
+        "healMinutes": 1
+      }
+    ],
+    "food": {
+      "perPopulationMinute": 1,
+      "same": [
+        1,
+        1.5,
+        1.5
+      ],
+      "cross": [
+        1.5,
+        2.5,
+        2.5
+      ],
+      "shortagePercent": 10
+    },
+    "manpower": {
+      "weekday": 5,
+      "time": "15:00",
+      "withoutPlaza": 32,
+      "firstBand": 4,
+      "weeklyLimit": 8,
+      "firstGold": 200,
+      "nextGold": 250
+    },
+    "plaza": [
+      {
+        "level": 1,
+        "capacity": 32,
+        "freeWeekly": 8
+      }
+    ],
+    "heroes": {
+      "maxLevel": 99,
+      "slots": 10,
+      "roster": 10,
+      "minimumQualified": 1,
+      "maxGold": 8000,
+      "minAttack": 5,
+      "minDefense": 5,
+      "minCapacity": 20
+    },
+    "growth": [
+      {
+        "level": 1,
+        "xp": 0
+      },
+      {
+        "level": 2,
+        "xp": 120
+      },
+      {
+        "level": 3,
+        "xp": 260
+      },
+      {
+        "level": 4,
+        "xp": 450
+      }
+    ],
+    "skills": [
+      {
+        "family": "formation",
+        "tier": 1,
+        "perLevel": 0,
+        "percent": 6
+      },
+      {
+        "family": "formation",
+        "tier": 2,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "formation",
+        "tier": 3,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "precision",
+        "tier": 1,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "precision",
+        "tier": 2,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "precision",
+        "tier": 3,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "charge",
+        "tier": 1,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "charge",
+        "tier": 2,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "charge",
+        "tier": 3,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "defense",
+        "tier": 1,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "defense",
+        "tier": 2,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "defense",
+        "tier": 3,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "dodge",
+        "tier": 1,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "dodge",
+        "tier": 2,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "dodge",
+        "tier": 3,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "trap",
+        "tier": 1,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "trap",
+        "tier": 2,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "trap",
+        "tier": 3,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "attack",
+        "tier": 1,
+        "perLevel": 3,
+        "percent": 0
+      },
+      {
+        "family": "attack",
+        "tier": 2,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "attack",
+        "tier": 3,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "guard",
+        "tier": 1,
+        "perLevel": 3,
+        "percent": 0
+      },
+      {
+        "family": "guard",
+        "tier": 2,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "guard",
+        "tier": 3,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "administration",
+        "tier": 1,
+        "perLevel": 3,
+        "percent": 0
+      },
+      {
+        "family": "administration",
+        "tier": 2,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "administration",
+        "tier": 3,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "command",
+        "tier": 1,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "command",
+        "tier": 2,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "command",
+        "tier": 3,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "infantry",
+        "tier": 1,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "infantry",
+        "tier": 2,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "infantry",
+        "tier": 3,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "archery",
+        "tier": 1,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "archery",
+        "tier": 2,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "archery",
+        "tier": 3,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "cavalry",
+        "tier": 1,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "cavalry",
+        "tier": 2,
+        "perLevel": 0,
+        "percent": 0
+      },
+      {
+        "family": "cavalry",
+        "tier": 3,
+        "perLevel": 0,
+        "percent": 0
+      }
+    ],
+    "brackets": [],
+    "candidates": [],
+    "shelter": {
+      "level": 1,
+      "slots": 1,
+      "expanded": 3,
+      "hours": 72,
+      "maxHours": 720,
+      "manpower": 0
+    },
+    "quests": [
+      {
+        "id": "B01",
+        "objective": "buildPlaza",
+        "gold": 40,
+        "renown": 2,
+        "fieldRefresh": 0
+      },
+      {
+        "id": "B02",
+        "objective": "secondHouse",
+        "gold": 20,
+        "renown": 1,
+        "fieldRefresh": 0
+      },
+      {
+        "id": "B03",
+        "objective": "hall2",
+        "gold": 40,
+        "renown": 2,
+        "fieldRefresh": 0
+      },
+      {
+        "id": "B04",
+        "objective": "recruit",
+        "gold": 200,
+        "renown": 10,
+        "fieldRefresh": 0
+      },
+      {
+        "id": "B05",
+        "objective": "resource2",
+        "gold": 20,
+        "renown": 1,
+        "fieldRefresh": 0
+      },
+      {
+        "id": "B06",
+        "objective": "hall3",
+        "gold": 40,
+        "renown": 2,
+        "fieldRefresh": 0
+      },
+      {
+        "id": "B07",
+        "objective": "buildBarracks",
+        "gold": 40,
+        "renown": 2,
+        "fieldRefresh": 0
+      },
+      {
+        "id": "B08",
+        "objective": "deliverMain",
+        "gold": 200,
+        "renown": 10,
+        "fieldRefresh": 0
+      },
+      {
+        "id": "B09",
+        "objective": "buildTower",
+        "gold": 40,
+        "renown": 4,
+        "fieldRefresh": 0
+      },
+      {
+        "id": "B10",
+        "objective": "deliverScout",
+        "gold": 40,
+        "renown": 4,
+        "fieldRefresh": 0
+      },
+      {
+        "id": "B11",
+        "objective": "formTeam",
+        "gold": 20,
+        "renown": 2,
+        "fieldRefresh": 0
+      },
+      {
+        "id": "B12",
+        "objective": "viewGold",
+        "gold": 100,
+        "renown": 10,
+        "fieldRefresh": 0
+      },
+      {
+        "id": "B13",
+        "objective": "clearGold",
+        "gold": 300,
+        "renown": 20,
+        "fieldRefresh": 1
+      },
+      {
+        "id": "B14",
+        "objective": "garrison",
+        "gold": 200,
+        "renown": 20,
+        "fieldRefresh": 0
+      },
+      {
+        "id": "B15",
+        "objective": "dispatchAgain",
+        "gold": 200,
+        "renown": 10,
+        "fieldRefresh": 0
+      }
+    ]
+  }
+}

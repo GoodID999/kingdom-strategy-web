@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg'
 import type { GameClock } from '@kingdom/shared'
 import type { PlayerRequest } from './database.ts'
+import { activeConfig } from './balance.ts'
 import { selectLanding } from './world-map.ts'
 
 type Owner = Pick<PlayerRequest, 'worldId' | 'playerId'>
@@ -123,8 +124,8 @@ export async function insertGuest(db: PoolClient, guest: GuestIntent, now: Date,
     `INSERT INTO login_credentials (credential_id, world_id, origin_world_id, account_id, provider, subject_hash, updated_at)
      VALUES ($1,$2,$2,$3,'guest',$4,$5)`, [uuid(), worldId, account, subjectHash, now])
   await db.query(
-    `INSERT INTO players (player_id, world_id, origin_world_id, account_id, main_city_id, updated_at)
-     VALUES ($1,$2,$2,$3,$4,$5)`, [playerId, worldId, account, cityId, now])
+    `INSERT INTO players (player_id, world_id, origin_world_id, account_id, main_city_id, updated_at, level)
+     VALUES ($1,$2,$2,$3,$4,$5,$6)`, [playerId, worldId, account, cityId, now, activeConfig.rules.opening.level])
   await db.query(
     `INSERT INTO cities (city_id, world_id, origin_world_id, player_id, account_id, account_slot,
                          city_map_status, cell_id, updated_at)

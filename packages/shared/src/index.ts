@@ -32,9 +32,13 @@ export interface WorldCell {
 }
 
 export interface PlayerSnapshot {
+  configVersion: string
+  nextRenown?: number
+  constructionSlots: number
   level: number
   cities: {
     id: string, slot: number, capital: boolean, status: 'dormant' | 'on_map'
+    badge: 'idle_build' | 'building' | 'hibernating', foodDebt: string, consumptionPerMinute: string
     x: number | null, y: number | null, population: number, capacity: number
   }[]
   balances: {

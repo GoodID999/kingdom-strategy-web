@@ -1,3 +1,5 @@
+import { activeConfig } from '../apps/server/src/balance.ts'
+import type { GameClock } from '@kingdom/shared'
 import { once } from 'node:events'
 import { createServer } from 'vite'
 import { createAdmissions } from '../apps/server/src/admissions.ts'
@@ -18,7 +20,7 @@ export async function createTestWorld(pool: Game['pool']) {
   await pool.query(
     `INSERT INTO worlds (world_id,origin_world_id,code,map_width,map_height,region_width,region_height,
                          chunk_width,chunk_height,open_regions,config_version,updated_at)
-     VALUES ($1,$1,$2,64,48,32,24,8,8,ARRAY['A','B','C'],'test',$3)`, [id, uuid(), clock.now()])
+     VALUES ($1,$1,$2,64,48,32,24,8,8,ARRAY['A','B','C'],$4,$3)`, [id, uuid(), clock.now(), activeConfig.configVersion])
   const coords = Array.from({ length: 64 * 48 }, (_, i) => ({ id: uuid(), x: i % 64, y: Math.floor(i / 64) }))
   await pool.query(
     `INSERT INTO map_cells (cell_id,world_id,origin_world_id,region_id,x,y,terrain_id,road_ids,
@@ -53,19 +55,14 @@ export async function stockGuest(pool: Game['pool'], worldId: string, instant: D
         [...owner, uuid(), template === 'gold' ? 'gold' : 'resource', template, i % 3 + 1, instant,
           new Date(instant.getTime() + (i + 1) * 3600_000), 14 + 2 * i, 12 + (i % 2) * 3])
     }
-    const wood = uuid()
     await db.query(
-      `INSERT INTO assets (world_id,origin_world_id,player_id,city_id,asset_id,bucket,asset_key,created_at)
-       VALUES ($1,$1,$2,$3,$4,'resource','wood',$5)`, [...owner, wood, instant])
-    await db.query(
-      `INSERT INTO resource_production (asset_id,world_id,origin_world_id,capacity,rate_numerator,
-        rate_denominator,settled_through,updated_at) VALUES ($1,$2,$2,800,10,1,$3,$4)`,
-      [wood, worldId, new Date(instant.getTime() - 120_000), instant])
+      'UPDATE resource_production SET settled_through=$2 WHERE world_id=$1',
+      [worldId, new Date(instant.getTime() - 120_000)])
   })
 }
 
 // Single-use loopback entry. The trusted test fixture, never the browser, supplies the admission.
-export async function startLocalWorld() {
+export async function startLocalWorld(clock: GameClock = new SystemGameClock()) {
   const config = postgresOptions(process.env)
   const local = ['localhost', ip, '::1', '[::1]']
   if (!local.includes(config.host ?? '') ||
@@ -113,7 +110,15 @@ export async function startLocalWorld() {
       }],
     })
     await vite.listen()
-    return { url: vite.resolvedUrls!.local[0]!, close, stock: () => stockGuest(pool, worldId, clock.now()) }
+    async function evidence() {
+      const { rows: [row] } = await pool.query(
+        `SELECT (SELECT count(*)::int FROM city_buildings WHERE world_id=$1) AS buildings,
+                (SELECT count(*)::int FROM asset_ledger WHERE world_id=$1) AS lines,
+                (SELECT count(*)::int FROM outbox WHERE world_id=$1) AS events,
+                current_setting('server_version') AS postgres`, [worldId])
+      return { ...row, redis: (await redis.info('server')).match(/redis_version:([\d.]+)/)?.[1] }
+    }
+    return { url: vite.resolvedUrls!.local[0]!, close, evidence, stock: () => stockGuest(pool, worldId, clock.now()) }
   } catch (error) {
     await close()
     throw error

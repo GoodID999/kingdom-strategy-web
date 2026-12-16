@@ -5,6 +5,10 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./config": "./src/config/registry.ts",
     "./asset-manifest.json": "./src/assets/asset-manifest.json"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
   }
 }

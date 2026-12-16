@@ -14,5 +14,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["apps/server/src/**/*.ts", "apps/client/vite.config.ts", "packages/**/*.ts", "tests/**/*.ts"]
+  "include": ["tools/**/*.ts", "apps/server/src/**/*.ts", "apps/client/vite.config.ts", "packages/**/*.ts", "tests/**/*.ts"]
 }

@@ -34,6 +34,7 @@ interface Result {
   committedRevision: number
   occurredAt: string
   lines: Line[]
+  debtPayments?: { assetId: string, paid: string }[]
   rewardSnapshot?: { questId: string, grantId: string, configVersion: string, items: Change[] }
 }
 
@@ -72,25 +73,49 @@ async function prepareLines(
   const { worldId, playerId } = request
   const params = [worldId, playerId, changes.map(change => change.assetId)]
   const scope = 'world_id = $1 AND player_id = $2 AND asset_id = ANY($3::uuid[])'
-  const assets = await client.query<{ city_id: string | null }>(
-    'SELECT city_id FROM assets WHERE ' + scope, params,
+  const assets = await client.query<{ city_id: string | null, bucket: string }>(
+    'SELECT city_id,bucket FROM assets WHERE ' + scope, params,
   )
   if (assets.rowCount !== changes.length) throw new Error('Asset ownership mismatch')
   const cityIds = await lockCities(client, worldId, playerId, assets.rows.flatMap(row => row.city_id ?? []))
+  const troops = assets.rows.filter(a => a.bucket === 'standby' || a.bucket === 'formation')
+  if (troops.length) {
+    const due = await client.query(
+      `SELECT 1 FROM assets a JOIN resource_production r USING (world_id,asset_id)
+        WHERE a.world_id=$1 AND a.city_id=ANY($2::uuid[]) AND a.asset_key='food'
+          AND r.settled_through + interval '1 minute' <= $3 LIMIT 1`,
+      [worldId, troops.map(t => t.city_id), now])
+    if (due.rowCount) throw new Error('Production settlement required')
+  }
   const production = await client.query<{ asset_id: string, capacity: string, settled_through: Date }>(
     `SELECT asset_id, capacity, settled_through FROM resource_production
       WHERE world_id = $1 AND asset_id = ANY($2::uuid[]) ORDER BY asset_id FOR UPDATE`,
     [worldId, changes.map(change => change.assetId)])
   const limits = new Map(production.rows.map(row => [row.asset_id, row]))
   const reset: string[] = []
-  const balances = await client.query<{ asset_id: string, balance: string, revision: number }>(
-    'SELECT asset_id, balance, revision FROM asset_balances WHERE ' + scope, params,
+  const balances = await client.query<{
+    asset_id: string, balance: string, revision: number, city_id: string, debt: string | null
+  }>(
+    `SELECT asset_id, balance, revision, city_id,
+            CASE WHEN bucket='resource' AND asset_key='food' THEN
+              (SELECT food_debt FROM cities c WHERE c.city_id=a.city_id) END AS debt
+       FROM asset_balances a WHERE ` + scope, params,
   )
   const current = new Map(balances.rows.map(asset => [asset.asset_id, asset]))
-  const lines = changes.map(change => {
+  const lines: Line[] = []
+  const debtPayments: NonNullable<Result['debtPayments']> = []
+  for (const change of changes) {
     const asset = current.get(change.assetId)
     if (!asset) throw new Error('Unknown asset')
-    const balance = BigInt(asset.balance) + BigInt(change.delta)
+    let delta = change.delta
+    const debt = BigInt(asset.debt ?? 0)
+    if (delta > 0 && debt > 0n) {
+      const paid = debt < BigInt(delta) ? debt : BigInt(delta)
+      await client.query('UPDATE cities SET food_debt=food_debt-$2 WHERE city_id=$1', [asset.city_id, paid])
+      debtPayments.push({ assetId: change.assetId, paid: String(paid) })
+      delta -= Number(paid)
+    }
+    const balance = BigInt(asset.balance) + BigInt(delta)
     const source = limits.get(change.assetId)
     if (source) {
       const elapsed = now.getTime() - source.settled_through.getTime()
@@ -101,14 +126,15 @@ async function prepareLines(
       }
     }
     if (balance < 0n) throw new Error('Insufficient balance')
-    return { ...change, entryId: uuid(), revision: asset.revision + 1, balanceAfter: balance.toString() }
-  })
+    if (delta) lines.push({ assetId: change.assetId, delta, entryId: uuid(), revision: asset.revision + 1,
+      balanceAfter: balance.toString() })
+  }
   if (reset.length) {
     await client.query(
       `UPDATE resource_production SET carry = 0, settled_through = $2, updated_at = $2, revision = revision + 1
         WHERE asset_id = ANY($1::uuid[])`, [reset, now])
   }
-  return { cityIds, lines }
+  return { cityIds, lines, debtPayments }
 }
 
 export async function recordEvent(
@@ -186,14 +212,14 @@ export function createSettlementService(pool: Pool, redis: Redis, clock: GameClo
           const changes = plan.kind === 'claim'
             ? normalize(resolveReward(configVersion, plan.definition_id, playerId), true)
             : plan.changes
-          const { cityIds, lines } = await prepareLines(client, request, changes, uuid, clock.now())
+          const { cityIds, lines, debtPayments } = await prepareLines(client, request, changes, uuid, clock.now())
           const eventId = uuid()
           const now = clock.now()
           if (player.expires_at <= now) throw new Error('Invalid session')
           result = {
             eventId, requestId, configVersion, committedRevision: player.revision + 1,
             reasonCode: plan.kind === 'post' ? plan.reasonCode : 'MAIN_QUEST_REWARD',
-            occurredAt: now.toISOString(), lines,
+            occurredAt: now.toISOString(), lines, ...(debtPayments.length && { debtPayments }),
           }
           if (plan.kind === 'claim') {
             result.rewardSnapshot = { grantId: eventId, questId: plan.questId, configVersion, items: changes }

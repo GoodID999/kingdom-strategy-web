@@ -35,6 +35,9 @@ export interface HudCity {
   isCapital: boolean
   slot: number
   constructionCapacity: number
+  badge?: CityStatusBadge
+  foodDebt?: number
+  consumptionPerMinute?: number
   x: number
   y: number
   status: 'on_map' | 'dormant'
@@ -42,6 +45,13 @@ export interface HudCity {
   resources: Record<typeof resourceKinds[number], { value: number, capacity: number, hourly: number }>
   effects: CityEffect[]
   queues: Record<typeof queueKinds[number], QueueJob[]>
+}
+
+export function resourceDisplay(stock: HudCity['resources']['wood'], elapsedMs: number, debt = 0) {
+  const change = Math.trunc(stock.hourly * Math.max(0, elapsedMs) / 3_600_000)
+  if (change <= 0) return Math.max(0, stock.value + change)
+  if (stock.value >= stock.capacity) return stock.value
+  return Math.min(stock.capacity, stock.value + Math.max(0, change - debt))
 }
 
 export function cityCoordinates(city: HudCity) {

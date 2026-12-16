@@ -1,0 +1,79 @@
+import { resources, type BuildingType } from '@kingdom/shared/config'
+import type { PoolClient } from 'pg'
+import { activeConfig } from './balance.ts'
+
+type Building = { type: BuildingType, level: number }
+type Unit = { id: string, count: string }
+type Owner = { worldId: string, playerId: string }
+
+function economy(buildings: Building[], troops: Unit[]) {
+  const hourly = { wood: 0, stone: 0, iron: 0, food: 0 }
+  const capacity = { ...hourly }
+  let populationCap = 0
+  for (const { type, level } of buildings) {
+    const row = activeConfig.building(type, level)
+    populationCap += row.populationCap
+    for (const key of resources) {
+      hourly[key] += row.hourly[key]
+      capacity[key] += row.storage[key]
+    }
+  }
+  const food = activeConfig.rules.food
+  const population = troops.reduce((sum, row) =>
+    sum + BigInt(row.count) * BigInt(activeConfig.unit(row.id).populationCost), 0n)
+  const consumption = population * BigInt(food.perPopulationMinute * food.same[0])
+  return { hourly, capacity, populationCap, consumption }
+}
+
+export async function readEconomies(db: PoolClient, owner: Owner) {
+  const { rows } = await db.query<{ city_id: string, buildings: Building[], troops: Unit[], debt: string }>(
+    `SELECT c.city_id, c.food_debt AS debt,
+            (SELECT json_agg(json_build_object('type',building_type,'level',completed_level))
+               FROM city_buildings b WHERE b.city_id=c.city_id) AS buildings,
+            (SELECT json_agg(json_build_object('id',asset_key,'count',balance::text))
+               FROM asset_balances a WHERE a.world_id=c.world_id AND a.player_id=c.player_id
+                AND a.city_id=c.city_id AND bucket IN ('standby','formation') AND balance>0) AS troops
+       FROM cities c WHERE c.world_id=$1 AND c.player_id=$2`, [owner.worldId, owner.playerId])
+  return new Map(rows.filter(row => row.buildings).map(row => [row.city_id, {
+    ...economy(row.buildings, row.troops ?? []), debt: BigInt(row.debt),
+  }]))
+}
+
+export async function grantOpening(db: PoolClient, owner: Owner & { cityId: string }, now: Date, uuid: () => string) {
+  const { worldId, playerId, cityId } = owner
+  const { opening, slots } = activeConfig.rules
+  const { hourly, capacity, populationCap } = economy(slots, [])
+  const buildings = slots.map(row => ({ ...row, id: uuid() }))
+  await db.query(
+    `INSERT INTO city_buildings (building_id,world_id,origin_world_id,player_id,city_id,slot_id,
+      building_type,asset_id,completed_level,updated_at)
+     SELECT id,$1,$1,$2,$3,"slotId",type,"assetId",level,$4
+       FROM json_to_recordset($5) AS b(id uuid,"slotId" text,type text,"assetId" text,level integer)`,
+    [worldId, playerId, cityId, now, JSON.stringify(buildings)])
+  await db.query(
+    'UPDATE cities SET population=$2,population_capacity=$3 WHERE city_id=$1',
+    [cityId, opening.population, populationCap])
+  const assets = [
+    ...resources.map(key => ({ key, bucket: 'resource', amount: opening.resources[key], cityId,
+      capacity: capacity[key], hourly: hourly[key] })),
+    { key: 'manpower', bucket: 'manpower', amount: opening.manpower, cityId },
+    { key: 'gold', bucket: 'currency', amount: opening.gold, cityId: null },
+    { key: 'premium', bucket: 'currency', amount: opening.premium, cityId: null },
+    { key: 'renown', bucket: 'renown', amount: opening.renown, cityId: null },
+  ].map(row => ({ ...row, id: uuid() }))
+  await db.query(
+    `WITH initial AS (
+       SELECT * FROM json_to_recordset($4) AS a(id uuid, "cityId" uuid, bucket text, key text, capacity bigint, hourly bigint)
+     ), created AS (
+       INSERT INTO assets (asset_id,world_id,origin_world_id,player_id,city_id,bucket,asset_key,created_at)
+         SELECT id,$1,$1,$2,"cityId",bucket,key,$3 FROM initial RETURNING asset_id
+     )
+     INSERT INTO resource_production (asset_id,world_id,origin_world_id,capacity,rate_numerator,
+       rate_denominator,settled_through,updated_at)
+       SELECT id,$1,$1,capacity,hourly,60,$3,$3 FROM initial JOIN created ON id=asset_id WHERE bucket='resource'`,
+    [worldId, playerId, now, JSON.stringify(assets)])
+  // Zero balances have identities and event evidence. The immutable ledger only accepts nonzero deltas.
+  const lines = assets.filter(a => a.amount > 0).map(a => ({ assetId: a.id, entryId: uuid(), revision: 1,
+    delta: a.amount, balanceAfter: String(a.amount) }))
+  return { lines, opening: { buildings, assets, level: opening.level, population: opening.population, populationCap } }
+}

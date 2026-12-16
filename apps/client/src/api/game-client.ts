@@ -14,6 +14,7 @@ interface Admission { worldId: string, region: string, requestId: string, ticket
 interface Receipt { revision: number, requestId: string }
 interface Check extends Receipt { serverNow: string, snapshot: PlayerSnapshot }
 interface Delta extends Receipt {
+  snapshot: PlayerSnapshot
   serverNow: string, productionDue: boolean, nextRevision: number, events: { kind: string }[]
 }
 interface Guest extends Receipt { guest: { playerId: string }, sessionId: string }
@@ -44,8 +45,7 @@ function project(snapshot: PlayerSnapshot, playerId: string) {
   const shared = (key: string) => Number(balances.find(b => !b.city && b.key === key)?.balance ?? 0)
   const ruler: HudRuler = {
     name: interpolate(mapCopy.guest, { id: playerId.slice(-5) }), level, prestige: shared('renown'),
-    // Display-only thresholds from canonical rules §15. Later levels have no delivered table.
-    nextPrestige: [50, 110, 180][level - 1],
+    nextPrestige: snapshot.nextRenown,
   }
   const cities = snapshot.cities.map((city): HudCity => {
     const resource = (key: string) => {
@@ -64,7 +64,8 @@ function project(snapshot: PlayerSnapshot, playerId: string) {
       isCapital: city.capital, slot: city.slot, status: city.status, x: city.x ?? NaN, y: city.y ?? NaN,
       population: { value: city.population, capacity: city.capacity },
       resources: { wood: resource('wood'), stone: resource('stone'), iron: resource('iron'), food: resource('food') },
-      constructionCapacity: 2, queues, effects: [],
+      constructionCapacity: snapshot.constructionSlots, badge: city.badge, foodDebt: Number(city.foodDebt),
+      consumptionPerMinute: Number(city.consumptionPerMinute), queues, effects: [],
     }
   })
   return { ruler, cities, wallet: { gold: shared('gold'), gem: shared('premium') } }
@@ -154,6 +155,7 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
       if (delta.nextRevision <= cursor) break
       cursor = delta.nextRevision
     } while (cursor < delta.revision)
+    current = delta
     let time = delta.serverNow
     if (delta.productionDue) {
       const receipt = await post<Receipt>('offline/catch-up', {}, signal)
@@ -162,7 +164,7 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
       time = current.serverNow
       cursor = current.revision
     }
-    return { ...project(current.snapshot, session.playerId), data, mapChanged,
+    return { ...project(current.snapshot, session.playerId), data, mapChanged, configVersion: current.snapshot.configVersion,
       timestamp: Date.parse(time), timezone: world.world_timezone }
   }
   return { sync }

@@ -17,7 +17,10 @@ export async function migrate(pool: Pool, clock: GameClock) {
   }))
 
   return inTransaction(pool, async client => {
-    await client.query("SELECT pg_advisory_xact_lock(hashtext('kingdom:migrations'))")
+    // Migrations only touch the selected schema. Preserve the original public lock across deployments.
+    await client.query(`SELECT pg_advisory_xact_lock(hashtext(
+      CASE WHEN current_schema()='public' THEN 'kingdom:migrations'
+           ELSE 'kingdom:migrations:' || current_schema() END))`)
     await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
       name text PRIMARY KEY, checksum text NOT NULL, applied_at timestamptz NOT NULL
     )`)

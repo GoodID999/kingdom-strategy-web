@@ -1,3 +1,4 @@
+import { activeConfig } from './balance.ts'
 import { Temporal } from '@js-temporal/polyfill'
 import { DEFAULT_WORLD_TIMEZONE, type GameClock } from '@kingdom/shared'
 
@@ -25,7 +26,8 @@ export class ManualGameClock implements GameClock {
 export function resetSchedule(now: Date, timezone = DEFAULT_WORLD_TIMEZONE) {
   const local = Temporal.Instant.fromEpochMilliseconds(now.getTime()).toZonedDateTimeISO(timezone)
   const daily = local.add({ days: 1 }).startOfDay()
-  const friday = local.add({ days: (5 - local.dayOfWeek + 7) % 7 }).withPlainTime('15:00')
+  const { weekday, time } = activeConfig.rules.manpower
+  const friday = local.add({ days: (weekday - local.dayOfWeek + 7) % 7 }).withPlainTime(time)
   const weekly = friday.epochMilliseconds > now.getTime() ? friday : friday.add({ weeks: 1 })
   return {
     nextDailyReset: daily.toInstant().toString({ smallestUnit: 'millisecond' }),
@@ -49,6 +51,8 @@ interface Stock {
   rateNumerator: bigint
   rateDenominator: bigint
   carry: bigint
+  consumptionPerMinute?: bigint
+  debt?: bigint
 }
 
 // For one constant production rate. Settle before changing capacity, rate or stock.
@@ -56,18 +60,26 @@ export function settleProduction(clock: GameClock, stock: Stock): Stock {
   const { settledThrough, balance, capacity, rateNumerator, rateDenominator, carry } = stock
   const elapsed = clock.now().getTime() - settledThrough.getTime()
   if (!Number.isSafeInteger(elapsed) || elapsed < 0 || balance < 0n || capacity < 0n ||
-      rateNumerator < 0n || carry < 0n || carry >= rateDenominator) {
+      rateNumerator < 0n || rateDenominator <= 0n || carry <= -rateDenominator || carry >= rateDenominator ||
+      (stock.consumptionPerMinute ?? 0n) < 0n || (stock.debt ?? 0n) < 0n) {
     throw new RangeError('Invalid production state')
   }
   const minutes = Math.floor(elapsed / 60_000)
   if (!minutes) return stock
-  const produced = BigInt(minutes) * rateNumerator + carry
-  const available = capacity > balance ? capacity - balance : 0n
-  const units = produced / rateDenominator
+  const consumption = stock.consumptionPerMinute ?? 0n
+  const debt = stock.debt ?? 0n
+  // Above capacity there is no gross production. Spend overflow first, without a per-minute loop.
+  const blocked = balance > capacity && consumption > 0n ? (balance - capacity + consumption - 1n) / consumption : 0n
+  const duration = BigInt(minutes)
+  const productive = duration > blocked ? duration - blocked : 0n
+  const produced = productive * rateNumerator - duration * consumption * rateDenominator + carry
+  const after = balance - debt + produced / rateDenominator
+  const ceiling = balance > capacity && (!productive || !consumption) ? balance : capacity
   return {
     ...stock,
-    balance: balance + (units < available ? units : available),
-    carry: units < available ? produced % rateDenominator : 0n,
+    balance: after < 0n ? 0n : after > ceiling ? ceiling : after,
+    debt: after < 0n ? -after : 0n,
+    carry: after >= capacity && produced >= 0n ? 0n : produced % rateDenominator,
     settledThrough: new Date(settledThrough.getTime() + minutes * 60_000),
   }
 }

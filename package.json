@@ -11,6 +11,8 @@
     "node": ">=22.18.0"
   },
   "scripts": {
+    "config:sync": "node tools/config-sync.ts",
+    "verify:hud": "node --env-file-if-exists=.env tools/verify-hud.ts",
     "typecheck": "tsc --noEmit && vue-tsc --noEmit -p apps/client && tsc --noEmit -p apps/server",
     "lint": "eslint . --max-warnings 0",
     "deadcode": "knip",
@@ -30,10 +32,13 @@
     "@eslint/js": "^10.0.0",
     "@kingdom/shared": "^0.1.0",
     "@types/node": "^24.10.0",
+    "@xmldom/xmldom": "^0.9.12",
     "eslint": "^10.0.0",
     "eslint-plugin-vue": "^10.5.1",
+    "fflate": "^0.8.4",
     "knip": "^5.70.0",
     "pixi.js": "8.23.0",
+    "playwright-core": "^1.66.0",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.48.0",
     "vite": "^8.4.3",

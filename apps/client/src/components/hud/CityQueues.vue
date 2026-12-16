@@ -99,6 +99,8 @@ async function act(job: QueueJob, action: QueueAction) {
   max-height: 294px;
   overflow-y: auto;
 }
+.queue-details :deep(.ks-empty) { padding-inline: var(--ks-space-1) }
+.queue-details :deep(.ks-empty h3) { white-space: nowrap }
 .queue-details :deep(.ks-tabs) { gap: 0; justify-content: space-between }
 .queue-details :deep(.ks-tabs button) {
   min-height: 30px;

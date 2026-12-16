@@ -12,7 +12,7 @@ const icons = {
 } as const satisfies Record<Exclude<CityStatusBadge, 'none'>, string>
 
 const castles = computed(() => props.cities.slice(0, 8).map(city => {
-  const badge = cityStatusBadge(city)
+  const badge = city.badge ?? cityStatusBadge(city)
   const details = [city.name, castleLabel(city), cityCoordinates(city), t.cityStatus[city.status]]
   if (badge !== 'none') details.push(t.cityBadges[badge])
   return { city, badge, title: details.join(' · ') }

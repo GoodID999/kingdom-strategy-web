@@ -1,0 +1,44 @@
+{
+  "configVersion": "p3-local-e517a6d3c99eab82",
+  "sha256": "3b149f673d1852b2fa4c5f478c4632fe36f80b864e9d00ca666b19e86c1106c1",
+  "supplementSha256": "72c2b69c7a1d148c133bca72d1c9c4050ae0a49a61438b2f7037aa02fa48502c",
+  "sources": [
+    {
+      "name": "OI-PROGRESSION-001_普通英雄候選_補件表.xlsx",
+      "sha256": "eb2e4bf0413099f8bb8fd07b8d9175b79fe4821f29d50f420c3f12617c9d71e7",
+      "sheets": [
+        {
+          "name": "普通英雄候選",
+          "records": 0,
+          "pending": 10
+        },
+        {
+          "name": "級距與來源",
+          "records": 8,
+          "pending": 6
+        }
+      ]
+    },
+    {
+      "name": "OI-PROGRESSION-001_正式A區落點_補件表.xlsx",
+      "sha256": "09df2a58fd6505f514d0ad1b3e611b09d8175b1b2c822e57080373e059694032",
+      "sheets": [
+        {
+          "name": "地圖與來源",
+          "records": 6,
+          "pending": 7
+        },
+        {
+          "name": "出生與野地落點",
+          "records": 0,
+          "pending": 12
+        },
+        {
+          "name": "占用資料",
+          "records": 0,
+          "pending": 10
+        }
+      ]
+    }
+  ]
+}

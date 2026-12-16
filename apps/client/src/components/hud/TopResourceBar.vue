@@ -5,9 +5,18 @@ import { hudCopy as t } from '../../i18n/zh-TW'
 import KsPanel from '../ui/KsPanel.vue'
 import KsResourceBadge from '../ui/KsResourceBadge.vue'
 import HudIcon from './HudIcon.vue'
-import { resourceKinds, type HudCity } from './hud-model'
+import { resourceDisplay, resourceKinds, type HudCity } from './hud-model'
 
-defineProps<{ city: HudCity, gold: number }>()
+const props = defineProps<{ city: HudCity, gold: number, elapsedMs?: number }>()
+
+function display(kind: typeof resourceKinds[number]) {
+  const stock = props.city.resources[kind]
+  const value = resourceDisplay(stock, props.elapsedMs ?? 0, kind === 'food' ? props.city.foodDebt : 0)
+  const detail = kind === 'food' && props.city.consumptionPerMinute !== undefined
+    ? interpolate(t.foodDetails, { upkeep: formatFullNumber(props.city.consumptionPerMinute * 60),
+      debt: formatFullNumber(props.city.foodDebt ?? 0) }) : undefined
+  return { ...stock, value, detail, isFull: stock.capacity > 0 && value >= stock.capacity }
+}
 </script>
 
 <template>
@@ -16,7 +25,7 @@ defineProps<{ city: HudCity, gold: number }>()
       <template #icon><HudIcon name="gold" asset-id="ui.resource.gold" /></template>
     </KsResourceBadge>
     <KsResourceBadge v-for="kind in resourceKinds" :key="kind" :resource="kind"
-      v-bind="city.resources[kind]" :is-full="city.resources[kind].capacity > 0 && city.resources[kind].value >= city.resources[kind].capacity">
+      v-bind="display(kind)">
       <template #icon><HudIcon :name="kind" :asset-id="'ui.resource.' + kind" /></template>
     </KsResourceBadge>
     <div class="population ks-numeric">

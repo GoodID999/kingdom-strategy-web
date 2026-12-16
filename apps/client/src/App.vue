@@ -18,6 +18,8 @@ const Designer = isDevelopment && import.meta.env.VITE_ENABLE_DESIGNER_DEBUG ===
 
 const clock = createHudClock()
 const now = ref(clock.now())
+const snapshotAt = ref<number>()
+const configVersion = ref('')
 const hud = ref(createHudPreview(now.value))
 const cityId = ref(hud.value.cities[0]!.id)
 const cityCount = isDevelopment ? ref<number>() : undefined
@@ -72,6 +74,8 @@ async function sync(action: 'wake' | 'resync' | 'return' = 'wake') {
     }
     live.value = result.data
     clock.sync(result.timestamp, true)
+    snapshotAt.value = result.timestamp
+    configVersion.value = result.configVersion
     updateTime()
     latestSync.value = new Intl.DateTimeFormat('zh-TW', {
       timeZone: result.timezone, dateStyle: 'short', timeStyle: 'medium', hourCycle: 'h23',
@@ -144,6 +148,7 @@ onUnmounted(() => {
     @city="showDesign = false" @disconnect="disconnectPreview" @wake="wakePreview" @advance="advancePreview" />
   <template v-else>
     <GameShell :cities="cities" :city="city" :ruler="hud.ruler" :wallet="hud.wallet" :now="now"
+      :snapshot-at="status === 'online' ? snapshotAt : undefined" :config-version="configVersion"
       :world="world" :refresh="refresh" :wake="wake" :live="!!live" :pending="status === 'syncing'" :message="message"
       @select="cityId = $event" @land="sync('return')" @error="report">
       <template #status>
