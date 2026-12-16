@@ -1,0 +1,95 @@
+import { Sprite, WebGLRenderer } from 'pixi.js'
+import { CityTextures, loadScene, type Building } from './asset-loader'
+import { bindCamera } from './camera'
+import { buildCitySprites } from './city-art'
+import { createCityStage, createRenderLoop } from './render-lifecycle'
+
+interface CityEvents {
+  ready: () => void
+  select: (building: Building) => void
+  fail: (reason: 'webgl' | 'assets') => void
+}
+
+export function mountCity(canvas: HTMLCanvasElement, events: CityEvents, covered: boolean) {
+  const textures = new CityTextures()
+  const { signal } = textures
+  const layers = createCityStage()
+  let renderer: WebGLRenderer | undefined
+  let art: ReturnType<typeof buildCitySprites> | undefined
+  let loop: ReturnType<typeof createRenderLoop> | undefined
+  let camera: ReturnType<typeof bindCamera> | undefined
+
+  function destroy() {
+    if (signal.aborted) return
+    loop?.destroy()
+    textures.destroy()
+    layers.stage.destroy({ children: true })
+    renderer?.destroy()
+  }
+
+  function fail(reason: 'webgl' | 'assets') {
+    if (signal.aborted) return
+    destroy()
+    events.fail(reason)
+  }
+
+  async function start() {
+    let reason: 'webgl' | 'assets' = 'assets'
+    try {
+      const { terrain, buildings, width, height } = await loadScene(signal)
+      signal.throwIfAborted()
+      reason = 'webgl'
+      const options = { alpha: false, stencil: true }
+      const context = canvas.getContext('webgl2', options) ?? canvas.getContext('webgl', options)
+      if (!context || !('getExtension' in context)) return fail('webgl')
+      const gl = new WebGLRenderer()
+      try {
+        await gl.init({ canvas, width, height, skipExtensionImports: true })
+      } catch (error) {
+        context.getExtension('WEBGL_lose_context')?.loseContext()
+        throw error
+      }
+      if (signal.aborted) return gl.destroy()
+      renderer = gl
+      canvas.addEventListener('webglcontextlost', () => fail('webgl'), { signal })
+
+      reason = 'assets'
+      const base = await textures.image(0, terrain)
+      signal.throwIfAborted()
+      layers.terrain.addChild(new Sprite(base))
+      loop = createRenderLoop(time => {
+        try {
+          camera?.update()
+          art?.animate(time, width, height)
+          gl.render(layers.stage)
+        } catch {
+          fail('webgl')
+        }
+      }, covered)
+
+      const parts = await Promise.all(buildings.map(async building => {
+        const [body, shadow] = await Promise.all([
+          textures.image(1, building.body), textures.image(1, building.shadow),
+        ])
+        return { building, body, shadow }
+      }))
+      signal.throwIfAborted()
+      art = buildCitySprites(layers, textures, parts)
+      camera = bindCamera(canvas, layers.stage, art.targets, loop.interact, art.hover, events.select, signal)
+      loop.interact()
+      events.ready()
+    } catch {
+      fail(reason)
+    }
+  }
+  void start()
+  return {
+    destroy,
+    reset() { camera?.reset() },
+    cover(value: boolean) {
+      covered = value
+      if (value) camera?.cancel()
+      loop?.cover(value)
+    },
+  }
+}

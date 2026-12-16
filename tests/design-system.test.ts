@@ -1,5 +1,7 @@
 import { createRenderer, h, nextTick, reactive, ref } from 'vue'
 import { expect, it, vi } from 'vitest'
+import { installCityHost, mockCityCanvas } from './city-host.ts'
+import { activeCityTextures, loadScene } from '../apps/client/src/pixi/asset-loader.ts'
 import type assetManifest from '@kingdom/shared/asset-manifest.json'
 import KsActionFeedback from '../apps/client/src/components/ui/KsActionFeedback.vue'
 import KsButton from '../apps/client/src/components/ui/KsButton.vue'
@@ -83,7 +85,8 @@ interface HostNode {
 const node = (tag: string, text?: string): HostNode => ({ tag, text, props: {}, children: [], focus() {}, querySelector: () => null })
 const teleportBody = node('body')
 const renderer = createRenderer<HostNode, HostNode>({
-  createElement: tag => node(tag),
+  createElement: tag => tag === 'canvas' && typeof document !== 'undefined'
+    ? Object.assign(mockCityCanvas(), node(tag)) : node(tag),
   createText: text => node('#text', text),
   createComment: text => node('#comment', text),
   querySelector: () => teleportBody,
@@ -665,4 +668,99 @@ it('projects elapsed monotonic time, applying server resync and preserving simul
   expect(clock.now()).toBe(310_050)
   clock.sync(11_000)
   expect(clock.now()).toBe(311_000)
+})
+
+it('shows localized WebGL recovery without a canvas implementation and blocks dormant city interaction', async () => {
+  const { root, unmount } = mountHud()
+  try {
+    await nextTick()
+    expect(content(byId(root, 'game-canvas'))).toContain(t.innerCity.webgl)
+    press(byClass(root, 'castle-button')[7]!)
+    await nextTick()
+    expect(content(byClass(root, 'city-cover')[0]!)).toContain(t.innerCity.dormant)
+    expect(content(byClass(root, 'city-cover')[0]!)).toContain('(39, 38)')
+    expect(elements(root).some(n => n.tag === 'canvas')).toBe(false)
+  } finally {
+    unmount()
+  }
+})
+
+it('opens one read-only KsModal for each building, blocks drag clicks and releases each texture tier', async () => {
+  const host = installCityHost()
+  const { root, unmount, preview } = mountHud()
+  try {
+    await vi.waitFor(() => expect(activeCityTextures()).toBe(25))
+    const canvas = elements(root).find(n => n.tag === 'canvas')! as unknown as EventTarget
+    const move = (type: string, x: number, y: number) => canvas.dispatchEvent(
+      Object.assign(new Event(type), { clientX: x, clientY: y, pointerId: 1, button: 0 }),
+    )
+    const original = JSON.stringify(preview)
+    host.tick(0)
+    host.tick(600)
+    move('pointerdown', 280, 220)
+    move('pointermove', 286, 220)
+    move('pointerup', 286, 220)
+    await nextTick()
+    expect(byClass(teleportBody, 'ks-modal')).toHaveLength(0)
+    const { buildings } = await loadScene(new AbortController().signal)
+    for (const { id, body: { rect } } of buildings) {
+      const x = rect.x + rect.width / 2
+      const y = rect.y + rect.height / 2
+      move('pointermove', x, y)
+      expect(([0, 1, 2, 3] as const).map(tier => activeCityTextures(tier))).toEqual([1, 24, 1, 1])
+      move('pointerdown', x, y)
+      move('pointerup', x, y)
+      await nextTick()
+      const dialogs = byClass(teleportBody, 'ks-modal')
+      expect(dialogs).toHaveLength(1)
+      const dialog = dialogs[0]!
+      expect(dialog.props['aria-modal']).toBe('true')
+      for (const label of [t.buildings[id], t.innerCity.types[id], 'Lv.1', 'artTier: prototype']) {
+        expect(content(dialog)).toContain(label)
+      }
+      const upgrade = buttonWith(dialog, t.innerCity.upgrade)
+      expect(upgrade.props.disabled).toBe(true)
+      expect(upgrade.props['data-variant']).toBe('primary')
+      expect(elements(upgrade).some(n => n.props['data-icon'] === 'lock')).toBe(true)
+      expect(content(upgrade)).toContain(t.innerCity.locked)
+      press(upgrade)
+      host.tick(900)
+      expect(host.render).toHaveBeenCalledTimes(2)
+      press(buttonWith(dialog, t.innerCity.back))
+      await nextTick()
+    }
+    expect(JSON.stringify(preview)).toBe(original)
+  } finally {
+    unmount()
+    host.dispose()
+  }
+  expect(host.close).toHaveBeenCalledTimes(17)
+  expect(activeCityTextures()).toBe(0)
+})
+
+it.each(['world', 'npc-city'] as const)('releases Pixi on %s and rebuilds once via CastleStrip', async mode => {
+  const host = installCityHost()
+  const { root, unmount } = mountHud()
+  try {
+    await vi.waitFor(() => expect(activeCityTextures()).toBe(25))
+    const initial = elements(root).find(n => n.tag === 'canvas')
+    press(buttonWith(byClass(root, 'scenes')[0]!, mode === 'world' ? hudCopy.map : hudCopy.cities))
+    await nextTick()
+    expect(byId(root, 'game-canvas').props['data-scene']).toBe(mode)
+    expect(activeCityTextures()).toBe(0)
+    expect(host.destroy).toHaveBeenCalledOnce()
+    expect(host.close).toHaveBeenCalledTimes(17)
+    press(byClass(root, 'castle-button')[1]!)
+    await vi.waitFor(() => expect(activeCityTextures()).toBe(25))
+    expect(elements(root).find(n => n.tag === 'canvas')).not.toBe(initial)
+    expect(content(byClass(root, 'city-view')[0]!)).toContain(hudCopy.cityNames[0])
+    press(byClass(root, 'castle-button')[7]!)
+    await nextTick()
+    expect(activeCityTextures()).toBe(0)
+    expect(host.destroy).toHaveBeenCalledTimes(2)
+    expect(host.close).toHaveBeenCalledTimes(34)
+  } finally {
+    unmount()
+    host.dispose()
+  }
 })

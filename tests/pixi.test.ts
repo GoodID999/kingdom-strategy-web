@@ -1,0 +1,140 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import manifest from '@kingdom/shared/asset-manifest.json'
+import { assetUrl } from '../apps/client/src/assets.ts'
+import { activeCityTextures, checkSize, CityTextures, loadScene } from '../apps/client/src/pixi/asset-loader.ts'
+import { bindCamera } from '../apps/client/src/pixi/camera.ts'
+import { createCityStage, createRenderLoop } from '../apps/client/src/pixi/render-lifecycle.ts'
+import { cityFile, dimensions, mockCityCanvas } from './city-host.ts'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+it('matches the camera, ordered anchors and actual image headers against both asset indexes', async () => {
+  const opening = assetUrl('morningstar.scene.opening')
+  vi.stubGlobal('fetch', async () => new Response(cityFile(opening).toString()))
+  const city = await loadScene(new AbortController().signal)
+  expect([city.width, city.height]).toEqual([1440, 810])
+  expect(city.terrain.url).toBe(assetUrl('morningstar.terrain.opening'))
+  const images = [city.terrain, ...city.buildings.flatMap(b => [b.body, b.shadow])]
+  expect(new Set(images.map(entry => entry.url)).size).toBe(17)
+  for (const entry of images) expect(dimensions(cityFile(entry.url))).toEqual(entry.size)
+  expect(city.buildings.map(b => [b.x, b.y])).toEqual([
+    [835, 231], [600, 257], [696, 290], [282, 292], [841, 296], [205, 433], [1101, 445], [747, 674],
+  ])
+  const files = manifest.assets.filter(file => file.id.startsWith('morningstar.') && !file.path.endsWith('.json'))
+  expect(files).toHaveLength(26)
+  for (const file of files) checkSize(...dimensions(cityFile(file.path)))
+  checkSize(2048, 2048)
+  for (const [w, h] of [[2049, 1], [1, 2049], [1, 0], [NaN, 1]] as const) expect(() => checkSize(w, h)).toThrow()
+})
+
+it('rejects duplicate buildings, stale hashes, shifted anchors and oversized declarations before upload', async () => {
+  const scene = JSON.parse(cityFile(assetUrl('morningstar.scene.opening')).toString())
+  const [first, ...rest] = scene.buildings
+  for (const data of [
+    { ...scene, buildings: [rest[0], ...rest] },
+    { ...scene, terrain: { ...scene.terrain, sha256: '' } },
+    { ...scene, buildings: [{ ...first, sceneAnchorPx: [0, 0] }, ...rest] },
+    { ...scene, buildings: [{ ...first, body: { ...first.body, texturePx: [2049, 1] } }, ...rest] },
+  ]) {
+    vi.stubGlobal('fetch', async () => Response.json(data))
+    await expect(loadScene(new AbortController().signal)).rejects.toThrow()
+  }
+})
+
+it('closes oversized bitmaps and late decodes after cancellation without registering a texture', async () => {
+  const textures = new CityTextures()
+  const close = vi.fn()
+  vi.stubGlobal('fetch', async () => new Response(''))
+  const decode = vi.fn(async () => ({ width: 2049, height: 1, close }))
+  vi.stubGlobal('createImageBitmap', decode)
+  const load = () => textures.image(0, { url: assetUrl('morningstar.terrain.opening'), size: [1, 1] })
+  await expect(load()).rejects.toThrow('Invalid city texture size')
+  decode.mockImplementationOnce(async () => {
+    textures.destroy()
+    return { width: 1, height: 1, close }
+  })
+  await expect(load()).rejects.toThrow()
+  expect(close).toHaveBeenCalledTimes(2)
+  expect(activeCityTextures()).toBe(0)
+})
+
+it('fixes the six layers and enables depth sorting for the building layer', () => {
+  const layers = createCityStage()
+  layers.stage.sortChildren()
+  expect(layers.stage.children.map(c => [c.label, c.zIndex])).toEqual([
+    ['terrain', 0], ['roads', 1], ['buildings', 2], ['selection', 3], ['vfx', 4], ['labels', 5],
+  ])
+  expect(layers.buildings.sortableChildren).toBe(true)
+  layers.stage.destroy({ children: true })
+  expect(layers.labels.destroyed).toBe(true)
+})
+
+it('throttles 120 Hz to 10/60 fps, falls back, combines visibility and modal pauses, and detaches', () => {
+  const page = Object.assign(new EventTarget(), { hidden: false })
+  vi.stubGlobal('document', page)
+  let now = 0
+  let next: FrameRequestCallback | undefined
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  vi.stubGlobal('requestAnimationFrame', (fn: FrameRequestCallback) => { next = fn; return 42 })
+  vi.stubGlobal('cancelAnimationFrame', () => { next = undefined })
+  const draw = vi.fn()
+  const loop = createRenderLoop(draw, false)
+  const second = (busy = false) => {
+    draw.mockClear()
+    for (let i = 0; i < 120; i++) {
+      if (busy) loop.interact()
+      next?.(now)
+      now += 1000 / 120
+    }
+    return draw.mock.calls.length
+  }
+  expect(second()).toBe(10)
+  expect(second(true)).toBe(60)
+  expect(second()).toBeGreaterThan(10)
+  expect(second()).toBe(10)
+  page.hidden = true
+  page.dispatchEvent(new Event('visibilitychange'))
+  expect(second()).toBe(0)
+  loop.cover(true)
+  page.hidden = false
+  page.dispatchEvent(new Event('visibilitychange'))
+  expect(second()).toBe(0)
+  loop.cover(false)
+  expect(second()).toBe(10)
+  loop.destroy()
+  page.dispatchEvent(new Event('visibilitychange'))
+  expect(next).toBeUndefined()
+})
+
+it('anchors zoom at the pointer and clamps panning, scaling and reset at both map edges', () => {
+  vi.stubGlobal('document', new EventTarget())
+  const canvas = mockCityCanvas()
+  const { stage } = createCityStage()
+  const abort = new AbortController()
+  const input = bindCamera(canvas as unknown as HTMLCanvasElement, stage, [], vi.fn(), vi.fn(), vi.fn(), abort.signal)
+  function move(type: string, x: number, y: number, deltaY = 0) {
+    canvas.dispatchEvent(Object.assign(new Event(type), { pointerId: 1, button: 0, clientX: x, clientY: y, deltaY }))
+    for (let i = 0; i < 20; i++) input.update()
+  }
+  move('wheel', 250, 450, -1000)
+  expect(stage.scale.x).toBe(2.5)
+  expect([stage.x, stage.y]).toEqual([-375, -675])
+  move('pointerdown', 250, 450)
+  move('pointermove', -3000, -3000)
+  expect([stage.x, stage.y]).toEqual([-2160, -1215])
+  move('pointermove', 3000, 3000)
+  expect([stage.x, stage.y]).toEqual([0, 0])
+  move('pointerup', 250, 450)
+  input.reset()
+  move('pointerleave', 0, 0)
+  expect([stage.scale.x, stage.x, stage.y]).toEqual([1, 0, 0])
+  move('wheel', 100, 100, 1000)
+  expect(stage.scale.x).toBe(1)
+  abort.abort()
+  move('wheel', 250, 450, -1000)
+  expect(stage.scale.x).toBe(1)
+  stage.destroy({ children: true })
+})

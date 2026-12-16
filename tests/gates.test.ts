@@ -67,7 +67,9 @@ it('locks the WO-006B reference directory to the fourteen approved PNG files and
 it('keeps HUD colors in tokens and countdowns free of direct wall time reads', async () => {
   const root = 'apps/client/src'
   const hud = join(root, 'components/hud')
+  const pixi = join(root, 'pixi')
   const files = [...(await readdir(hud)).map(file => join(hud, file)),
+    ...(await readdir(pixi)).map(file => join(pixi, file)), join(root, 'components/MorningstarCityCanvas.vue'),
     join(root, 'App.vue'), join(root, 'hud-clock.ts'), join(root, 'components/DesignerDebugDrawer.vue')]
   for (const file of files) {
     const source = await readFile(file, 'utf8')

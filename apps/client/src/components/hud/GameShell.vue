@@ -2,6 +2,7 @@
 import { computed, nextTick, ref } from 'vue'
 import { interpolate } from '../../i18n/interpolate'
 import { hudCopy as t } from '../../i18n/zh-TW'
+import MorningstarCityCanvas from '../MorningstarCityCanvas.vue'
 import KsButton from '../ui/KsButton.vue'
 import KsModal from '../ui/KsModal.vue'
 import KsPanel from '../ui/KsPanel.vue'
@@ -75,7 +76,10 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
           <p>{{ t.npcCityPending }}</p>
         </KsPanel>
       </div>
-      <slot v-else name="scene" :mode="scene" :city="city" />
+      <slot v-else name="scene" :mode="scene" :city="city">
+        <MorningstarCityCanvas v-if="scene === 'castle'" :key="city.status" :city="city" :covered="modalOpen" />
+        <div v-else class="world-preview">{{ t.scenes.world }}</div>
+      </slot>
     </section>
 
     <div class="castle-info">
@@ -145,6 +149,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
   background: radial-gradient(ellipse at center, var(--ks-bg-card), var(--ks-bg-obsidian));
 }
 .canvas[data-scene=world] { background: radial-gradient(ellipse at 35% 47%, var(--ks-bg-panel), var(--ks-bg-recessed)) }
+.world-preview { height: 100%; display: grid; place-items: center; color: var(--ks-text-secondary) }
 .game-shell :deep(.hud-frame) {
   z-index: var(--ks-z-hud);
   border: var(--ks-hud-frame);
@@ -157,6 +162,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
 }
 .game-shell :deep(.main-nav) { border-top-color: var(--ks-gold-primary) }
 .castle-info {
+  pointer-events: none;
   position: absolute;
   z-index: var(--ks-z-hud);
   top: 16px;
@@ -164,6 +170,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
   display: grid;
   gap: var(--ks-space-2);
 }
+.castle-info > * { pointer-events: auto }
 .castle-info:has(#hud-queues) { z-index: var(--ks-z-drawer) }
 .scenes { display: grid; grid-template-columns: repeat(3, 1fr); width: 192px; height: 32px; padding: 3px }
 .scenes .ks-button {

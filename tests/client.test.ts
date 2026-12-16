@@ -2,7 +2,8 @@ import { readFile, readdir } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import manifest from '@kingdom/shared/asset-manifest.json'
-import { assetUrl, loadScene, resolvePaintedIcon, validateManifest } from '../apps/client/src/assets.ts'
+import { assetUrl, resolvePaintedIcon, validateManifest } from '../apps/client/src/assets.ts'
+import { loadScene } from '../apps/client/src/pixi/asset-loader.ts'
 import { onWake, syncClock } from '../apps/client/src/visibility.ts'
 import { createApp } from '../apps/server/src/app.ts'
 import { ManualGameClock } from '../apps/server/src/game-time.ts'
@@ -61,13 +62,14 @@ it('loads the eight localized buildings and shadows by stable ID', async () => {
   const request = vi.fn(async () => new Response(file))
   vi.stubGlobal('fetch', request)
   try {
-    const city = await loadScene()
-    expect(request).toHaveBeenCalledWith(scene)
+    const signal = new AbortController().signal
+    const { buildings: city } = await loadScene(signal)
+    expect(request).toHaveBeenCalledWith(scene, { signal })
     expect(city).toHaveLength(8)
     expect(city.map(b => b.id).sort()).toEqual(Object.keys(zhTW.buildings).sort())
     for (const b of city) {
-      expect(b.shadow).toContain('-shadow.png')
-      expect(b.body).toContain('.png?hash=')
+      expect(b.shadow.url).toContain('-shadow.png')
+      expect(b.body.url).toContain('.png?hash=')
     }
   } finally {
     vi.unstubAllGlobals()

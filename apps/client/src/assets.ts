@@ -73,26 +73,3 @@ export function resolvePaintedIcon(id: string, catalog = paths) {
     } : undefined,
   }
 }
-
-interface Sprite {
-  displayRectPx: { x: number, y: number, width: number, height: number }
-}
-interface Scene {
-  camera: { sizePx: [number, number] }
-  buildings: { assetId: string, body: Sprite, groundShadow: Sprite }[]
-}
-
-export async function loadScene() {
-  const response = await fetch(assetUrl('morningstar.scene.opening'))
-  if (!response.ok) throw new Error('Scene unavailable')
-  const scene: Scene = await response.json()
-  const [w, h] = scene.camera.sizePx
-  const rect = ({ displayRectPx: box }: Sprite) => ({
-    left: box.x / w * 100 + '%', top: box.y / h * 100 + '%',
-    width: box.width / w * 100 + '%', height: box.height / h * 100 + '%',
-  })
-  return scene.buildings.map(({ assetId, body, groundShadow }) => ({
-    id: assetId, body: assetUrl(assetId), shadow: assetUrl(assetId + '.shadow'),
-    bounds: rect(body), shadowBounds: rect(groundShadow),
-  }))
-}

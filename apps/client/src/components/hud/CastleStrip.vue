@@ -37,6 +37,7 @@ const castles = computed(() => props.cities.slice(0, 8).map(city => {
 
 <style scoped>
 .castle-strip {
+  pointer-events: none;
   position: absolute;
   z-index: var(--ks-z-hud);
   top: 16px;
@@ -45,6 +46,7 @@ const castles = computed(() => props.cities.slice(0, 8).map(city => {
   gap: 6px;
 }
 .castle-strip .castle-button {
+  pointer-events: auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;

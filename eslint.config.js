@@ -9,6 +9,15 @@ export default [
   ...ts.configs.recommended,
   ...vue.configs['flat/essential'],
   {
+    files: ['apps/client/src/**/*.{ts,vue}'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: "CallExpression[callee.object.name='Date']:matches([callee.property.name='now'],[callee.property.value='now'])",
+        message: 'Use a monotonic clock for client timing.',
+      }],
+    },
+  },
+  {
     files: ['**/*.vue'],
     languageOptions: {
       parser: vueParser,
@@ -16,7 +25,7 @@ export default [
       globals: {
         AbortController: 'readonly', AbortSignal: 'readonly', document: 'readonly',
         Event: 'readonly', FocusEvent: 'readonly', fetch: 'readonly', getComputedStyle: 'readonly',
-        HTMLElement: 'readonly', KeyboardEvent: 'readonly', MouseEvent: 'readonly',
+        HTMLElement: 'readonly', HTMLCanvasElement: 'readonly', KeyboardEvent: 'readonly', MouseEvent: 'readonly',
         setTimeout: 'readonly', clearTimeout: 'readonly',
       },
     },
