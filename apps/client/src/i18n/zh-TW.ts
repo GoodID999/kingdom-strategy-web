@@ -121,6 +121,23 @@ export const buildingCopy = {
   },
 }
 
+export const militaryCopy = {
+  quota: '金幣補買週額', stock: '本城兵源', weekly: '免費週補量', purchased: '本週已購', reset: '距週五 15:00 重置',
+  tier: '第 {from}–{to} 份', each: '金幣／份', price: '本次總價', buy: '補買兵源', confirm: '確認購買',
+  back: '返回廣場', after: '購買後的本城兵源', quantity: '購買數量', decrease: '減少數量', increase: '增加數量',
+  success: '兵源購買成功', delivered: '訓練完成', locked: '尚未建成', training: '訓練中', waiting: '等候中',
+  vacant: '空位', left: '剩餘時間', duration: '所需時間', required: '所需兵源', available: '可用兵源',
+  unitCost: '每名兵源', standby: '待命', unitTime: '每名工時', train: '招募 {count} 名', count: '{count} 名',
+  amount: '招募數量', material: '所需資源', order: '本批招募需求',
+  tabs: { infantry: '步兵', archer: '弓兵', cavalry: '騎兵', scout: '斥候' },
+  names: { infantry: '侍從步兵', archer: '魔龍弓箭兵', cavalry: '風翼騎兵', scout: '斥候' },
+  errors: {
+    WEEKLY_LIMIT: '本週購買額度已用完', STOCK_FULL: '本城兵源已滿', INSUFFICIENT_GOLD: '金幣不足',
+    QUEUE_FULL: '訓練佇列已滿', INSUFFICIENT_MANPOWER: '兵源不足', INSUFFICIENT_RESOURCES: '資源不足',
+    FACILITY_REQUIRED: '請先建成對應軍事建築', PLAZA_REQUIRED: '請先建成城市廣場', INVALID_QUANTITY: '請輸入正整數',
+  },
+}
+
 export const hudCopy = {
   previewRuler: { name: '晨星守望者艾琳娜', guildName: '曙光公會' },
   level: 'Lv.{level}',
@@ -276,6 +293,7 @@ export const designerCopy = {
   forwardFive: '快轉 5 分鐘',
   forwardHour: '快轉 1 小時',
   nextDay: '跳至下次日切',
+  finishTraining: '快轉至下一批訓練完成',
   nextRecruitment: '跳至週五 15:00 兵源重置',
   resources: '調試資源發放',
   grant: '木、石、鐵、糧與金幣各 +1,000',

@@ -4,7 +4,7 @@ import { zhTW as t } from '../../i18n/zh-TW'
 import HudIcon from '../hud/HudIcon.vue'
 import KsButton from './KsButton.vue'
 
-defineProps<{ title: string }>()
+defineProps<{ title: string, size?: 'plaza' | 'barracks' }>()
 const open = defineModel<boolean>({ required: true })
 const titleId = useId()
 const dialog = useTemplateRef<HTMLElement>('dialog')
@@ -26,8 +26,10 @@ watch(dialog, element => {
     }
   }
   document.addEventListener('focusin', keepFocus)
+  document.addEventListener('keydown', onKey)
   restore = () => {
     document.removeEventListener('focusin', keepFocus)
+    document.removeEventListener('keydown', onKey)
     if (app) app.inert = originalInert
     if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true })
   }
@@ -59,7 +61,7 @@ function onKey(event: KeyboardEvent) {
 <template>
   <Teleport to="body">
     <div v-if="open" class="ks-modal-scrim" @click.self="open = false">
-      <section ref="dialog" class="ks-modal ks-framed" role="dialog" aria-modal="true" :aria-labelledby="titleId" tabindex="-1" @keydown="onKey">
+      <section ref="dialog" :data-size="size" class="ks-modal ks-framed" role="dialog" aria-modal="true" :aria-labelledby="titleId" tabindex="-1">
         <span class="ks-framed__corners" aria-hidden="true"><i v-for="corner in 4" :key="corner" /></span>
         <header class="ks-modal__header">
           <div class="ks-modal__title">
@@ -102,6 +104,9 @@ function onKey(event: KeyboardEvent) {
   background: var(--ks-bg-panel);
   box-shadow: var(--ks-hud-shadow);
 }
+.ks-modal[data-size="plaza"] { inline-size: min(100%, 654px) }
+.ks-modal[data-size="barracks"] { inline-size: min(100%, 976px) }
+.ks-modal[data-size] .ks-modal__body { padding: 0 var(--ks-space-4) var(--ks-space-5) }
 .ks-modal > .ks-framed__corners { inset: 5px }
 .ks-modal:focus { outline: none }
 .ks-modal__header, .ks-modal__actions { padding: var(--ks-space-3) var(--ks-space-5) }

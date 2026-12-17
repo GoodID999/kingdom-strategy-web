@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { ManualGameClock, resetSchedule, settleProduction, startJob } from '../apps/server/src/game-time.ts'
+import { latestWeeklyReset, ManualGameClock, resetSchedule, settleProduction, startJob } from '../apps/server/src/game-time.ts'
 import { SystemGameClock } from '../apps/server/src/system-game-clock.ts'
 import { createUuidV7 } from '../apps/server/src/uuid.ts'
 import type { WorldConfig } from '@kingdom/shared'
@@ -27,7 +27,9 @@ it('fast-forwards without exposing a mutable date or accepting invalid advances'
 it('rolls to next week exactly at Friday 15:00 Asia/Taipei', () => {
   const clock = new ManualGameClock(new Date('2026-12-18T06:59:59.999Z'))
   expect(resetSchedule(clock.now()).nextWeeklyReset).toBe('2026-12-18T07:00:00.000Z')
+  expect(latestWeeklyReset(clock.now(), 'Asia/Taipei').toInstant().toString()).toBe('2026-12-11T07:00:00Z')
   clock.advance(1)
+  expect(latestWeeklyReset(clock.now(), 'Asia/Taipei').toInstant().toString()).toBe('2026-12-18T07:00:00Z')
   expect(resetSchedule(clock.now()).nextWeeklyReset).toBe('2026-12-25T07:00:00.000Z')
   clock.advance(86_400_000)
   expect(resetSchedule(clock.now()).nextWeeklyReset).toBe('2026-12-25T07:00:00.000Z')

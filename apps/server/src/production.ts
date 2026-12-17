@@ -20,7 +20,7 @@ interface Source {
 }
 
 export async function catchUp(db: PoolClient, viewer: Pick<PlayerRequest, 'worldId' | 'playerId'>, now: Date,
-  uuid: () => string, cityId?: string, job?: BuildingJob) {
+  uuid: () => string, cityId?: string, job?: BuildingJob | 'delivery') {
   const { worldId, playerId } = viewer
   const due = `r.world_id = $1 AND a.player_id = $2 AND ($4::uuid IS NULL OR a.city_id=$4)
     AND (r.settled_through + interval '1 minute' <= $3 OR $5::boolean)`
@@ -51,11 +51,12 @@ export async function catchUp(db: PoolClient, viewer: Pick<PlayerRequest, 'world
       carry: BigInt(row.carry),
     })
     if (job) {
-      const before = job.targetLevel > 1 ? activeConfig.building(job.buildingType, job.targetLevel - 1) : undefined
-      const after = activeConfig.building(job.buildingType, job.targetLevel)
+      const before = job !== 'delivery' && job.targetLevel > 1 ? activeConfig.building(job.buildingType, job.targetLevel - 1) : undefined
+      const after = job === 'delivery' ? undefined : activeConfig.building(job.buildingType, job.targetLevel)
       const key = row.asset_key
       const ms = BigInt(now.getTime() - stock.settledThrough.getTime())
-      if (ms && ((before?.hourly[key] ?? 0) !== after.hourly[key] || (before?.storage[key] ?? 0) !== after.storage[key])) {
+      const split = after ? (before?.hourly[key] ?? 0) !== after.hourly[key] || (before?.storage[key] ?? 0) !== after.storage[key] : key === 'food'
+      if (ms && split) {
         // Only split a partial minute when its rate or ceiling changes. Preserve sub-unit carry exactly.
         const denominator = 3_600_000n
         const gross = stock.balance >= stock.capacity ? 0n : stock.rateNumerator / scale

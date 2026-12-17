@@ -1,64 +1,30 @@
-import { afterAll, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import { activeConfig } from '../apps/server/src/balance.ts'
 import { cancellationRefund } from '../apps/server/src/buildings.ts'
-import { createApp } from '../apps/server/src/app.ts'
-import { openConnections } from '../apps/server/src/connections.ts'
-import { createGuestService } from '../apps/server/src/world-commands.ts'
-import { createSettlementService } from '../apps/server/src/settlement.ts'
-import { clock, pool, redis, testDatabase, uuid } from './database-fixture.ts'
-import { createTestWorld } from './local-world.ts'
+import { clock, pool, uuid } from './database-fixture.ts'
+import { app, start } from './city-fixture.ts'
 
-const app = createApp(clock, openConnections(process.env, testDatabase))
-afterAll(() => app.close())
 const minute = 60000
 const plaza = { slotId: 'morningstar.plaza.01', buildingType: 'plaza' }
 const house = { slotId: 'morningstar.house.02', buildingType: 'house' }
 
-async function start(worldId?: string) {
-  const world = worldId ?? await createTestWorld(pool)
-  const sessionId = uuid()
-  const create = createGuestService(pool, redis, clock, { allowIp: async () => true, verifyTurnstile: async () => true })
-  const result = await create({ worldId: world, requestId: uuid(), subjectHash: uuid(), ipHash: uuid(),
-    region: 'A', expectedRevision: 0 }, sessionId)
-  const { playerId, cityId } = result.guest!
-  const owner = { worldId: world, playerId }
-  const upgrade = (type: string) => ({ buildingId: result.opening!.buildings.find(b => b.type === type)!.id })
-  const asset = (key: string) => result.opening!.assets.find(a => a.key === key)!.id
-  async function send(kind: string, expectedRevision: number, body = {}, requestId = uuid(), city = cityId) {
-    const path = kind.includes('/') ? kind : 'cities/' + city + '/buildings/' + kind
-    const response = await app.inject({ method: 'POST', url: '/api/' + path,
-      headers: { authorization: 'Bearer ' + sessionId }, payload: { ...owner, expectedRevision, requestId, ...body } })
-    const value = response.json()
-    expect(response.statusCode, path + ' ' + JSON.stringify(value.error)).toBeLessThan(500)
-    return { status: response.statusCode, ...value }
-  }
-  const delta = (rev: number) => send('offline/delta', rev, { sinceRevision: 0 })
-  const stock = async () => Object.fromEntries((await pool.query(
-    "SELECT asset_key,balance FROM asset_balances WHERE city_id=$1 AND bucket='resource'", [cityId]))
-    .rows.map(r => [r.asset_key, Number(r.balance)]))
-  const grant = (revision: number, key: string, delta: number) => createSettlementService(pool, redis, clock, () => [])(
-    { ...owner, sessionId, requestId: uuid(), expectedRevision: revision },
-    { kind: 'post', changes: [{ assetId: asset(key), delta }], reasonCode: 'TEST_CHANGE' })
-  return { ...owner, cityId, sessionId, send, upgrade, asset, stock, grant, delta }
-}
-
 it('locks the deadline, changes production exactly at completion and emits one outbox event per job', async () => {
   const f = await start()
-  expect(await f.send('upgrade', 1, f.upgrade('lumberyard'))).toMatchObject({ error: 'PREREQUISITES' })
+  expect(await f.send('construct', 1, { buildingType: 'barracks', slotId: 'morningstar.barracks.01' })).toMatchObject({ error: 'PREREQUISITES' })
   const hall = await f.send('upgrade', 1, f.upgrade('town-hall'))
   expect(hall.lines).toHaveLength(4)
-  expect(hall.job.finishesAt).toBe(new Date(clock.now().getTime() + 20 * minute).toISOString())
+  expect(hall.job.finishesAt).toBe(new Date(clock.now().getTime() + 3 * minute).toISOString())
   expect(await f.stock()).toEqual({ wood: 420, stone: 260, iron: 280, food: 680 })
   await expect(pool.query("UPDATE city_jobs SET ends_at=ends_at+interval '1 hour' WHERE job_id=$1", [hall.job.jobId]))
     .rejects.toMatchObject({ code: '23514' })
-  clock.advance(20 * minute + 30000)
+  clock.advance(3 * minute + 30000)
   const job = await f.send('upgrade', hall.revision, f.upgrade('lumberyard'))
   expect(job.snapshot.cities[0].sites.find((b: { type: string }) => b.type === 'town-hall').current.level).toBe(2)
-  expect(job.snapshot.cities[0]).toMatchObject({ badge: 'building', population: 24 })
-  expect((await f.stock()).wood).toBe(300)
+  expect(job.snapshot.cities[0]).toMatchObject({ badge: 'building', population: 25 })
+  expect((await f.stock()).wood).toBe(417)
   clock.advance(40 * minute)
   const wake = await f.delta(job.revision)
-  expect(wake.snapshot.balances).toContainEqual(expect.objectContaining({ key: 'wood', balance: '542', hourly: '480' }))
+  expect(wake.snapshot.balances).toContainEqual(expect.objectContaining({ key: 'wood', balance: '677', hourly: '400' }))
   expect(wake.snapshot.cities[0].badge).toBe('idle_build')
   expect((await f.delta(wake.revision)).snapshot.jobs).toEqual([])
   const rows = await pool.query(`SELECT e.result_snapshot->'job'->>'buildingType' AS type,e.config_version
@@ -69,17 +35,19 @@ it('locks the deadline, changes production exactly at completion and emits one o
 
 it('completes two same-time builds on catch-up, keeps the old capacity until then and supports new instances', async () => {
   const f = await start()
-  const a = await f.send('construct', 1, plaza)
-  const b = await f.send('construct', a.revision, house)
-  expect(b.snapshot.cities[0].capacity).toBe(36)
-  expect(b.snapshot.jobs).toHaveLength(2)
+  const b = await f.send('construct', 1, house)
+  clock.advance(minute)
+  const a = await f.send('construct', b.revision, plaza)
+  expect(a.job.finishesAt).toBe(b.job.finishesAt)
+  expect(a.snapshot.cities[0].capacity).toBe(36)
+  expect(a.snapshot.jobs).toHaveLength(2)
   clock.advance(10 * minute)
-  const done = await f.send('offline/catch-up', b.revision)
+  const done = await f.send('offline/catch-up', a.revision)
   expect(done.snapshot.cities[0]).toMatchObject({ population: 23, capacity: 72 })
   expect(done.snapshot.jobs).toHaveLength(0)
   expect(done.snapshot.cities[0].sites).toContainEqual(expect.objectContaining({ slotId: plaza.slotId,
     buildingId: a.job.buildingId, current: expect.objectContaining({ level: 1 }) }))
-  expect((await f.send('upgrade', done.revision, { buildingId: b.job.buildingId })).error).toBe('PREREQUISITES')
+  expect((await f.send('construct', done.revision, { buildingType: 'stable', slotId: 'morningstar.stable.01' })).error).toBe('PREREQUISITES')
   expect((await f.send('construct', done.revision, plaza)).error).toBe('INVALID_SITE')
 })
 
@@ -88,10 +56,10 @@ it('settles due production before charging and updates warehouse limits on sessi
   const hall = await f.send('upgrade', 1, f.upgrade('town-hall'))
   clock.advance(60 * minute)
   const warehouse = await f.send('upgrade', hall.revision, f.upgrade('warehouse'))
-  expect((await f.stock()).wood).toBe(460)
+  expect((await f.stock()).wood).toBe(520)
   clock.advance(20 * minute)
   const check = await f.send('session/check', warehouse.revision)
-  expect(check.snapshot.balances).toContainEqual(expect.objectContaining({ key: 'wood', capacity: '100000' }))
+  expect(check.snapshot.balances).toContainEqual(expect.objectContaining({ key: 'wood', capacity: '74000' }))
 })
 
 it('serializes same-key retries and rejects mismatches, stale commands, duplicates and the third job', async () => {
@@ -122,10 +90,10 @@ it('refunds half of each paid amount once, restores all population and never rev
   expect(first.snapshot.cities[0]).toMatchObject({ population: 22, badge: 'idle_build' })
   expect(first.snapshot.jobs).toEqual([])
   expect((await f.send('cancel', 3, args)).error).toBe('JOB_NOT_ACTIVE')
-  expect(await f.stock()).toEqual({ wood: 570, stone: 440, iron: 355, food: 710 })
+  expect(await f.stock()).toEqual({ wood: 545, stone: 452, iron: 340, food: 700 })
   const lines = await pool.query(`SELECT signed_delta FROM asset_ledger JOIN domain_events USING(event_id)
     WHERE request_id=$1 AND reason_code='BUILDING_QUEUE_CANCEL_REFUND' ORDER BY signed_delta`, [id])
-  expect(lines.rows.map(r => Number(r.signed_delta))).toEqual([10, 25, 50, 60])
+  expect(lines.rows.map(r => Number(r.signed_delta))).toEqual([20, 40, 47, 75])
   clock.advance(11 * minute)
   expect((await f.delta(3)).events.map((e: { kind: string }) => e.kind)).not.toContain('BUILDING_COMPLETED')
   expect((await f.send('construct', 3, plaza)).status).toBe(200)
@@ -145,10 +113,10 @@ it('allows overflow refunds but blocks natural production above capacity', async
 it('settles at the exact deadline even when cancellation loses the race', async () => {
   const f = await start()
   const a = await f.send('construct', 1, plaza)
-  clock.advance(10 * minute)
+  clock.advance(minute)
   expect((await f.send('cancel', 2, { jobId: a.job.jobId })).error).toBe('JOB_NOT_ACTIVE')
   expect((await f.delta(3)).snapshot.jobs).toHaveLength(0)
-  expect((await f.stock()).wood).toBe(560)
+  expect((await f.stock()).wood).toBe(474)
 })
 
 it('refuses forged values, other accounts, wrong plots, exhausted stock, population and dormant cities', async () => {
@@ -178,7 +146,7 @@ it('never admits two simultaneous starts for one site even with two available sl
   const race = await Promise.all([f.send('construct', 1, plaza), f.send('construct', 1, plaza)])
   expect(race.map(r => r.status).sort()).toEqual([200, 409])
   expect((await f.delta(2)).snapshot.jobs).toHaveLength(1)
-  expect((await f.stock()).wood).toBe(520)
+  expect((await f.stock()).wood).toBe(470)
 })
 
 it('rolls back a job, population, ledger and outbox if inserting its receipt fails', async () => {
@@ -213,7 +181,7 @@ it('upgrades a newly built house by its permanent ID and delivers the capacity c
   const race = await Promise.all([f.delta(b.revision), f.send('session/check', b.revision)])
   expect(race.map(r => r.status).sort()).toEqual([200, 409])
   const wake = race.find(r => r.status === 200)
-  expect(wake.snapshot.cities[0].capacity).toBe(108)
+  expect(wake.snapshot.cities[0].capacity).toBe(98)
   expect((await f.delta(wake.revision)).snapshot.jobs).toEqual([])
   const { rows } = await pool.query(
     "SELECT completed_level FROM city_buildings WHERE city_id=$1 AND slot_id=$2", [f.cityId, house.slotId])

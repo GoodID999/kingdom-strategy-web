@@ -1,3 +1,5 @@
+import PlazaModal from '../apps/client/src/components/modals/PlazaModal.vue'
+import BarracksModal from '../apps/client/src/components/modals/BarracksModal.vue'
 import BuildingActionModal from '../apps/client/src/components/modals/BuildingActionModal.vue'
 import { loadConfig } from '@kingdom/shared/config'
 import { pathToFileURL } from 'node:url'
@@ -24,7 +26,7 @@ import { createHudClock } from '../apps/client/src/hud-clock.ts'
 import { formatCompactNumber, formatDuration, formatFullNumber, truncateDisplayName } from '../apps/client/src/display-format.ts'
 import { nextPreviewReset } from '../apps/client/src/designer-panel.ts'
 import { interpolate } from '../apps/client/src/i18n/interpolate.ts'
-import { hudCopy, zhTW as t } from '../apps/client/src/i18n/zh-TW.ts'
+import { militaryCopy, hudCopy, zhTW as t } from '../apps/client/src/i18n/zh-TW.ts'
 
 vi.mock('@kingdom/shared/asset-manifest.json', async importOriginal => {
   const { default: manifest } = await importOriginal<{ default: typeof assetManifest }>()
@@ -847,19 +849,19 @@ it.each(['world', 'npc-city'] as const)('releases Pixi on %s and rebuilds once v
   }
 })
 
-const activeConfig = loadConfig('local-acceptance-placeholder', pathToFileURL('packages/shared/src/config/generated/'))
+const activeConfig = loadConfig('release', pathToFileURL('packages/shared/src/config/generated/'))
 
 it('lists specific hall, population and material gaps and keeps the upgrade locked until ready', async () => {
   const host = installCityHost()
   const root = node('root')
   const city = reactive(createHudPreview(0).cities[0]!)
-  const row = activeConfig.building('lumberyard', 2)
+  const row = { ...activeConfig.building('lumberyard', 2), hallRequired: 2 }
   const site = { slotId: 'morningstar.lumberyard.01', type: row.type, assetId: 'morningstar.building.lumberyard.lv1',
     buildingId: 'mill', current: activeConfig.building('lumberyard', 1), target: row }
   city.sites = [site, { slotId: 'town-hall', type: 'town-hall', assetId: 'morningstar.building.town-hall.lv1',
     current: activeConfig.building('town-hall', 1) }]
   city.population.value = 36
-  city.resources.wood.value = 15
+  city.resources.wood.value = 5
   const prepare = vi.fn()
   const app = renderer.createApp({ render: () => h(BuildingActionModal, { city, site, now: 0, prepare }) })
   app.mount(root)
@@ -867,7 +869,7 @@ it('lists specific hall, population and material gaps and keeps the upgrade lock
     await nextTick()
     const modal = byClass(teleportBody, 'ks-modal')[0]!
     expect(content(modal)).toContain('需要政務廳 Lv.2（目前 Lv.1）')
-    expect(content(modal)).toContain('缺 185')
+    expect(content(modal)).toContain('缺 10')
     expect(content(modal)).toContain('剩餘容量 0（需要 1）')
     expect(content(modal)).not.toContain('升級未開放')
     const button = byClass(modal, 'confirm-work')[0]!
@@ -879,7 +881,7 @@ it('lists specific hall, population and material gaps and keeps the upgrade lock
     city.population.value = 22
     await nextTick()
     expect(button.props.disabled).toBe(false)
-    expect(content(modal)).toContain('480')
+    expect(content(modal)).toContain('400')
   } finally {
     app.unmount()
     host.dispose()
@@ -928,6 +930,149 @@ it('selects a fixed plot, locks pending input and retries the identical prepared
     expect(operation).toHaveBeenCalledTimes(2)
     expect(prepare).toHaveBeenCalledTimes(1)
     expect(close).toHaveBeenCalledOnce()
+  } finally {
+    app.unmount()
+    host.dispose()
+  }
+})
+
+function militaryCity() {
+  const city = reactive(createHudPreview(0).cities[0]!)
+  city.sites = (['plaza','barracks','town-hall','range','stable','tower'] as const).map((type, i) => ({
+    type, slotId: type, assetId: 'morningstar.building.' + type + '.lv1', buildingId: i < 3 ? type : undefined,
+    current: i < 3 ? activeConfig.building(type, 1) : undefined, target: activeConfig.building(type, i < 3 ? 2 : 1),
+  }))
+  city.military = {
+    pricing: activeConfig.rules.manpower, purchased: 2, manpower: 24, capacity: 32, freeWeekly: 8,
+    nextReset: '2026-12-18T07:00:00Z', units: activeConfig.rules.units.map(u => ({ ...u, standby: 0 })),
+    batches: [0,1].map(i => ({ unitId: 'infantry', facility: 'barracks', cityId: city.id, jobId: String(i),
+      status: i ? 'queued' : 'training', quantity: 2, durationMs: 120000,
+      startsAt: new Date(i * 120000).toISOString(), finishesAt: new Date((i + 1) * 120000).toISOString() })),
+  }
+  return city
+}
+
+it('opens the plaza upgrade and passes its permanent ID to the construction transaction', async () => {
+  const host = installCityHost()
+  const city = militaryCity()
+  const prepare = vi.fn(() => vi.fn().mockResolvedValue(undefined))
+  const app = renderer.createApp({ render: () => h(PlazaModal, { city, site: city.sites![0]!, now: 0, gold: 9000, prepare }) })
+  app.mount(node('root'))
+  try {
+    await nextTick()
+    press(byClass(teleportBody, 'upgrade')[0]!)
+    await nextTick()
+    press(byClass(teleportBody, 'confirm-work')[0]!)
+    expect(prepare).toHaveBeenCalledExactlyOnceWith(city.id, { kind: 'upgrade', buildingId: 'plaza' })
+  } finally {
+    app.unmount()
+    host.dispose()
+  }
+})
+
+it('previews a crossing price, restores affordability after decrement and reuses the prepared purchase', async () => {
+  const host = installCityHost()
+  const city = militaryCity()
+  const operation = vi.fn().mockRejectedValueOnce(new TypeError('Network')).mockResolvedValue(undefined)
+  const prepare = vi.fn(() => operation)
+  const purchased = vi.fn()
+  const app = renderer.createApp({ render: () => h(PlazaModal, {
+    city, site: city.sites![0]!, now: 0, gold: 650, prepare, onPurchased: purchased,
+  }) })
+  app.mount(node('root'))
+  try {
+    await nextTick()
+    press(byClass(teleportBody, 'buy')[0]!)
+    await nextTick()
+    const confirm = byClass(teleportBody, 'confirm-buy')[0]!
+    for (let i = 0; i < 3; i++) {
+      press(buttonWith(teleportBody, '+'))
+      await nextTick()
+    }
+    expect(content(byClass(teleportBody, 'danger')[0]!)).toContain('900')
+    expect(confirm.props.disabled).toBe(true)
+    press(buttonWith(teleportBody, '−'))
+    await nextTick()
+    expect(content(byClass(teleportBody, 'total')[0]!)).toContain('650')
+    expect(confirm.props.disabled).toBe(false)
+    press(confirm)
+    await vi.waitFor(() => expect(content(teleportBody)).toContain(t.ui.safeRetry))
+    press(buttonWith(teleportBody, t.ui.safeRetry))
+    await vi.waitFor(() => expect(purchased).toHaveBeenCalledOnce())
+    expect(prepare).toHaveBeenCalledExactlyOnceWith(city.id, { kind: 'purchase-manpower', quantity: 3 })
+    expect(operation).toHaveBeenCalledTimes(2)
+    city.military!.purchased = 8
+    await nextTick()
+    expect(content(teleportBody)).toContain(militaryCopy.errors.WEEKLY_LIMIT)
+    city.military!.purchased = 0
+    city.military!.manpower = 32
+    await nextTick()
+    expect(content(teleportBody)).toContain(militaryCopy.errors.STOCK_FULL)
+  } finally {
+    app.unmount()
+    host.dispose()
+  }
+})
+
+it('shows four facility tabs, active and waiting bars, a warning above recruit and safe retries', async () => {
+  const host = installCityHost()
+  const city = militaryCity()
+  city.military!.manpower = 0
+  const operation = vi.fn().mockRejectedValueOnce(new TypeError('Network')).mockResolvedValue(undefined)
+  const prepare = vi.fn(() => operation)
+  const app = renderer.createApp({ render: () => h(BarracksModal, { city, initial: 'infantry', now: 60000, prepare }) })
+  app.mount(node('root'))
+  try {
+    await nextTick()
+    const tabs = elements(teleportBody).filter(n => n.props.role === 'tab')
+    expect(tabs).toHaveLength(4)
+    const queue = byClass(teleportBody, 'queue')[0]!
+    expect(byClass(queue, 'portrait')).toHaveLength(2)
+    expect(content(queue)).toContain('00:01:00')
+    expect(content(queue)).toContain('00:02:00')
+    expect(elements(queue).filter(n => n.props.role === 'progressbar').map(n => n.props['aria-valuenow'])).toEqual([50,0])
+    const area = byClass(teleportBody, 'confirmation')[0]!
+    expect(content(area)).toMatch(/兵源不足.*招募/)
+    expect(byClass(area, 'confirm-train')[0]!.props.disabled).toBe(true)
+    press(tabs[2]!)
+    await nextTick()
+    expect(content(teleportBody)).toContain('政務廳 Lv.6')
+    expect(byClass(teleportBody, 'confirm-train')[0]!.props.disabled).toBe(true)
+    city.military!.manpower = 2
+    press(tabs[0]!)
+    await nextTick()
+    press(byClass(teleportBody, 'confirm-train')[0]!)
+    await vi.waitFor(() => expect(content(teleportBody)).toContain(t.ui.safeRetry))
+    press(buttonWith(teleportBody, t.ui.safeRetry))
+    await nextTick()
+    expect(operation).toHaveBeenCalledTimes(2)
+    expect(prepare).toHaveBeenCalledExactlyOnceWith(city.id, { kind: 'enqueue', unitId: 'infantry', quantity: 1 })
+  } finally {
+    app.unmount()
+    host.dispose()
+  }
+})
+
+it('routes the castle shortcut to training and notifies the next delivery once', async () => {
+  const host = installCityHost()
+  const root = node('root')
+  const city = ref(militaryCity())
+  const { ruler, wallet } = createHudPreview(0)
+  const app = renderer.createApp({ render: () => h(GameShell, { city: city.value, cities: [city.value],
+    now: 0, ruler, wallet, prepareBuilding: vi.fn() }, { scene: () => null }) })
+  app.mount(root)
+  try {
+    press(buttonWith(byClass(root, 'city-shortcuts')[0]!, hudCopy.destinations.barracks))
+    await nextTick()
+    expect(byClass(teleportBody, 'barracks')).toHaveLength(1)
+    const next = militaryCity()
+    next.military!.batches.shift()
+    next.military!.batches[0]!.status = 'training'
+    next.military!.units[0]!.standby = 2
+    city.value = next
+    await nextTick()
+    expect(content(teleportBody)).toContain('待命 2 名')
+    expect(content(byClass(teleportBody, 'ks-toast')[0]!)).toBe(militaryCopy.delivered)
   } finally {
     app.unmount()
     host.dispose()

@@ -9,13 +9,13 @@ import { activeCityTextures, activeWorldTextures } from '../pixi/asset-loader'
 import type { WorldData } from '../pixi/world-map-model'
 
 const props = defineProps<{
-  lastSync: string, now: number, inHud?: boolean, cityCount?: number, world?: WorldData, live?: boolean, connection?: string
+  lastSync: string, now: number, inHud?: boolean, training?: boolean, cityCount?: number, world?: WorldData, live?: boolean, connection?: string
 }>()
 const emit = defineEmits<{
   cityCount: [count: number]
   grant: [amount: number]
   clearQueues: []
-  advance: [milliseconds: number]
+  advance: [milliseconds: number | 'weekly' | 'training']
   disconnect: []
   wake: []
 }>()
@@ -82,6 +82,10 @@ function spawn() {
           <KsButton size="sm" @click="shift(3_600_000, t.forwardHour)">{{ t.forwardHour }}</KsButton>
           <KsButton v-if="!live" size="sm" @click="shift('daily', t.nextDay)">{{ t.nextDay }}</KsButton>
           <KsButton v-if="!live" size="sm" @click="shift('recruitment', t.nextRecruitment)">{{ t.nextRecruitment }}</KsButton>
+          <template v-if="live && localWorld">
+            <KsButton size="sm" @click="emit('advance', 'weekly')">{{ t.nextRecruitment }}</KsButton>
+            <KsButton size="sm" :disabled="!training" @click="emit('advance', 'training')">{{ t.finishTraining }}</KsButton>
+          </template>
         </div>
       </section>
       <section v-if="!live || localWorld">

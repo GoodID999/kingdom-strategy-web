@@ -1,6 +1,6 @@
 # Phase 2／3 拍板 UI 參考圖
 
-來源根目錄為設計庫的 `ui-confirmed/`。WO-006 一次核准前 12 張，WO-006B 一次核准接續 2 張，WO-010 一次核准末 7 張，共 21 張。圖檔僅供設計比對。
+來源根目錄為設計庫的 `ui-confirmed/`。WO-006 一次核准前 12 張，WO-006B 一次核准接續 2 張，WO-010 一次核准接續 7 張，WO-011 一次核准末 11 張，共 32 張。圖檔僅供設計比對。
 
 內城與世界地圖 HUD 排版分別以 [castle-layout-master.png](hud/castle-layout-master.png) 和 [world-map-layout-master.png](hud/world-map-layout-master.png) 為唯一最高權威。其他圖補充元件狀態與場景細節。
 
@@ -27,3 +27,14 @@
 | [modals/sawmill-upgrade-complete.png](modals/sawmill-upgrade-complete.png) | `city-ui-version-c-v8-pc-sawmill/05-pc-sawmill-upgrade-complete.png` | `43389a00ba5ce335b1e6850289bf22b3873063bb12620bcb79095b751906d750` | WO-010 · 完工回饋 |
 | [modals/building-upgrade-loading.png](modals/building-upgrade-loading.png) | `player-feedback-revisions-v1/13-plaza-upgrade-loading.png` | `516413ad89b39f75426275d36e77ce390e39ec7334ad4b89d5a11c16cc26d0c7` | WO-010 · 請求中鎖定 |
 | [modals/building-upgrade-load-error.png](modals/building-upgrade-load-error.png) | `player-feedback-revisions-v1/14-plaza-upgrade-load-error.png` | `ee5ec85af448df2126dd8cc8dde594e8663dde211be5bee6f5151415a805f1a8` | WO-010 · 連線失敗與安全重試 |
+| [modals/plaza-manpower-overview.png](modals/plaza-manpower-overview.png) | `city-ui-version-c-v9-pc-plaza/05-pc-plaza-manpower-overview.png` | `1f18f6a4be1c054c6b64176d3d04c73d594777773b4d9219ce3b4b235930eacf` | WO-011 · 兵源總覽，另補升級入口 |
+| [modals/plaza-upgrade-details.png](modals/plaza-upgrade-details.png) | `city-ui-version-c-v9-pc-plaza/08-pc-plaza-upgrade-details.png` | `d488ea5c05e79f53bc9747d8b7152d5c61d9458323e6efc131b90546b309f7da` | WO-011 · 廣場升級 |
+| [modals/plaza-manpower-weekly-limit.png](modals/plaza-manpower-weekly-limit.png) | `city-ui-version-c-v9-pc-plaza/13-pc-plaza-manpower-weekly-limit.png` | `422f64eb66771c9f67fa0f19f662c76696768ac11c4bc415ec3dd614d6725278` | WO-011 · 週額用完 |
+| [modals/plaza-manpower-stock-full.png](modals/plaza-manpower-stock-full.png) | `city-ui-version-c-v9-pc-plaza/14-pc-plaza-manpower-stock-full.png` | `18d423e3b6a0dd48d233b0467ee6d2c1c13a8d856c12f3e4cc92ff3aa996f80f` | WO-011 · 庫存已滿 |
+| [modals/plaza-manpower-insufficient-gold.png](modals/plaza-manpower-insufficient-gold.png) | `city-ui-version-c-v9-pc-plaza/16-pc-plaza-manpower-insufficient-gold.png` | `f3ccfeca59b7604d655b10cdb216ee2bc041cae12d09b1f2430b8c6ae01cc84b` | WO-011 · 金幣不足 |
+| [modals/plaza-manpower-purchase-compact-stock.png](modals/plaza-manpower-purchase-compact-stock.png) | `city-ui-version-c-v9-pc-plaza/18-pc-plaza-manpower-purchase-compact-stock.png` | `dabf2af145f070f11b368296bbf6269a5e24b3624185e0e6930f364bd5f8e3d6` | WO-011 · 補買試算 |
+| [modals/barracks-recruit-queue.png](modals/barracks-recruit-queue.png) | `city-ui-version-c-v10-pc-barracks/13-pc-barracks-recruit-queue-labels.png` | `257581e84fefd08af1cd21eea38362dff8c5a72bd3351beb89456981ccef8c73` | WO-011 · 軍營招募 |
+| [modals/barracks-waiting-queue.png](modals/barracks-waiting-queue.png) | `city-ui-version-c-v10-pc-barracks/14-pc-barracks-queued-queue-labels.png` | `e16e6b94e2ecc37a6d3760c4ccf56c89b59c38e20cd657dbd4410490b5e6e1a4` | WO-011 · 等待佇列 |
+| [modals/barracks-training-completed.png](modals/barracks-training-completed.png) | `city-ui-version-c-v10-pc-barracks/15-pc-barracks-training-completed-queue-labels.png` | `464a7ad2ea93ad5d5b849a6fa1ed13fc868a55f69bedc93640b0c95247b13387` | WO-011 · 訓練完成 |
+| [modals/manpower-purchase-toast.png](modals/manpower-purchase-toast.png) | `player-feedback-revisions-v1/11-manpower-purchase-toast.png` | `efc2720bd4bb6f1a2e286809604b6e0ed3f874307d09cd222d25c100f0234b36` | WO-011 · 購買成功提示 |
+| [modals/training-finished-toast.png](modals/training-finished-toast.png) | `player-feedback-revisions-v1/12-training-finished-toast.png` | `decd03234dbf1e749cb248f72115afc0685e4ee885e50b758004b6e157bee558` | WO-011 · 交付提示 |

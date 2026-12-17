@@ -1,0 +1,125 @@
+{
+  "configVersion": "p3-release-d0a21cb995b19298",
+  "sha256": "f5181fcf61546f1aec3c2b784497bb7a28790f2ec9daf11b059c20e81e30cfb5",
+  "supplementSha256": "72c2b69c7a1d148c133bca72d1c9c4050ae0a49a61438b2f7037aa02fa48502c",
+  "sources": [
+    {
+      "name": "KS_Balance_Master_v1.0.xlsx",
+      "sha256": "6115d8e29d9114557e62a233c6d516419564391ec79001b3cb402d8f485c5576",
+      "sheets": [
+        {
+          "name": "opening",
+          "records": 1,
+          "pending": 0
+        },
+        {
+          "name": "slots",
+          "records": 8,
+          "pending": 0
+        },
+        {
+          "name": "lordLevels",
+          "records": 30,
+          "pending": 0
+        },
+        {
+          "name": "buildings",
+          "records": 340,
+          "pending": 0
+        },
+        {
+          "name": "units",
+          "records": 4,
+          "pending": 0
+        },
+        {
+          "name": "food",
+          "records": 1,
+          "pending": 0
+        },
+        {
+          "name": "manpower",
+          "records": 1,
+          "pending": 0
+        },
+        {
+          "name": "plaza",
+          "records": 20,
+          "pending": 0
+        },
+        {
+          "name": "heroes",
+          "records": 1,
+          "pending": 0
+        },
+        {
+          "name": "growth",
+          "records": 60,
+          "pending": 0
+        },
+        {
+          "name": "skills",
+          "records": 39,
+          "pending": 0
+        },
+        {
+          "name": "brackets",
+          "records": 3,
+          "pending": 0
+        },
+        {
+          "name": "candidates",
+          "records": 30,
+          "pending": 0
+        },
+        {
+          "name": "shelter",
+          "records": 1,
+          "pending": 0
+        },
+        {
+          "name": "quests",
+          "records": 15,
+          "pending": 0
+        }
+      ]
+    },
+    {
+      "name": "OI-PROGRESSION-001_普通英雄候選_補件表.xlsx",
+      "sha256": "eb2e4bf0413099f8bb8fd07b8d9175b79fe4821f29d50f420c3f12617c9d71e7",
+      "sheets": [
+        {
+          "name": "普通英雄候選",
+          "records": 0,
+          "pending": 10
+        },
+        {
+          "name": "級距與來源",
+          "records": 8,
+          "pending": 6
+        }
+      ]
+    },
+    {
+      "name": "OI-PROGRESSION-001_正式A區落點_補件表.xlsx",
+      "sha256": "09df2a58fd6505f514d0ad1b3e611b09d8175b1b2c822e57080373e059694032",
+      "sheets": [
+        {
+          "name": "地圖與來源",
+          "records": 6,
+          "pending": 7
+        },
+        {
+          "name": "出生與野地落點",
+          "records": 0,
+          "pending": 12
+        },
+        {
+          "name": "占用資料",
+          "records": 0,
+          "pending": 10
+        }
+      ]
+    }
+  ]
+}

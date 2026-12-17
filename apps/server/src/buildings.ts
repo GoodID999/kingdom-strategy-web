@@ -4,7 +4,7 @@ import type { PoolClient } from 'pg'
 import { configFor } from './balance.ts'
 import { startJob } from './game-time.ts'
 import { prepareLines } from './settlement.ts'
-import type { PlayerRequest } from './database.ts'
+import { CityActionError, type PlayerRequest } from './database.ts'
 
 type Owner = Pick<PlayerRequest, 'worldId' | 'playerId'>
 type Config = ReturnType<typeof configFor>
@@ -20,8 +20,6 @@ export type BuildingIntent = BuildingAction & { cityId: string }
 export function cancellationRefund(paid: number) {
   return Math.floor(paid / 2)
 }
-
-export class BuildingError extends Error {}
 
 // Fixed plots. The eight opening plots are never empty-site candidates.
 function plots(config: Config) {
@@ -52,6 +50,7 @@ export async function readSites(db: PoolClient, owner: Owner, config: Config) {
         slotId, type, assetId: row?.asset ?? assetId, buildingId: row?.id,
         current: level ? config.building(type, level) : undefined,
         target: config.rules.buildings.find(b => b.type === type && b.level === level + 1),
+        nextFreeWeekly: type === 'plaza' ? config.rules.plaza.find(p => p.level === level + 1)?.freeWeekly : undefined,
         currentManpowerCapacity: type === 'plaza' ? config.rules.plaza.find(p => p.level === level)?.capacity : undefined,
         manpowerCapacity: type === 'plaza' ? config.rules.plaza.find(p => p.level === level + 1)?.capacity : undefined,
       }
@@ -79,30 +78,30 @@ export async function changeBuilding(db: PoolClient, owner: Owner, origin: strin
     `SELECT city_map_status AS status, population, population_capacity AS capacity FROM cities
       WHERE world_id=$1 AND player_id=$2 AND city_id=$3`, args)
   if (!city) throw new Error('City ownership mismatch')
-  if (city.status !== 'on_map') throw new BuildingError('CITY_HIBERNATED')
+  if (city.status !== 'on_map') throw new CityActionError('CITY_HIBERNATED')
   const active = (await activeBuilds(db, owner)).filter(job => job.cityId === cityId)
   let job: BuildingJob
   const cancel = intent.kind === 'cancel'
   if (cancel) {
     const current = active.find(j => j.jobId === intent.jobId)
-    if (!current || Date.parse(current.finishesAt) <= now.getTime()) throw new BuildingError('JOB_NOT_ACTIVE')
+    if (!current || Date.parse(current.finishesAt) <= now.getTime()) throw new CityActionError('JOB_NOT_ACTIVE')
     job = current
   } else {
     const sites = (await readSites(db, owner, config))(cityId)
     const site = sites.find(s => intent.kind === 'upgrade' ? s.buildingId === intent.buildingId :
       s.slotId === intent.slotId && s.type === intent.buildingType && !s.current &&
       !config.rules.slots.some(slot => slot.slotId === s.slotId))
-    if (!site) throw new BuildingError('INVALID_SITE')
-    if (active.some(j => j.slotId === site.slotId)) throw new BuildingError('SITE_BUSY')
-    if (active.length >= config.rules.opening.constructionSlots) throw new BuildingError('QUEUE_FULL')
+    if (!site) throw new CityActionError('INVALID_SITE')
+    if (active.some(j => j.slotId === site.slotId)) throw new CityActionError('SITE_BUSY')
+    if (active.length >= config.rules.opening.constructionSlots) throw new CityActionError('QUEUE_FULL')
     const row = site.target
-    if (!row) throw new BuildingError('MAX_LEVEL')
+    if (!row) throw new CityActionError('MAX_LEVEL')
     const level = (type: BuildingType) => sites.find(s => s.type === type)?.current?.level ?? 0
     if (level('town-hall') < row.hallRequired || level('plaza') < row.plazaRequired) {
-      throw new BuildingError('PREREQUISITES')
+      throw new CityActionError('PREREQUISITES')
     }
     if (row.type !== 'house' && (city.population < row.populationRequired ||
-        city.population + row.populationCost > city.capacity)) throw new BuildingError('POPULATION')
+        city.population + row.populationCost > city.capacity)) throw new CityActionError('POPULATION')
     const { endsAt } = startJob({ now: () => now }, row.minutes * 60_000)
     job = { jobId: uuid(), cityId, buildingId: site.buildingId ?? uuid(), slotId: site.slotId, assetId: site.assetId,
       buildingType: row.type, targetLevel: row.level, populationCost: row.populationCost, cost: row.cost,
@@ -112,7 +111,7 @@ export async function changeBuilding(db: PoolClient, owner: Owner, origin: strin
     `SELECT asset_id AS id, asset_key AS key, balance FROM asset_balances
       WHERE world_id=$1 AND player_id=$2 AND city_id=$3 AND bucket='resource' ORDER BY asset_id`, args)
   if (rows.length !== resources.length || (!cancel && rows.some(r => BigInt(r.balance) < BigInt(job.cost[r.key])))) {
-    throw new BuildingError('INSUFFICIENT_RESOURCES')
+    throw new CityActionError('INSUFFICIENT_RESOURCES')
   }
   const changes = rows.map(({ id, key }) => ({
     assetId: id, delta: cancel ? cancellationRefund(job.cost[key]) : -job.cost[key],

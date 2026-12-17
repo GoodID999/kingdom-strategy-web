@@ -33,10 +33,21 @@ it('uses the approved guild terminology in client source and the localized dicti
   expect(await readFile(join(src, 'i18n/zh-TW.ts'), 'utf8')).toContain('公會')
 })
 
-it('locks the WO-010 reference directory to the 21 approved PNG files and their recorded digests', async () => {
+it('locks the WO-011 reference directory to the 32 approved PNG files and their recorded digests', async () => {
   const root = 'docs/ui-references'
   const expected = [
     'README.md',
+    'modals/plaza-manpower-overview.png',
+    'modals/plaza-upgrade-details.png',
+    'modals/plaza-manpower-weekly-limit.png',
+    'modals/plaza-manpower-stock-full.png',
+    'modals/plaza-manpower-insufficient-gold.png',
+    'modals/plaza-manpower-purchase-compact-stock.png',
+    'modals/barracks-recruit-queue.png',
+    'modals/barracks-waiting-queue.png',
+    'modals/barracks-training-completed.png',
+    'modals/manpower-purchase-toast.png',
+    'modals/training-finished-toast.png',
     'modals/building-site.png',
     'modals/sawmill-upgrade-requirements.png',
     'modals/sawmill-upgrade-ready.png',
@@ -59,13 +70,15 @@ it('locks the WO-010 reference directory to the 21 approved PNG files and their 
   const readme = await readFile(join(root, 'README.md'), 'utf8')
   expect(readme).toContain('WO-006B')
   const rows = readme.split('\n').filter(line => line.startsWith('| ['))
-  expect(rows).toHaveLength(21)
+  expect(rows).toHaveLength(32)
+  expect(readme).toContain('WO-011')
+  expect(readme).not.toMatch(/city-barracks-ui-v[34]/)
   expect(readme).toContain('WO-010')
   expect(readme).not.toContain('15-plaza-upgrade-unavailable')
   // Pin destination, approved source and digest independently of the descriptive text.
   const approved = rows.map(line => line.split(' | ').slice(0, 3).join(' | ')).sort().join('\n')
   expect(createHash('sha256').update(approved).digest('hex'))
-    .toBe('6d8137b83ba2617c9438869680f4fc15013e120367b093df9d84ee8b3cb60eec')
+    .toBe('d91c4a8c1c533c05c7a57852e4f79292ac90898cd1418166f07cae4a214a5c07')
   for (const file of expected.filter(path => path.endsWith('.png'))) {
     const bytes = await readFile(join(root, file))
     expect(bytes.subarray(0, 8).toString('hex'), file).toBe('89504e470d0a1a0a')

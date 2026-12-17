@@ -1,10 +1,10 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import type { GameClock } from '@kingdom/shared'
+import { activeConfig } from './balance.ts'
+import type { GameClock, UnitId } from '@kingdom/shared'
 import { createAdmissions } from './admissions.ts'
 import type { openConnections } from './connections.ts'
-import { inTransaction, readWorld, type PlayerRequest } from './database.ts'
+import { CityActionError, inTransaction, readWorld, type PlayerRequest } from './database.ts'
 import { lockSession, StaleRevision } from './identity.ts'
-import { BuildingError } from './buildings.ts'
 import type { BuildingType } from '@kingdom/shared/config'
 import { readPlayerDelta } from './offline.ts'
 import { createGuestService, createWorldCommands } from './world-commands.ts'
@@ -58,7 +58,7 @@ export function registerGameApi(
   const commands = createWorldCommands(pool, redis, clock, { connectRedis, landing: policy.landing })
   api.addHook('onRequest', async (_req, reply) => { reply.header('Cache-Control', 'no-store') })
   api.setErrorHandler((error, _request, reply) => {
-    if (error instanceof BuildingError) return reply.code(409).send({ error: error.message })
+    if (error instanceof CityActionError) return reply.code(409).send({ error: error.message })
     if (error instanceof StaleRevision) {
       return reply.code(409).send({ error: 'STALE_REVISION', revision: error.revision })
     }
@@ -107,21 +107,30 @@ export function registerGameApi(
     async req => commands.submit({ request: player(req), intent: { kind: 'return', region: req.body.region } }))
   const buildings = '/cities/:cityId/buildings/'
   const plot = { type: 'string', pattern: '^[a-z0-9.-]{1,80}$' }
-  function buildingSchema(fields: Record<string, unknown>) {
+  function citySchema(fields: Record<string, unknown>) {
     const options = schema({ ...owner, ...fields })
     return { ...options, schema: { ...options.schema,
       params: { type: 'object', required: ['cityId'], properties: { cityId: id } } } }
   }
   type Route<T> = { Body: Owner & T, Params: { cityId: string } }
   api.post<Route<{ slotId: string, buildingType: BuildingType }>>(buildings + 'construct',
-    buildingSchema({ slotId: plot, buildingType: plot }), async req => commands.submit({ request: player(req),
+    citySchema({ slotId: plot, buildingType: plot }), async req => commands.submit({ request: player(req),
       intent: { kind: 'construct', cityId: req.params.cityId, slotId: req.body.slotId, buildingType: req.body.buildingType } }))
-  api.post<Route<{ buildingId: string }>>(buildings + 'upgrade', buildingSchema({ buildingId: id }),
+  api.post<Route<{ buildingId: string }>>(buildings + 'upgrade', citySchema({ buildingId: id }),
     async req => commands.submit({ request: player(req),
       intent: { kind: 'upgrade', cityId: req.params.cityId, buildingId: req.body.buildingId } }))
-  api.post<Route<{ jobId: string }>>(buildings + 'cancel', buildingSchema({ jobId: id }),
+  api.post<Route<{ jobId: string }>>(buildings + 'cancel', citySchema({ jobId: id }),
     async req => commands.submit({ request: player(req),
       intent: { kind: 'cancel', cityId: req.params.cityId, jobId: req.body.jobId } }))
+
+  const quantity = { type: 'integer', minimum: 1, maximum: 2147483647 }
+  api.post<Route<{ quantity: number }>>('/cities/:cityId/plaza/purchase-manpower', citySchema({ quantity }),
+    async req => commands.submit({ request: player(req),
+      intent: { kind: 'purchase-manpower', cityId: req.params.cityId, quantity: req.body.quantity } }))
+  api.post<Route<{ quantity: number, unitId: UnitId }>>('/cities/:cityId/training/enqueue',
+    citySchema({ quantity, unitId: { type: 'string', enum: activeConfig.rules.units.map(u => u.id) } }),
+    async req => commands.submit({ request: player(req),
+      intent: { kind: 'enqueue', cityId: req.params.cityId, quantity: req.body.quantity, unitId: req.body.unitId } }))
 
   api.post<{ Body: Owner }>('/offline/catch-up', schema(owner),
     async req => commands.submit({ request: player(req), intent: { kind: 'catchUp' } }))

@@ -3,7 +3,7 @@ import type { GameClock } from '@kingdom/shared'
 import type { Pool } from 'pg'
 import type { Redis } from 'ioredis'
 import { createUuidV7 } from './uuid.ts'
-import { settleBuildings } from './building-settlement.ts'
+import { settleCityEvents } from './building-settlement.ts'
 import { digest, guarded } from './request-lock.ts'
 import type { PlayerRequest } from './database.ts'
 import { lockSession } from './identity.ts'
@@ -24,7 +24,7 @@ export async function readPlayerDelta(
     }
     const { worldId, playerId } = viewer
     const now = clock.now()
-    await settleBuildings(db, viewer, player, now, uuid, 'view', acquire)
+    await settleCityEvents(db, viewer, player, now, uuid, 'view', acquire)
     const { rows: events } = await db.query<{ event_id: string, kind: string, committed_revision: number }>(
       `SELECT event_id, kind, committed_revision FROM domain_events
         WHERE world_id = $1 AND player_id = $2 AND committed_revision > $3
@@ -37,7 +37,7 @@ export async function readPlayerDelta(
         WHERE r.world_id = $1 AND a.player_id = $2
           AND r.settled_through + interval '1 minute' <= $3 LIMIT 1`, [worldId, playerId, now])
     return {
-      expiresAt: player.expires_at.toISOString(), snapshot: await readSnapshot(db, viewer, player),
+      expiresAt: player.expires_at.toISOString(), snapshot: await readSnapshot(db, viewer, player, now),
       serverNow: now.toISOString(), revision: player.revision, events, dueJobs,
       nextRevision: events.at(-1)?.committed_revision ?? sinceRevision, productionDue: !!due.rowCount,
     }

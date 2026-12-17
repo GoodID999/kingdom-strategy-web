@@ -1,3 +1,4 @@
+import { deliver, trainingQueue, weeklyDeadlines, weeklyGrant } from './military.ts'
 import type { PoolClient } from 'pg'
 import { resources } from '@kingdom/shared/config'
 import { configFor } from './balance.ts'
@@ -39,9 +40,18 @@ async function finish(db: PoolClient, owner: Owner, origin: string, job: Buildin
 
 // Player lock first. Lock the entire affected city set once, before any per-deadline work.
 // Internal request keys contain '/' which is outside the client request alphabet.
-export async function settleBuildings(db: PoolClient, owner: Owner, player: Player, now: Date,
-  uuid: () => string, mode: 'view' | 'catchUp' | { cityId: string }, acquire?: () => Promise<void>) {
-  const due = await activeBuilds(db, owner, now)
+export async function settleCityEvents(db: PoolClient, owner: Owner, player: Player, now: Date,
+  uuid: () => string, mode: 'view' | 'map' | 'catchUp' | { cityId: string }, acquire?: () => Promise<void>) {
+  const builds = await activeBuilds(db, owner, now)
+  const batches = (await trainingQueue(db, owner)).filter(b => Date.parse(b.finishesAt) <= now.getTime())
+  const resets = await weeklyDeadlines(db, owner, now, player.world_timezone)
+  // Ties use the completed building level for the weekly grant, then deliver troops.
+  type Deadline = { cityId: string, at: Date, job?: BuildingJob, batch?: typeof batches[number] }
+  const due: Deadline[] = [
+    ...builds.map(job => ({ cityId: job.cityId, at: new Date(job.finishesAt), job })),
+    ...resets,
+    ...batches.map(batch => ({ cityId: batch.cityId, at: new Date(batch.finishesAt), batch })),
+  ].sort((a, b) => a.at.getTime() - b.at.getTime())
   const action = typeof mode === 'object'
   if (!due.length && !action) return false
   await acquire?.()
@@ -50,27 +60,44 @@ export async function settleBuildings(db: PoolClient, owner: Owner, player: Play
   const origin = player.origin_world_id
   const ids = due.map(job => job.cityId)
   if (action) ids.push(mode.cityId)
-  if (mode === 'catchUp') {
+  if (mode === 'catchUp' || mode === 'map') {
     const cities = await db.query<{ city_id: string }>('SELECT city_id FROM cities WHERE world_id=$1 AND player_id=$2',
       [worldId, playerId])
     ids.push(...cities.rows.map(c => c.city_id))
   }
   const locked = await lockCities(db, worldId, playerId, ids)
-  async function segment(cityId: string, through: Date, job?: BuildingJob) {
-    const batch = await catchUp(db, owner, through, uuid, cityId, job)
-    if (!job && !batch.cityIds.length) return
-    if (job) await finish(db, owner, origin, job)
-    const requestId = job ? 'complete/' + job.jobId : 'production/' + uuid()
+  type Posting = Pick<Parameters<typeof recordEvent>[3], 'lines' | 'reasonCode'>
+  async function append<T extends Posting>(cityId: string, at: Date, kind: string, requestId: string, posting: T) {
     const request = { worldId, playerId, expectedRevision: player.revision, requestId }
     const result = {
-      eventId: uuid(), requestId, configVersion: config.configVersion, committedRevision: ++player.revision,
-      reasonCode: job ? 'BUILDING_COMPLETED' : 'NATURAL_PRODUCTION', occurredAt: through.toISOString(),
-      lines: batch.lines, production: batch.production, job,
+      ...posting, eventId: uuid(), requestId, configVersion: config.configVersion,
+      committedRevision: ++player.revision, occurredAt: at.toISOString(),
     }
-    await recordEvent(db, request, origin, result, [cityId], job ? 'BUILDING_COMPLETED' : 'resources.produced')
+    await recordEvent(db, request, origin, result, [cityId], kind)
     await saveReceipt(db, request, origin, digest(requestId), result, uuid(), now)
   }
-  for (const job of due) await segment(job.cityId, new Date(job.finishesAt), job)
+  async function segment(cityId: string, through: Date, event?: Deadline) {
+    const { job, batch } = event ?? {}
+    const { lines, production, cityIds } = await catchUp(db, owner, through, uuid, cityId, batch ? 'delivery' : job)
+    if (job) {
+      await finish(db, owner, origin, job)
+      return append(cityId, through, 'BUILDING_COMPLETED', 'complete/' + job.jobId,
+        { reasonCode: 'BUILDING_COMPLETED', job, lines, production })
+    }
+    // Keep production and military ledger reasons distinct, even at identical deadlines.
+    if (lines.length || (!event && cityIds.length)) {
+      await append(cityId, through, 'resources.produced', 'production/' + uuid(),
+        { reasonCode: 'NATURAL_PRODUCTION', lines, production })
+    }
+    if (batch) {
+      await append(cityId, through, 'TROOPS_TRAINED', 'deliver/' + batch.jobId,
+        await deliver(db, owner, origin, batch, uuid))
+    } else if (event) {
+      await append(cityId, through, 'PLAZA_WEEKLY_MANPOWER_RESET', 'weekly/' + cityId + '/' + through.toISOString(),
+        await weeklyGrant(db, owner, cityId, through, uuid))
+    }
+  }
+  for (const item of due) await segment(item.cityId, item.at, item)
   // Explicit catch-up posts its own last segment using the caller's request key.
   if (mode !== 'catchUp') for (const id of locked) await segment(id, now)
   return due.length > 0

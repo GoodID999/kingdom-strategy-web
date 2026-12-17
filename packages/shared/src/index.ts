@@ -8,6 +8,7 @@ export interface BuildingSite {
   buildingId?: string
   current?: BuildingLevel
   target?: BuildingLevel
+  nextFreeWeekly?: number
   currentManpowerCapacity?: number
   manpowerCapacity?: number
 }
@@ -16,6 +17,30 @@ export type BuildingAction =
   | { kind: 'construct', slotId: string, buildingType: BuildingType }
   | { kind: 'upgrade', buildingId: string }
   | { kind: 'cancel', jobId: string }
+
+type Unit = Rules['units'][number]
+export type UnitId = Unit['id']
+export type MilitaryAction = { kind: 'purchase-manpower', quantity: number }
+  | { kind: 'enqueue', quantity: number, unitId: UnitId }
+
+export interface TrainingBatch {
+  jobId: string, cityId: string, facility: Unit['facility'], unitId: UnitId, quantity: number
+  startsAt: string, finishesAt: string, durationMs: number, status: 'training' | 'queued'
+}
+
+export interface MilitaryState {
+  manpower: number, capacity: number, freeWeekly: number, purchased: number, nextReset: string
+  pricing: Rules['manpower']
+  units: (Pick<Unit, 'id' | 'facility' | 'trainCost' | 'trainMinutes' | 'populationCost'> & { standby: number })[]
+  batches: TrainingBatch[]
+}
+
+export const trainingLimit = 5
+
+export function manpowerPrice(pricing: Rules['manpower'], purchased: number, quantity: number) {
+  const first = Math.min(quantity, Math.max(0, pricing.firstBand - purchased))
+  return first * pricing.firstGold + (quantity - first) * pricing.nextGold
+}
 
 export const DEFAULT_WORLD_TIMEZONE = 'Asia/Taipei'
 
@@ -58,6 +83,7 @@ export interface PlayerSnapshot {
   cities: {
     id: string, slot: number, capital: boolean, status: 'dormant' | 'on_map'
     sites: BuildingSite[]
+    military: MilitaryState
     badge: 'idle_build' | 'building' | 'hibernating', foodDebt: string, consumptionPerMinute: string
     x: number | null, y: number | null, population: number, capacity: number
   }[]

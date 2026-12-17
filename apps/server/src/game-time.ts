@@ -23,12 +23,17 @@ export class ManualGameClock implements GameClock {
   }
 }
 
+export function latestWeeklyReset(now: Date, timezone: string) {
+  const local = Temporal.Instant.fromEpochMilliseconds(now.getTime()).toZonedDateTimeISO(timezone)
+  const { weekday, time } = activeConfig.rules.manpower
+  const boundary = local.subtract({ days: (local.dayOfWeek - weekday + 7) % 7 }).withPlainTime(time)
+  return boundary.epochMilliseconds <= now.getTime() ? boundary : boundary.subtract({ weeks: 1 })
+}
+
 export function resetSchedule(now: Date, timezone = DEFAULT_WORLD_TIMEZONE) {
   const local = Temporal.Instant.fromEpochMilliseconds(now.getTime()).toZonedDateTimeISO(timezone)
   const daily = local.add({ days: 1 }).startOfDay()
-  const { weekday, time } = activeConfig.rules.manpower
-  const friday = local.add({ days: (weekday - local.dayOfWeek + 7) % 7 }).withPlainTime(time)
-  const weekly = friday.epochMilliseconds > now.getTime() ? friday : friday.add({ weeks: 1 })
+  const weekly = latestWeeklyReset(now, timezone).add({ weeks: 1 })
   return {
     nextDailyReset: daily.toInstant().toString({ smallestUnit: 'millisecond' }),
     nextWeeklyReset: weekly.toInstant().toString({ smallestUnit: 'millisecond' }),

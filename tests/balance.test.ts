@@ -1,3 +1,4 @@
+import { loadConfig } from '@kingdom/shared/config'
 import { spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -13,7 +14,9 @@ import { createHudClock } from '../apps/client/src/hud-clock.ts'
 
 it('checks the immutable delivery, queries only the registered version and matches all eight scene slots', () => {
   const config = configFor(activeConfig.configVersion)
-  expect(config.rules.configProfile).toBe('local-acceptance-placeholder')
+  expect(config.rules.configProfile).toBe('release')
+  expect(config.configVersion).toBe('p3-release-d0a21cb995b19298')
+  for (const type of ['house','town-hall'] as const) expect(config.building(type, 30).level).toBe(30)
   expect(config.rules.opening.resources).toEqual({ wood: 620, stone: 500, iron: 380, food: 720 })
   expect(config.rules.opening.gold).toBe(9000)
   const { buildings } = JSON.parse(readFileSync(
@@ -34,13 +37,29 @@ it('checks the immutable delivery, queries only the registered version and match
   expect(() => config.unit('missing')).toThrow()
 })
 
-it('fails startup before binding HTTP when production has only a local acceptance delivery', () => {
-  const result = spawnSync(process.execPath, ['apps/server/src/main.ts'], {
+it.each(['missing', 'tampered'])('fails before binding HTTP with a %s production release', fault => {
+  // Fault injection in the child only. Never alter a published file on disk.
+  const boot = `
+    import fs from 'node:fs'
+    import { syncBuiltinESMExports } from 'node:module'
+    const read = fs.readFileSync
+    fs.readFileSync = (path,...args) => {
+      if (path instanceof URL && path.pathname.endsWith('/release/config-manifest.json') && '${fault}' === 'missing')
+        return read(new URL('absent/generated/release/config-manifest.json', path), ...args)
+      const data = read(path, ...args)
+      return path instanceof URL && path.pathname.endsWith('/${activeConfig.configVersion}.json') ? data + ' ' : data
+    }
+    syncBuiltinESMExports()
+    await import('./apps/server/src/main.ts')
+  `
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', boot], {
     encoding: 'utf8', timeout: 10000, env: { NODE_ENV: 'production', SYSTEMROOT: process.env.SYSTEMROOT },
   })
   expect(result.status).toBe(1)
-  expect(result.stderr.replaceAll('\\', '/')).toContain('generated/release/config-manifest.json')
-  expect(result.stderr).toContain('ENOENT')
+  if (fault === 'missing') {
+    expect(result.stderr.replaceAll('\\', '/')).toContain('generated/release/config-manifest.json')
+    expect(result.stderr).toContain('ENOENT')
+  } else expect(result.stderr).toContain('Balance checksum mismatch')
   expect(result.stdout).toBe('')
 }, 15000)
 
@@ -55,7 +74,7 @@ it('rejects incomplete, negative, non-finite, non-monotonic, unlinked and retire
     (r: ReturnType<typeof copy>) => { r.heroes.maxLevel = 5 },
     (r: ReturnType<typeof copy>) => { r.units[0]!.facility = 'range' },
     (r: ReturnType<typeof copy>) => { r.buildings[0]!.plazaRequired = 99 },
-    (r: ReturnType<typeof copy>) => { r.configProfile = 'release' },
+    (r: ReturnType<typeof copy>) => { r.candidates = [] },
     (r: ReturnType<typeof copy>) => { r.quests[11]!.objective = 'deliverScout' },
     (r: ReturnType<typeof copy>) => { r.skills.pop() },
   ]) {
@@ -112,7 +131,7 @@ it('smooths signed display amounts with an injected monotonic clock and resets a
 
 function supplements(): Record<string, (number | string | null)[][]> {
   const root = 'packages/shared/src/config/generated/'
-  const index = JSON.parse(readFileSync(root + 'local-acceptance-placeholder/config-manifest.json', 'utf8'))
+  const index = JSON.parse(readFileSync(root + 'release/config-manifest.json', 'utf8'))
   return JSON.parse(readFileSync(root + 'supplements/' + index.supplementSha256 + '.json', 'utf8'))
 }
 
@@ -149,8 +168,9 @@ it('compiles a complete synthetic release from typed Phase 3 sheets without a lo
   }
   const extra = { name: 'supplements.xlsx', bytes: workbook(sheets) }
   await expect(compileBalance([extra], false)).rejects.toThrow('Missing release sheets')
-  expect((await compileBalance([extra], true)).rules).toEqual(activeConfig.rules)
-  const rules = structuredClone(activeConfig.rules)
+  const local = loadConfig('local-acceptance-placeholder', new URL('../packages/shared/src/config/generated/', import.meta.url))
+  expect((await compileBalance([extra], true)).rules).toEqual(local.rules)
+  const rules = structuredClone(local.rules)
   for (const type of ['house','town-hall'] as const) {
     const last = rules.buildings.filter(row => row.type === type).at(-1)!
     for (let level = last.level + 1; level <= 30; level++) {

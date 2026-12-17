@@ -2,6 +2,8 @@ import type { Pool, PoolClient } from 'pg'
 import type { GameClock, WorldConfig } from '@kingdom/shared'
 import { resetSchedule } from './game-time.ts'
 
+export class CityActionError extends Error {}
+
 export interface PlayerRequest {
   worldId: string
   playerId: string

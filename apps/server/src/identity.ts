@@ -11,6 +11,7 @@ interface Player {
   revision: number
   origin_world_id: string
   config_version: string
+  world_timezone: string
   account_id: string
   level: number
 }
@@ -25,7 +26,7 @@ export class StaleRevision extends Error {
 
 export async function lockSession(db: PoolClient, viewer: Viewer, clock: GameClock, expectedRevision?: number) {
   const { rows: [player] } = await db.query<Player & { expires_at: Date }>(
-    `SELECT p.revision, p.origin_world_id, p.account_id, p.level, s.expires_at, w.config_version
+    `SELECT p.revision, p.origin_world_id, p.account_id, p.level, s.expires_at, w.config_version, w.world_timezone
        FROM players p JOIN player_sessions s USING (world_id, player_id)
        JOIN accounts a ON a.account_id = p.account_id JOIN worlds w ON w.world_id = p.world_id
       WHERE p.world_id = $1 AND p.player_id = $2 AND s.session_id = $3
@@ -45,7 +46,7 @@ export interface IdlePolicy {
 
 export async function lockOfflinePlayer(db: PoolClient, owner: Owner) {
   const { rows: [player] } = await db.query<Player>(
-    `SELECT p.revision, p.origin_world_id, p.account_id, p.level, w.config_version
+    `SELECT p.revision, p.origin_world_id, p.account_id, p.level, w.config_version, w.world_timezone
        FROM players p JOIN accounts a USING (account_id) JOIN worlds w ON w.world_id = p.world_id
       WHERE p.world_id = $1 AND p.player_id = $2 AND a.deleted_at IS NULL
       FOR UPDATE OF p FOR SHARE OF a, w`, [owner.worldId, owner.playerId])

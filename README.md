@@ -31,13 +31,13 @@ npm run dev:client
 - [變數範本](.env.example) 列出本機非機密預設。PORT 預設 3000，前後端須一致。WORLD_TIMEZONE 預設 Asia/Taipei。世界時間以 UTC 傳輸，日切與週五 15:00 取下一個嚴格晚於當下的重置時點。
 - 在前端啟動前以環境變數 `VITE_ENABLE_DESIGNER_DEBUG=true` 開啟本機企劃面板。發資源與清佇列作用於當前預覽城池，金幣發放更新共用錢包，快轉更新預覽倒數，復線／喚醒重新查詢伺服器時間。正式編譯固定剔除企劃面板。VITE_ 變數一律視為公開資訊。
 
-## WO-009 平衡配置與本機驗收
+## WO-011 正式平衡配置與本機驗收
 
-[盤點、15 頁正式 Excel 表頭與交付流程](docs/governance/WO-009_BALANCE.md)列出本機假設與待補欄位。開發與測試直接讀取 01 內的版本化 JSON。正式編譯入口與正式環境只載入正式清單，未交付時啟動會失敗。使用 `npm run verify:hud` 可透過本機 Chrome 驗證隔離訪客世界與三場景 HUD。
+[15 頁交付契約](docs/governance/WO-009_BALANCE.md)已完成轉檔。開發、隔離世界及正式入口均使用 [release 清單](packages/shared/src/config/generated/release/config-manifest.json) 的 `p3-release-d0a21cb995b19298`。啟動時驗證版本、結構與雜湊，缺失或竄改皆在監聽前失敗。測試與建置不需來源工作簿。
 
 ## WO-010 建築實機驗收
 
-在本機 PostgreSQL 16、Redis 7 和 Chrome 就緒後執行 `npm run verify:hud`。手動操作可執行 `node --env-file-if-exists=.env tests/local-world.ts` 並開啟終端所列的單次准入網址。開始施工無須加載分城測資。先在政務廳升至 Lv.2，再點伐木場。左下齒輪可在此隔離世界快轉或補給。點施工列可檢視或二次確認取消。結束時按 Ctrl+C 清除隔離世界。正式伺服器沒有這組調試路由。
+在本機 PostgreSQL 16、Redis 7 和 Chrome 就緒後執行 `npm run verify:hud`。手動操作可執行 `node --env-file-if-exists=.env tests/local-world.ts` 並開啟終端所列的單次准入網址。開始施工無須加載分城測資。廣場 Lv.1 的初始兵源已滿，可升至 Lv.2 後試買 2 份再買 4 份。政務廳 Lv.3 及廣場 Lv.1 可建步兵營地，從城內設施或右側軍營徵兵。左下齒輪可在此隔離世界快轉或補給。點施工列可檢視或二次確認取消。隔離世界另可跳至週五 15:00 或選定城池的下一次訓練交付，驗收截圖存於 `.cache/wo-011/`。結束時按 Ctrl+C 清除隔離世界。正式伺服器沒有這組調試路由。
 
 ## 資料庫與核心交易
 
@@ -58,7 +58,7 @@ npm run dev:client
 
 ## WO-004 核心 HTTP API
 
-啟動前執行 `npm run db:migrate`。開發庫需另有核可的世界與可用格位，Migration 不載入地圖或開局資產。開發伺服器轉送 `/api`。含 WO-010 建築交易共十二條路由，均採 POST JSON，回應禁止快取。請求上限 4096 位元組，未知欄位及數字字串均拒絕。
+啟動前執行 `npm run db:migrate`。開發庫需另有核可的世界與可用格位，Migration 不載入地圖或開局資產。開發伺服器轉送 `/api`。含廣場與訓練交易共十四條路由，均採 POST JSON，回應禁止快取。請求上限 4096 位元組，未知欄位及數字字串均拒絕。
 
 共用欄位為 `worldId`、`requestId`、`expectedRevision`，創角以外另帶 `playerId`。世界及領主 ID 用小寫 UUIDv7。請求鍵限 1～128 個英數字、底線、點、冒號或連字號。版號使用非負整數。玩家工作階段以 Authorization 標頭的 Bearer 方式傳送，創角及離線工作使用各自的伺服器授權。不得將授權、憑證或工作階段識別寫入 URL 或記錄。
 
@@ -74,6 +74,8 @@ npm run dev:client
 | `/api/cities/:cityId/buildings/construct` | 玩家、slotId、buildingType | 依城市快照的 sites 固定地塊開工，回傳 job、revision 及最新快照。 |
 | `/api/cities/:cityId/buildings/upgrade` | 玩家、buildingId | 依完成等級決定下一級，扣費並鎖定 job.finishesAt。 |
 | `/api/cities/:cityId/buildings/cancel` | 玩家、jobId | 到期前取消，四項原實扣各退一半並無條件捨去，施工人口全退。 |
+| `/api/cities/:cityId/plaza/purchase-manpower` | 玩家、quantity | 按分城本週購買量跨階計價。扣共用金幣、增加本城兵源，回傳 gold、quantity 與快照。 |
+| `/api/cities/:cityId/training/enqueue` | 玩家、unitId、quantity | 扣本城四資源與兵源，回傳 batch 與快照。每設施 1 訓練＋4 等候。 |
 | `/api/offline/delta` | 玩家、sinceRevision | 回傳目前快照、至多 50 筆事件、到期提示與 productionDue。以 nextRevision 續頁。 |
 | `/api/offline/catch-up` | 玩家 | 依完成建築、駐軍糧耗及 GameClock 結算完整分鐘，回傳分錄、餘數及最新快照。 |
 

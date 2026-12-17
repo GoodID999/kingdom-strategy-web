@@ -6,8 +6,8 @@ import { paintSite } from '../../pixi/site-art'
 import { buildingArt } from '../../assets'
 import { formatFullNumber as number } from '../../display-format'
 import { interpolate } from '../../i18n/interpolate'
-import { buildingCopy as t, hudCopy as hud, zhTW } from '../../i18n/zh-TW'
-import { remainingSeconds, resourceKinds, type HudCity, type PrepareBuilding } from '../hud/hud-model'
+import { buildingCopy as t, militaryCopy, hudCopy as hud, zhTW } from '../../i18n/zh-TW'
+import { remainingSeconds, resourceKinds, type HudCity, type PrepareCityAction } from '../hud/hud-model'
 import HudIcon from '../hud/HudIcon.vue'
 import KsActionFeedback from '../ui/KsActionFeedback.vue'
 import KsButton from '../ui/KsButton.vue'
@@ -16,7 +16,7 @@ import KsProgressBar from '../ui/KsProgressBar.vue'
 import EmptySiteModal from './EmptySiteModal.vue'
 
 const props = defineProps<{
-  site: BuildingSite, city: HudCity, now: number, prepare: PrepareBuilding, pending?: boolean, completed?: boolean
+  site: BuildingSite, city: HudCity, now: number, prepare: PrepareCityAction, pending?: boolean, completed?: boolean
 }>()
 const emit = defineEmits<{ close: [], select: [slotId: string], cancelled: [] }>()
 const name = computed(() => t.names[props.site.type])
@@ -58,6 +58,11 @@ const effects = computed(() => {
     before: current?.populationCap ?? 0, after: next.populationCap })
   if (manpowerCapacity || props.site.currentManpowerCapacity) rows.push({ label: t.manpower,
     before: props.site.currentManpowerCapacity ?? 0, after: manpowerCapacity ?? 0 })
+  if (props.site.type === 'plaza' && props.city.military) {
+    const { freeWeekly, pricing } = props.city.military
+    rows.push({ label: militaryCopy.weekly, before: freeWeekly, after: props.site.nextFreeWeekly ?? freeWeekly })
+    rows.push({ label: militaryCopy.quota, before: pricing.weeklyLimit, after: pricing.weeklyLimit })
+  }
   return rows
 })
 const checks = computed(() => {

@@ -2,15 +2,16 @@ import { digest, guarded, readReceipt, saveReceipt } from './request-lock.ts'
 import type { GameClock } from '@kingdom/shared'
 import type { Redis } from 'ioredis'
 import type { Pool } from 'pg'
-import type { PlayerRequest } from './database.ts'
+import { CityActionError, type PlayerRequest } from './database.ts'
 import { changeMap, type MapIntent } from './world-map.ts'
 import { bindGuest, checkGuest, checkInactivity, insertGuest, lockOfflinePlayer, lockSession, StaleRevision,
   type Binding, type GuestChecks, type GuestIntent, type IdlePolicy } from './identity.ts'
 import { configFor } from './balance.ts'
 import { grantOpening } from './economy.ts'
 import { readSnapshot } from './snapshot.ts'
-import { changeBuilding, BuildingError, type BuildingIntent, type BuildingJob } from './buildings.ts'
-import { settleBuildings } from './building-settlement.ts'
+import { changeBuilding, type BuildingIntent, type BuildingJob } from './buildings.ts'
+import { changeMilitary, type MilitaryIntent } from './military.ts'
+import { settleCityEvents } from './building-settlement.ts'
 import { catchUp } from './production.ts'
 import { recordEvent } from './settlement.ts'
 import { createUuidV7 } from './uuid.ts'
@@ -75,7 +76,7 @@ export function createGuestService(pool: Pool, redis: Redis, clock: GameClock, c
   }
 }
 
-type PlayerIntent = Exclude<MapIntent, { kind: 'hibernate' }> | Binding | BuildingIntent | { kind: 'catchUp' }
+type PlayerIntent = Exclude<MapIntent, { kind: 'hibernate' }> | Binding | BuildingIntent | MilitaryIntent | { kind: 'catchUp' }
 type Operation =
   | { request: PlayerRequest, intent: PlayerIntent }
   | { request: OwnerRequest, intent: { kind: 'hibernate' }, policy: IdlePolicy }
@@ -99,17 +100,18 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
         : await lockSession(db, op.request, clock)
       const previous = await readReceipt(db, request, hash)
       const building = intent.kind === 'construct' || intent.kind === 'upgrade' || intent.kind === 'cancel'
-      const withSnapshot = building || intent.kind === 'catchUp'
+      const military = intent.kind === 'purchase-manpower' || intent.kind === 'enqueue'
+      const withSnapshot = building || military || intent.kind === 'catchUp'
       if (!previous && player.revision !== expectedRevision) throw new StaleRevision(player.revision)
       const now = clock.now()
       if (previous) {
-        if (withSnapshot) await settleBuildings(db, request, player, now, uuid, 'view', acquire)
+        if (withSnapshot && !military) await settleCityEvents(db, request, player, now, uuid, 'view', acquire)
         return { receipt: previous as Result, revision: player.revision,
-          snapshot: withSnapshot ? await readSnapshot(db, request, player) : undefined }
+          snapshot: withSnapshot ? await readSnapshot(db, request, player, now) : undefined }
       }
       await acquire()
-      const completed = withSnapshot && await settleBuildings(db, request, player, now, uuid,
-        building ? intent : 'catchUp')
+      const completed = intent.kind !== 'bind' && await settleCityEvents(db, request, player, now, uuid,
+        building || military ? intent : intent.kind === 'catchUp' ? 'catchUp' : 'map')
       const result: Result = {
         eventId: uuid(), requestId, configVersion: player.config_version, committedRevision: player.revision + 1,
         reasonCode: intent.kind === 'catchUp' ? 'NATURAL_PRODUCTION' : intent.kind.toUpperCase(),
@@ -117,14 +119,15 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
       }
       let kind: string
       let cityIds: string[] = []
-      if (building) {
-        kind = intent.kind === 'cancel' ? 'BUILDING_CANCELLED' : 'BUILDING_STARTED'
+      if (building || military) {
+        kind = military ? (intent.kind === 'enqueue' ? 'TRAINING_ENQUEUED' : 'MANPOWER_PURCHASED')
+          : intent.kind === 'cancel' ? 'BUILDING_CANCELLED' : 'BUILDING_STARTED'
         try {
-          Object.assign(result, await changeBuilding(db, request, player.origin_world_id,
-            configFor(player.config_version), intent, now, uuid))
+          Object.assign(result, military ? await changeMilitary(db, request, player.origin_world_id, intent, now, uuid)
+            : await changeBuilding(db, request, player.origin_world_id, configFor(player.config_version), intent, now, uuid))
         } catch (error) {
           // A late cancellation must not roll back an already due completion.
-          if (completed && error instanceof BuildingError) return { error }
+          if (completed && error instanceof CityActionError) return { error }
           throw error
         }
         cityIds = [intent.cityId]
@@ -152,7 +155,7 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
       await recordEvent(db, request, player.origin_world_id, result, cityIds, kind)
       await saveReceipt(db, request, player.origin_world_id, hash, result, uuid(), now)
       return { receipt: result, revision: result.committedRevision,
-        snapshot: withSnapshot ? await readSnapshot(db, request, player) : undefined }
+        snapshot: withSnapshot ? await readSnapshot(db, request, player, now) : undefined }
     })
     if (outcome.error) throw outcome.error
     return outcome
@@ -161,7 +164,7 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
   return {
     async submit(op: Operation) {
       const { receipt, revision, snapshot } = await execute(structuredClone(op))
-      return { ...receipt, revision, snapshot, ...(receipt.job && { serverNow: clock.now().toISOString() }) }
+      return { ...receipt, revision, snapshot, ...(snapshot && { serverNow: clock.now().toISOString() }) }
     },
     player: async (request: PlayerRequest, intent: PlayerIntent) =>
       (await execute({ request: { ...request }, intent: structuredClone(intent) })).receipt,

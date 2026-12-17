@@ -1,3 +1,4 @@
+import { resetSchedule } from '../apps/server/src/game-time.ts'
 import { activeConfig } from '../apps/server/src/balance.ts'
 import { lockSession } from '../apps/server/src/identity.ts'
 import { createSettlementService } from '../apps/server/src/settlement.ts'
@@ -105,18 +106,32 @@ export async function startLocalWorld(clock = adjustableClock()) {
     let served = false
     const grant = createSettlementService(pool, redis, clock, () => [])
     const steps = new Set<string>()
-    app.post<{ Body: { worldId: string, playerId: string, cityId: string, step: number,
+    app.post<{ Body: { worldId: string, playerId: string, cityId: string, step: number | 'weekly' | 'training',
       requestId: string, expectedRevision: number } }>('/api/local-world/control', async (req, reply) => {
       const { step, cityId, playerId, expectedRevision, requestId } = req.body
       const sessionId = req.headers.authorization?.split('Bearer ')[1]
-      if (!sessionId || req.body.worldId !== worldId || ![0,300_000,3_600_000].includes(step) ||
+      if (!sessionId || req.body.worldId !== worldId || ![0,300_000,3_600_000,'weekly','training'].includes(step) ||
           !requestId || !Number.isInteger(expectedRevision)) return reply.code(400).send({ error: 'INVALID_REQUEST' })
       const request = { worldId, playerId, expectedRevision, requestId, sessionId }
       if (step) {
         await guarded(pool, redis, 'local-world:' + worldId, uuid(), connectRedis, async (db, acquire) => {
-          await lockSession(db, request, clock, expectedRevision)
+          const player = await lockSession(db, request, clock, expectedRevision)
           await acquire()
-          if (!steps.has(requestId)) clock.advance(step)
+          if (steps.has(requestId)) return
+          const now = clock.now()
+          let ms: number
+          if (step === 'weekly') ms = Date.parse(resetSchedule(now, player.world_timezone).nextWeeklyReset) - now.getTime()
+          else if (step === 'training') {
+            const { rows: [job] } = await db.query<{ ends_at: Date }>(
+              `SELECT ends_at FROM city_jobs WHERE world_id=$1 AND player_id=$2 AND city_id=$3
+                AND kind='training' AND completed_at IS NULL AND started_at IS NOT NULL ORDER BY ends_at LIMIT 1`,
+              [worldId, playerId, cityId])
+            if (!job) throw new Error('No active batch')
+            ms = Math.max(0, job.ends_at.getTime() - now.getTime())
+          } else ms = step
+          await db.query("UPDATE player_sessions SET expires_at=expires_at+$2 * interval '1 millisecond' WHERE session_id=$1",
+            [sessionId, ms])
+          clock.advance(ms)
           steps.add(requestId)
         })
         return { requestId, revision: expectedRevision }
@@ -158,6 +173,17 @@ export async function startLocalWorld(clock = adjustableClock()) {
                 (SELECT json_object_agg(asset_key,balance) FROM asset_balances WHERE world_id=$1 AND bucket='resource') AS stock,
                 (SELECT population FROM cities WHERE world_id=$1 AND account_slot=1) AS population,
                 (SELECT completed_level FROM city_buildings WHERE world_id=$1 AND building_type='lumberyard') AS mill,
+                (SELECT config_version FROM worlds WHERE world_id=$1) AS version,
+                (SELECT json_object_agg(asset_key,balance) FROM asset_balances
+                  WHERE world_id=$1 AND bucket IN ('currency','manpower','standby')) AS balances,
+                (SELECT weekly_manpower_purchased FROM cities WHERE world_id=$1 AND account_slot=1) AS purchased,
+                (SELECT last_manpower_reset_at FROM cities WHERE world_id=$1 AND account_slot=1) AS reset,
+                (SELECT food_consumption_per_minute FROM cities WHERE world_id=$1 AND account_slot=1) AS upkeep,
+                (SELECT json_agg(json_build_object('started',started_at,'ends',ends_at,'quantity',cost_snapshot->'quantity')
+                  ORDER BY cost_snapshot->>'startsAt') FROM city_jobs
+                  WHERE world_id=$1 AND kind='training' AND completed_at IS NULL) AS training,
+                (SELECT json_object_agg(kind,counts) FROM (SELECT kind, json_build_array(count(*),sum(line_count)) counts
+                  FROM domain_events JOIN outbox USING(event_id,world_id) WHERE world_id=$1 GROUP BY kind) stats) AS audit,
                 current_setting('server_version') AS postgres`, [worldId])
       return { ...row, redis: (await redis.info('server')).match(/redis_version:([\d.]+)/)?.[1] }
     }

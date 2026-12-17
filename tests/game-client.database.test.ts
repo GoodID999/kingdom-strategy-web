@@ -113,9 +113,9 @@ it('recovers a lost success with the original request key and revision and proje
   const requests: string[] = []
   const send: typeof fetch = async (url, options) => {
     const response = await fetch(base + url, options)
-    if (String(url).endsWith('/buildings/construct')) {
+    if (String(url).endsWith('/buildings/construct') || String(url).endsWith('/plaza/purchase-manpower')) {
       requests.push(String(options?.body))
-      if (requests.length === 1) {
+      if (requests.length === 1 || requests.length === 3) {
         await response.arrayBuffer()
         throw new TypeError('Connection interrupted')
       }
@@ -132,7 +132,7 @@ it('recovers a lost success with the original request key and revision and proje
     expect(requests).toHaveLength(2)
     expect(requests[0]).toEqual(requests[1])
     expect(active?.badge).toBe('building')
-    expect(active?.resources.wood.value).toBe(520)
+    expect(active?.resources.wood.value).toBe(470)
     expect(active?.queues.construction).toMatchObject([{ name: '城市廣場 Lv.1', slotId: 'morningstar.plaza.01' }])
     clock.advance(600000)
     const [complete] = (await client.sync(signal)).cities
@@ -140,6 +140,18 @@ it('recovers a lost success with the original request key and revision and proje
     expect(complete?.badge).toBe('idle_build')
     expect(complete?.sites?.find(s => s.type === 'plaza')?.current?.level).toBe(1)
     expect((await client.sync(signal)).cities[0]?.badge).toBe('idle_build')
+    const plaza = complete!.sites!.find(s => s.type === 'plaza')!
+    await client.prepare(home!.id, { kind: 'upgrade', buildingId: plaza.buildingId! })(signal)
+    clock.advance(180000)
+    const buy = client.prepare(home!.id, { kind: 'purchase-manpower', quantity: 6 })
+    await expect(buy(signal)).rejects.toThrow('Connection interrupted')
+    const result = await buy(signal)
+    expect(requests).toHaveLength(4)
+    expect(requests[2]).toEqual(requests[3])
+    expect(result.wallet.gold).toBe(7700)
+    expect(result.cities[0]!.military).toMatchObject({ purchased: 6, manpower: 38 })
+    expect((await pool.query("SELECT 1 FROM domain_events WHERE world_id=$1 AND kind='MANPOWER_PURCHASED'", [worldId])).rowCount)
+      .toBe(1)
   } finally {
     await admissions.revoke(ticket)
   }

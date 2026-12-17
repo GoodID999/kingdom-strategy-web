@@ -48,7 +48,15 @@ defineEmits<{ dismiss: [id: string | number] }>()
   font-size: var(--ks-font-sm);
 }
 p { overflow-wrap: anywhere }
-.ks-toast[data-tone="success"] { --ks-toast-color: var(--ks-success-text) }
+.ks-toasts:has([data-tone="success"]) { inset: 42px auto auto 50%; transform: translateX(-50%); inline-size: 304px }
+.ks-toast[data-tone="success"] {
+  --ks-toast-color: var(--ks-success-text);
+  background: var(--ks-success-bg);
+  border: var(--ks-hud-frame);
+  animation: success-toast 3s both;
+}
+.ks-toast[data-tone="success"] p::before { content: "✓"; margin-inline-end: var(--ks-space-3); color: var(--ks-success-text) }
+@keyframes success-toast { 0%, 100% { opacity: 0 } 8%, 90% { opacity: 1 } }
 .ks-toast[data-tone="warning"] { --ks-toast-color: var(--ks-warning-text) }
 .ks-toast[data-tone="danger"] { --ks-toast-color: var(--ks-danger-text) }
 </style>

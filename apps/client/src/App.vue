@@ -3,7 +3,7 @@ import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, shallowRef
 import { createGameClient, GameError } from './api/game-client'
 import { previewWorld, type WorldData } from './pixi/world-map-model'
 import GameShell from './components/hud/GameShell.vue'
-import { createHudPreview, resourceKinds, type PrepareBuilding } from './components/hud/hud-model'
+import { createHudPreview, resourceKinds, type PrepareCityAction } from './components/hud/hud-model'
 import KsButton from './components/ui/KsButton.vue'
 import { createHudClock } from './hud-clock'
 import { mapCopy, showcaseCopy, zhTW as t } from './i18n/zh-TW'
@@ -43,7 +43,8 @@ let interval: ReturnType<typeof globalThis.setInterval> | undefined
 function updateTime() {
   now.value = clock.now()
   if (status.value === 'online' && !document.hidden && !request && cities.value.some(c =>
-    c.queues.construction.some(j => j.slotId && j.endsAt <= now.value))) void sync()
+    c.queues.construction.some(j => j.slotId && j.endsAt <= now.value) || c.queues.training.some(j => j.endsAt <= now.value) ||
+    (c.military && Date.parse(c.military.nextReset) <= now.value))) void sync()
 }
 
 function report(error: unknown) {
@@ -55,7 +56,7 @@ function report(error: unknown) {
       live.value ? mapCopy.error : ''
 }
 
-const prepareBuilding: PrepareBuilding = (id, action) => {
+const prepareBuilding: PrepareCityAction = (id, action) => {
   const submit = client!.prepare(id, action)
   return async () => {
     if (request || simulatedOffline) throw new GameError('REQUEST_BUSY')
@@ -79,7 +80,7 @@ const prepareBuilding: PrepareBuilding = (id, action) => {
   }
 }
 
-async function sync(action: 'wake' | 'resync' | 'return' = 'wake', step?: number) {
+async function sync(action: 'wake' | 'resync' | 'return' = 'wake', step?: number | 'weekly' | 'training') {
   if (simulatedOffline || request) return
   const current = new AbortController()
   request = current
@@ -135,9 +136,9 @@ function wakePreview() {
   document.dispatchEvent(new Event('visibilitychange'))
 }
 
-function advancePreview(milliseconds: number) {
+function advancePreview(milliseconds: number | 'weekly' | 'training') {
   if (live.value) return void sync('wake', milliseconds)
-  clock.advance(milliseconds)
+  if (typeof milliseconds === 'number') clock.advance(milliseconds)
   updateTime()
 }
 
@@ -191,7 +192,7 @@ onUnmounted(() => {
           <KsButton v-if="isDevelopment && showcaseTitle" size="sm" variant="ghost" :title="showcaseTitle"
             :aria-label="showcaseTitle" @click="showDesign = true">◫</KsButton>
           <component :is="Designer" v-if="isDevelopment && Designer" :last-sync="latestSync" :now="now" in-hud
-            :city-count="cities.length" :world="world" :live="!!live" :connection="t[status]" @city-count="setCityCount"
+            :city-count="cities.length" :training="!!city.queues.training.length" :world="world" :live="!!live" :connection="t[status]" @city-count="setCityCount"
             @grant="grantPreview" @clear-queues="clearPreviewQueues" @advance="advancePreview"
             @disconnect="disconnectPreview" @wake="wakePreview" />
         </div>

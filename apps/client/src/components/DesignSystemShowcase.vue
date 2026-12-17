@@ -17,7 +17,7 @@ import KsToastStack from './ui/KsToastStack.vue'
 import type { UiState } from './ui/ui-state'
 
 defineProps<{ connection: string, lastSync: string, now: number }>()
-defineEmits<{ city: [], disconnect: [], wake: [], advance: [milliseconds: number] }>()
+defineEmits<{ city: [], disconnect: [], wake: [], advance: [milliseconds: number | 'weekly' | 'training'] }>()
 
 const Designer = import.meta.env.DEV && import.meta.env.VITE_ENABLE_DESIGNER_DEBUG === 'true'
   ? defineAsyncComponent(() => import('./DesignerDebugDrawer.vue')) : undefined

@@ -68,14 +68,14 @@ it('reads without ticking the DB and settles one minute, fractions and hours usi
   await f.collect(2)
   expect((await production()).rows).toEqual([{ revision: 2, carry: '0' }])
   const { snapshot } = await f.delta()
-  expect(snapshot.balances.find(b => b.key === 'wood')).toMatchObject({ balance: '1580', hourly: '480' })
+  expect(snapshot.balances.find(b => b.key === 'wood')).toMatchObject({ balance: '1420', hourly: '400' })
   expect(snapshot.balances.find(b => b.key === 'stone')).toMatchObject({ balance: '820', hourly: '160' })
   await f.change(3, f.asset('wood'), 50000)
   await f.change(4, f.asset('stone'), 39180)
   clock.advance(3600_000)
   await f.collect(5)
   const after = (await f.delta()).snapshot.balances
-  expect(after.find(b => b.key === 'wood')!.balance).toBe('51580')
+  expect(after.find(b => b.key === 'wood')!.balance).toBe('51420')
   expect(after.find(b => b.key === 'stone')!.balance).toBe('40000')
 })
 

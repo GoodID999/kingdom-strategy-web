@@ -1,3 +1,5 @@
+import { trainingQueue } from './military.ts'
+import { resetSchedule } from './game-time.ts'
 import type { PlayerSnapshot } from '@kingdom/shared'
 import { resources } from '@kingdom/shared/config'
 import type { PoolClient } from 'pg'
@@ -9,15 +11,17 @@ type City = PlayerSnapshot['cities'][number]
 type Balance = PlayerSnapshot['balances'][number]
 
 export async function readSnapshot(db: PoolClient, owner: { worldId: string, playerId: string },
-  player: { level: number, config_version: string }): Promise<PlayerSnapshot> {
+  player: { level: number, config_version: string, world_timezone: string }, now: Date): Promise<PlayerSnapshot> {
   const config = configFor(player.config_version)
   const params = [owner.worldId, owner.playerId]
   const sites = await readSites(db, owner, config)
   const economies = await readEconomies(db, owner)
-  const { rows: cities } = await db.query<City>(
+  const batches = await trainingQueue(db, owner)
+  const nextReset = resetSchedule(now, player.world_timezone).nextWeeklyReset
+  const { rows: records } = await db.query<City & { purchased: number }>(
     `SELECT t.city_id AS id, t.account_slot AS slot, t.city_id = p.main_city_id AS capital,
             t.city_map_status AS status, c.x, c.y, t.population, t.population_capacity AS capacity,
-            t.food_debt AS "foodDebt", t.food_consumption_per_minute AS "consumptionPerMinute"
+            t.weekly_manpower_purchased AS purchased, t.food_debt AS "foodDebt", t.food_consumption_per_minute AS "consumptionPerMinute"
        FROM cities t JOIN players p USING (world_id,player_id)
        LEFT JOIN map_cells c ON c.world_id = t.world_id AND c.cell_id = t.cell_id
       WHERE t.world_id = $1 AND t.player_id = $2 ORDER BY capital DESC, slot`, params)
@@ -25,7 +29,7 @@ export async function readSnapshot(db: PoolClient, owner: { worldId: string, pla
     `SELECT a.city_id AS city, a.asset_key AS key, a.balance, r.capacity,
             trunc(60::numeric * r.rate_numerator / r.rate_denominator) AS hourly
        FROM asset_balances a LEFT JOIN resource_production r USING (world_id,asset_id)
-      WHERE a.world_id = $1 AND a.player_id = $2 AND a.bucket IN ('currency','renown','resource','manpower')
+      WHERE a.world_id = $1 AND a.player_id = $2 AND a.bucket IN ('currency','renown','resource','manpower','standby')
       ORDER BY a.city_id,a.asset_key`, params)
   const { rows: jobs } = await db.query<PlayerSnapshot['jobs'][number]>(
     `SELECT job_id AS id, city_id AS city, kind, started_at AS started, ends_at AS ends,
@@ -34,8 +38,18 @@ export async function readSnapshot(db: PoolClient, owner: { worldId: string, pla
             (cost_snapshot->>'targetLevel')::int AS "targetLevel"
        FROM city_jobs WHERE world_id = $1 AND player_id = $2 AND completed_at IS NULL AND cancelled_at IS NULL
         AND started_at IS NOT NULL ORDER BY queued_at, job_id`, params)
-  for (const city of cities) {
+  const cities = records.map(({ purchased, ...city }) => {
     city.sites = sites(city.id)
+    const level = city.sites.find(s => s.type === 'plaza')?.current?.level
+    const plaza = config.rules.plaza.find(p => p.level === level)
+    const amount = (key: string) => Number(balances.find(b => b.city === city.id && b.key === key)?.balance ?? 0)
+    city.military = {
+      manpower: amount('manpower'), capacity: plaza?.capacity ?? config.rules.manpower.withoutPlaza,
+      freeWeekly: plaza?.freeWeekly ?? 0, purchased, nextReset, pricing: config.rules.manpower,
+      batches: batches.filter(b => b.cityId === city.id),
+      units: config.rules.units.map(({ id, facility, trainMinutes, trainCost, populationCost }) =>
+        ({ id, facility, trainMinutes, trainCost, populationCost, standby: amount(id) })),
+    }
     const economy = economies.get(city.id)
     city.badge = city.status === 'dormant' ? 'hibernating' :
       jobs.some(job => job.city === city.id && job.kind === 'construction') ? 'building' : 'idle_build'
@@ -54,7 +68,8 @@ export async function readSnapshot(db: PoolClient, owner: { worldId: string, pla
         row.hourly = String(BigInt(economy.hourly[key]) - (key === 'food' ? 60n * economy.consumption : 0n))
       }
     }
-  }
+    return city
+  })
   return { configVersion: config.configVersion, level: player.level,
     nextRenown: config.rules.lordLevels[player.level]?.renown, constructionSlots: config.rules.opening.constructionSlots,
     cities, balances, jobs }

@@ -239,7 +239,7 @@ it('pays whole offline minutes once, carries remainders and discards time at cap
   await pool.query(
     `INSERT INTO city_jobs (job_id, world_id, origin_world_id, player_id, city_id, kind, facility_id,
                             config_version, cost_snapshot, queued_at, started_at, ends_at, updated_at)
-     VALUES ($1,$2,$2,$3,$4,'training',$5,'A','{}',$6,$6,$7,$6)`,
+     VALUES ($1,$2,$2,$3,$4,'treatment',$5,'A','{}',$6,$6,$7,$6)`,
     [job, f.worldId, f.playerId, f.first, uuid(), time.now(), endsAt])
   time.advance(59_999)
   expect(await readPlayerDelta(pool, redis, time, f, 0)).toMatchObject({ productionDue: false, dueJobs: [], events: [] })
