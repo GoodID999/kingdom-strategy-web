@@ -1,8 +1,8 @@
 import { computed, ref, shallowRef } from 'vue'
-import type { FormationAction, HeroAction, MilitaryAction } from '@kingdom/shared'
+import type { FormationAction, QuestAction, ShelterAction, HeroAction, MilitaryAction } from '@kingdom/shared'
 import { GameError } from '../../api/game-client'
 import { formatDuration } from '../../display-format'
-import { commandCopy, buildingCopy, militaryCopy, zhTW } from '../../i18n/zh-TW'
+import { questCopy, shelterCopy, commandCopy, buildingCopy, militaryCopy, zhTW } from '../../i18n/zh-TW'
 import { interpolate } from '../../i18n/interpolate'
 import type { HudCity, PrepareCityAction } from '../hud/hud-model'
 
@@ -10,7 +10,7 @@ export function duration(seconds: number) {
   return formatDuration(seconds, (days, time) => interpolate(zhTW.ui.durationDays, { days, time }))
 }
 
-type Order = MilitaryAction | HeroAction | FormationAction
+type Order = QuestAction | ShelterAction | MilitaryAction | HeroAction | FormationAction
 
 export function useMilitaryOrder(props: { city: HudCity, prepare: PrepareCityAction, pending?: boolean },
   success: (action: Order) => void, rejected?: (code: string) => void) {
@@ -18,7 +18,7 @@ export function useMilitaryOrder(props: { city: HudCity, prepare: PrepareCityAct
   const retry = shallowRef<() => Promise<void>>()
   const error = ref('')
   const locked = computed(() => !!props.pending || busy.value || !!retry.value)
-  const errors: Record<string, string> = { ...buildingCopy.errors, ...militaryCopy.errors, ...commandCopy.errors }
+  const errors: Record<string, string> = { ...buildingCopy.errors, ...militaryCopy.errors, ...commandCopy.errors, ...shelterCopy.errors, ...questCopy.errors }
   async function execute(operation: () => Promise<void>) {
     if (busy.value) return
     busy.value = true

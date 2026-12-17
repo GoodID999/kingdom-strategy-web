@@ -126,6 +126,7 @@ function submit() {
 <template>
   <KsModal :title="empty ? t.empty + ' · ' + name : name" :model-value="true" @update:model-value="!busy && emit('close')">
     <div class="building-action ks-numeric">
+      <slot :locked="locked" />
       <EmptySiteModal v-if="empty" :city="city" :selected="site.slotId" :locked="locked" @select="emit('select', $event)" />
       <KsProgressBar v-if="job" :label="job.name" :remaining-seconds="remainingSeconds(job.endsAt, now)"
         :value="100 * (now - job.startedAt) / (job.endsAt - job.startedAt)" />

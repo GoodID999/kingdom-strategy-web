@@ -144,6 +144,11 @@ export function registerGameApi(
   const heroId = { anyOf: [id, { type: 'null' }] }
   const troops = { type: 'object', additionalProperties: false,
     properties: Object.fromEntries(activeConfig.rules.units.map(unit => [unit.id, revision])) }
+  api.post<Route<{ troops: Troops }>>('/cities/:cityId/shelter/heal', citySchema({ troops }),
+    async req => commands.submit({ request: player(req),
+      intent: { kind: 'heal', cityId: req.params.cityId, troops: req.body.troops } }))
+  api.post<Route<unknown>>('/cities/:cityId/shelter/expand-slots', citySchema({}),
+    async req => commands.submit({ request: player(req), intent: { kind: 'expand-slots', cityId: req.params.cityId } }))
   api.post<Route<{ heroId: string | null, troops: Troops }>>(formations + 'create', citySchema({ heroId, troops }),
     async req => commands.submit({ request: player(req),
       intent: { kind: 'create', cityId: req.params.cityId, heroId: req.body.heroId, troops: req.body.troops } }))
@@ -158,6 +163,16 @@ export function registerGameApi(
   api.post<TeamRoute<unknown>>(formations + ':formationId/disband',
     { ...disband, schema: { ...disband.schema, params } }, async req => commands.submit({
       request: player(req), intent: { kind: 'disband', ...req.params } }))
+
+  api.post<{ Body: Owner & { targetId: string } }>('/quests/events/view-gold-field',
+    schema({ ...owner, targetId: id }), async req => commands.submit({ request: player(req),
+      intent: { kind: 'view-gold-field', targetId: req.body.targetId } }))
+  const claim = schema({ ...owner, entrySource: { type: 'string', enum: ['quest-panel','quick-quest'] } })
+  api.post<{ Body: Owner & { entrySource: 'quest-panel' | 'quick-quest' }, Params: { questId: string } }>(
+    '/quests/:questId/claim', { ...claim, schema: { ...claim.schema, params: { type: 'object', required: ['questId'],
+      properties: { questId: { type: 'string', enum: activeConfig.rules.quests.map(q => q.id) } } } } },
+    async req => commands.submit({ request: player(req), intent: { kind: 'claim', questId: req.params.questId,
+      entrySource: req.body.entrySource } }))
 
   api.post<{ Body: Owner }>('/offline/catch-up', schema(owner),
     async req => commands.submit({ request: player(req), intent: { kind: 'catchUp' } }))

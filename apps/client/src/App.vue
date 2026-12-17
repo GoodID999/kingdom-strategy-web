@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { HeroState } from '@kingdom/shared'
+import type { HeroState, QuestState, QuestTarget } from '@kingdom/shared'
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import type { LocalStep } from './designer-panel'
 import { createGameClient, GameError } from './api/game-client'
@@ -23,6 +23,8 @@ const now = ref(clock.now())
 const snapshotAt = ref<number>()
 const configVersion = ref('')
 const hud = ref(createHudPreview(now.value))
+const quests = ref<QuestState[]>()
+const targets = ref<QuestTarget[]>([])
 const command = ref<HeroState>()
 const cityId = ref(hud.value.cities[0]!.id)
 const cityCount = isDevelopment ? ref<number>() : undefined
@@ -46,6 +48,7 @@ let interval: ReturnType<typeof globalThis.setInterval> | undefined
 function updateTime() {
   now.value = clock.now()
   if (status.value === 'online' && !document.hidden && !request && cities.value.some(c =>
+    c.queues.healing.some(j => j.endsAt <= now.value) ||
     c.queues.construction.some(j => j.slotId && j.endsAt <= now.value) || c.queues.training.some(j => j.endsAt <= now.value) ||
     (c.military && Date.parse(c.military.nextReset) <= now.value))) void sync()
 }
@@ -68,6 +71,8 @@ const prepareBuilding: PrepareCityAction = (id, action) => {
     try {
       const result = await submit(current.signal)
       command.value = result.command
+      quests.value = result.quests
+      targets.value = result.targets
       hud.value = { cities: result.cities, wallet: result.wallet, ruler: result.ruler }
       configVersion.value = result.configVersion
       clock.sync(result.timestamp, true)
@@ -102,6 +107,8 @@ async function sync(action: 'wake' | 'resync' | 'return' = 'wake', step?: LocalS
     const result = await client.sync(current.signal, action)
     if (current.signal.aborted) return
     command.value = result.command
+    quests.value = result.quests
+    targets.value = result.targets
     hud.value = { cities: result.cities, wallet: result.wallet, ruler: result.ruler }
     if (!result.cities.some(c => c.id === cityId.value)) cityId.value = result.cities[0]!.id
     if (live.value === result.data) {
@@ -185,7 +192,7 @@ onUnmounted(() => {
   <template v-else>
     <GameShell :cities="cities" :city="city" :ruler="hud.ruler" :wallet="hud.wallet" :now="now"
       :snapshot-at="status === 'online' ? snapshotAt : undefined" :config-version="configVersion"
-      :command="command" :prepare-building="live ? prepareBuilding : undefined"
+      :quests="quests" :targets="targets" :command="command" :prepare-building="live ? prepareBuilding : undefined"
       :world="world" :refresh="refresh" :wake="wake" :live="!!live" :pending="status === 'syncing'" :message="message"
       @select="cityId = $event" @land="sync('return')" @refresh-stock="sync()" @error="report">
       <template #status>
@@ -197,7 +204,7 @@ onUnmounted(() => {
           <KsButton v-if="isDevelopment && showcaseTitle" size="sm" variant="ghost" :title="showcaseTitle"
             :aria-label="showcaseTitle" @click="showDesign = true">◫</KsButton>
           <component :is="Designer" v-if="isDevelopment && Designer" :last-sync="latestSync" :now="now" in-hud
-            :teams="command?.formations.filter(f => f.cityId === city.id)" :city-count="cities.length" :training="!!city.queues.training.length" :world="world" :live="!!live" :connection="t[status]" @city-count="setCityCount"
+            :teams="command?.formations.filter(f => f.cityId === city.id)" :city-count="cities.length" :healing="!!city.queues.healing.length" :training="!!city.queues.training.length" :world="world" :live="!!live" :connection="t[status]" @city-count="setCityCount"
             @grant="grantPreview" @clear-queues="clearPreviewQueues" @advance="advancePreview"
             @disconnect="disconnectPreview" @wake="wakePreview" />
         </div>

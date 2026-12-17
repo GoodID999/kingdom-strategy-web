@@ -6,6 +6,8 @@ const designSystem = 'tests/design-system.test.ts'
 export default defineConfig(async env => ({
   plugins: (await clientConfig(env)).plugins,
   test: {
+    // Integration suites share one local PostgreSQL and Redis pair. Keep races within each suite intact.
+    maxWorkers: 3,
     projects: [
       { test: { name: 'engineering', exclude: [...configDefaults.exclude, designSystem] } },
       {

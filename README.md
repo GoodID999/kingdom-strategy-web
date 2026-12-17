@@ -31,6 +31,10 @@ npm run dev:client
 - [變數範本](.env.example) 列出本機非機密預設。PORT 預設 3000，前後端須一致。WORLD_TIMEZONE 預設 Asia/Taipei。世界時間以 UTC 傳輸，日切與週五 15:00 取下一個嚴格晚於當下的重置時點。
 - 在前端啟動前以環境變數 `VITE_ENABLE_DESIGNER_DEBUG=true` 開啟本機企劃面板。發資源與清佇列作用於當前預覽城池，金幣發放更新共用錢包，快轉更新預覽倒數，復線／喚醒重新查詢伺服器時間。正式編譯固定剔除企劃面板。VITE_ 變數一律視為公開資訊。
 
+## WO-013 避難所與主線
+
+套用 0008 後以 `npm run verify:hud -- --progression` 重現隔離世界的 1440×810 主線 B01–B12、治療令、並行治療與空槽重用。指令使用本機 PG 16、Redis 7、Chrome、正式 release 數值和可快轉時鐘，結束即回收測試 schema。隔離測試提供野地範例及傷兵與治療令，沒有戰鬥結算。正式服務只接受玩家意圖，治療令由領主背包支付。
+
 ## WO-012 英雄與部隊
 
 執行 `npm run db:migrate` 後，以正式配置開啟下方隔離世界。底部「英雄」預設名冊，「普通招募」讀取當日十人。手動刷新消耗一張有效英雄邀請函，開局不贈送。底部「部隊」以當前城池建立、整編及解散隊伍。只有閒置隊伍可操作，換將須先解散再組。隔離世界齒輪可選定編隊切換行軍與收隊，亦可前進到下一次台北日切。頭像和英雄屬性的暫定對照見[決策紀錄](docs/governance/DECISION_LOG.md)。
@@ -64,7 +68,7 @@ npm run dev:client
 
 ## WO-004 核心 HTTP API
 
-啟動前執行 `npm run db:migrate`。開發庫需另有核可的世界與可用格位，Migration 不載入地圖或開局資產。開發伺服器轉送 `/api`。含廣場與訓練交易共十四條路由，均採 POST JSON，回應禁止快取。請求上限 4096 位元組，未知欄位及數字字串均拒絕。
+啟動前執行 `npm run db:migrate`。開發庫需另有核可的世界與可用格位，Migration 不載入地圖或開局資產。開發伺服器轉送 `/api`。以下路由，均採 POST JSON，回應禁止快取。請求上限 4096 位元組，未知欄位及數字字串均拒絕。
 
 共用欄位為 `worldId`、`requestId`、`expectedRevision`，創角以外另帶 `playerId`。世界及領主 ID 用小寫 UUIDv7。請求鍵限 1～128 個英數字、底線、點、冒號或連字號。版號使用非負整數。玩家工作階段以 Authorization 標頭的 Bearer 方式傳送，創角及離線工作使用各自的伺服器授權。不得將授權、憑證或工作階段識別寫入 URL 或記錄。
 
@@ -81,6 +85,10 @@ npm run dev:client
 | `/api/cities/:cityId/buildings/upgrade` | 玩家、buildingId | 依完成等級決定下一級，扣費並鎖定 job.finishesAt。 |
 | `/api/cities/:cityId/buildings/cancel` | 玩家、jobId | 到期前取消，四項原實扣各退一半並無條件捨去，施工人口全退。 |
 | `/api/cities/:cityId/plaza/purchase-manpower` | 玩家、quantity | 按分城本週購買量跨階計價。扣共用金幣、增加本城兵源，回傳 gold、quantity 與快照。 |
+| `/api/cities/:cityId/shelter/heal` | 玩家、troops | 每兵種非負整數，合計大於零。耗四資源，原城傷兵進治療，零兵源。 |
+| `/api/cities/:cityId/shelter/expand-slots` | 玩家 | 扣一份治療令，擴至三槽，延長 72 小時，超過 720 小時整份拒絕。 |
+| `/api/quests/events/view-gold-field` | 玩家、targetId | 僅在開啟本人有效金幣野地詳情後送出。 |
+| `/api/quests/:questId/claim` | 玩家、路徑 B01–B15、entrySource 為 quest-panel 或 quick-quest | 依世界當前版本領取，回傳 rewardSnapshot 與更新後的 snapshot.quests。 |
 | `/api/heroes/state` | 玩家 | 依世界日鍵惰性建立十槽，回傳 `snapshot.command` 內的名冊、候選、邀請函數量及各城編隊。 |
 | `/api/heroes/recruit` | 玩家、snapshotId、slotIndex（0～9） | 依鎖定報價入冊。過期回 `HERO_SNAPSHOT_EXPIRED`，須重新取得當期名單。已成立的重送保留原收據。 |
 | `/api/heroes/refresh` | 玩家、snapshotId | 扣 1 張未過期的 `hero_invitation`，汰換整份名單。 |

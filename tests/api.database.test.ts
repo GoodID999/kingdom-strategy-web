@@ -17,7 +17,7 @@ const app = createApp(clock, openConnections(process.env, testDatabase), undefin
 let base: string
 
 beforeAll(async () => {
-  expect(applied.at(-1)).toBe('0007_heroes_and_formations.sql')
+  expect(applied.at(-1)).toBe('0008_shelter_and_quests.sql')
   base = await app.listen({ host: ip, port: 0 })
 })
 afterAll(async () => { await app.close() })

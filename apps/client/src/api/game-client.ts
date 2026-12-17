@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import type { BuildingAction, MilitaryAction, HeroAction, FormationAction, PlayerSnapshot, WorldCell, WorldConfig } from '@kingdom/shared'
+import type { BuildingAction, ShelterAction, QuestAction, MilitaryAction, HeroAction, FormationAction, PlayerSnapshot, WorldCell, WorldConfig } from '@kingdom/shared'
 import type { LocalStep } from '../designer-panel'
 import { camera, WorldData } from '../pixi/world-map-model'
 import { buildingCopy, militaryCopy, hudCopy, mapCopy, zhTW } from '../i18n/zh-TW'
@@ -59,15 +59,17 @@ function project(snapshot: PlayerSnapshot, playerId: string) {
       if (job.city !== city.id) continue
       const kind = job.kind === 'treatment' ? 'healing' : job.kind
       const batch = city.military?.batches.find(b => b.jobId === job.id)
-      const facility = batch && city.sites.find(s => s.type === batch.facility)
-      const name = batch ? militaryCopy.names[batch.unitId] + ' × ' + batch.quantity : job.buildingType && job.targetLevel
+      const heal = city.shelter?.batches.find(b => b.jobId === job.id)
+      const facility = city.sites?.find(s => s.type === (heal ? 'shelter' : batch?.facility))
+      const name = heal ? city.shelter.units.filter(u => heal.troops[u.id])
+        .map(u => militaryCopy.tabs[u.id] + ' × ' + heal.troops[u.id]).join(' · ') : batch ? militaryCopy.names[batch.unitId] + ' × ' + batch.quantity : job.buildingType && job.targetLevel
         ? interpolate(buildingCopy.job, { name: buildingCopy.names[job.buildingType], level: job.targetLevel })
         : hudCopy.queues[kind]
       queues[kind].push({ id: job.id, name, slotId: facility?.slotId ?? job.slotId, cost: job.cost, populationCost: job.populationCost,
         startedAt: Date.parse(job.started), endsAt: Date.parse(job.ends) })
     }
     return {
-      id: city.id, military: city.military, sites: city.sites, name: city.capital ? zhTW.city : interpolate(hudCopy.branch, { index: city.slot - 1 }),
+      id: city.id, shelter: city.shelter, military: city.military, sites: city.sites, name: city.capital ? zhTW.city : interpolate(hudCopy.branch, { index: city.slot - 1 }),
       isCapital: city.capital, slot: city.slot, status: city.status, x: city.x ?? NaN, y: city.y ?? NaN,
       population: { value: city.population, capacity: city.capacity },
       resources: { wood: resource('wood'), stone: resource('stone'), iron: resource('iron'), food: resource('food') },
@@ -75,7 +77,7 @@ function project(snapshot: PlayerSnapshot, playerId: string) {
       consumptionPerMinute: Number(city.consumptionPerMinute), queues, effects: [],
     }
   })
-  return { command: snapshot.command, ruler, cities, wallet: { gold: shared('gold'), gem: shared('premium') } }
+  return { quests: snapshot.quests, targets: snapshot.targets, command: snapshot.command, ruler, cities, wallet: { gold: shared('gold'), gem: shared('premium') } }
 }
 
 export function createGameClient(storage: StoragePort = sessionStorage, getGrant = pageGrant, send = fetch) {
@@ -115,17 +117,21 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
   }
 
   function accept(revision: number) {
+    if (conflict?.revision !== undefined && revision >= conflict.revision) conflict = undefined
     if (session && revision > session.expectedRevision) save({ ...session, expectedRevision: revision })
   }
 
-  function prepare(cityId: string, action: BuildingAction | MilitaryAction | HeroAction | FormationAction) {
+  function prepare(cityId: string, action: BuildingAction | QuestAction | ShelterAction | MilitaryAction | HeroAction | FormationAction) {
     if (!session) throw new GameError('INVALID_SESSION')
     const { kind, ...payload } = action
-    const { formationId, ...fields } = { formationId: undefined, ...payload }
+    const { formationId, questId, ...fields } = { questId: undefined, formationId: undefined, ...payload }
     const { expectedRevision } = session
     const city = 'cities/' + cityId + '/'
     let route: string
-    if (kind === 'recruit' || kind === 'refresh' || kind === 'state') route = 'heroes/' + kind
+    if (kind === 'heal' || kind === 'expand-slots') route = city + 'shelter/' + kind
+    else if (kind === 'claim') route = 'quests/' + questId + '/claim'
+    else if (kind === 'view-gold-field') route = 'quests/events/' + kind
+    else if (kind === 'recruit' || kind === 'refresh' || kind === 'state') route = 'heroes/' + kind
     else if (kind === 'create') route = city + 'formations/create'
     else if (formationId) route = city + 'formations/' + formationId + '/' + kind
     else route = city + (kind === 'enqueue' ? 'training/' : kind === 'purchase-manpower' ? 'plaza/' : 'buildings/') + kind

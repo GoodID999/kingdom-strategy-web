@@ -2,7 +2,7 @@
 import KsButton from '../ui/KsButton.vue'
 import { militaryCopy as t } from '../../i18n/zh-TW'
 
-const props = defineProps<{ label: string, max: number, disabled?: boolean }>()
+const props = defineProps<{ allowZero?: boolean, label: string, max: number, disabled?: boolean }>()
 const quantity = defineModel<number>({ required: true })
 function change(event: Event) {
   const input = event.target
@@ -15,9 +15,9 @@ function change(event: Event) {
 
 <template>
   <div class="quantity ks-numeric">
-    <KsButton :aria-label="t.decrease" :disabled="disabled || quantity <= 1" @click="quantity--">−</KsButton>
-    <input type="number" min="1" step="1" :max="max" :aria-label="label" :disabled="disabled"
-      :value="quantity || ''" @input="change" @blur="quantity ||= 1">
+    <KsButton :aria-label="t.decrease" :disabled="disabled || quantity <= (allowZero ? 0 : 1)" @click="quantity--">−</KsButton>
+    <input type="number" :min="allowZero ? 0 : 1" step="1" :max="max" :aria-label="label" :disabled="disabled"
+      :value="allowZero ? quantity : quantity || ''" @input="change" @blur="quantity ||= allowZero ? 0 : 1">
     <KsButton :aria-label="t.increase" :disabled="disabled || quantity >= max" @click="quantity++">+</KsButton>
   </div>
 </template>

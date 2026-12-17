@@ -10,7 +10,7 @@ import { activeCityTextures, activeWorldTextures } from '../pixi/asset-loader'
 import type { WorldData } from '../pixi/world-map-model'
 
 const props = defineProps<{
-  teams?: Formation[], lastSync: string, now: number, inHud?: boolean, training?: boolean, cityCount?: number, world?: WorldData, live?: boolean, connection?: string
+  healing?: boolean, teams?: Formation[], lastSync: string, now: number, inHud?: boolean, training?: boolean, cityCount?: number, world?: WorldData, live?: boolean, connection?: string
 }>()
 const emit = defineEmits<{
   cityCount: [count: number]
@@ -21,6 +21,8 @@ const emit = defineEmits<{
   wake: []
 }>()
 
+const infantry = ref(6)
+const archer = ref(6)
 const open = ref(false)
 const testTeam = ref('')
 const target = computed(() => props.teams?.find(f => f.formationId === testTeam.value) ?? props.teams?.[0])
@@ -90,6 +92,17 @@ function spawn() {
             <KsButton size="sm" @click="emit('advance', 'weekly')">{{ t.nextRecruitment }}</KsButton>
             <KsButton size="sm" :disabled="!training" @click="emit('advance', 'training')">{{ t.finishTraining }}</KsButton>
           </template>
+        </div>
+      </section>
+      <section v-if="live && localWorld">
+        <div class="designer__fields">
+          <label>{{ t.testInfantry }}<input v-model.number="infantry" min="0" max="9999" type="number"></label>
+          <label>{{ t.testArcher }}<input v-model.number="archer" min="0" max="9999" type="number"></label>
+        </div>
+        <div class="designer__row">
+          <KsButton size="sm" :disabled="![infantry,archer].every(n => Number.isInteger(n) && n >= 0 && n <= 9999)"
+            @click="emit('advance',{ infantry, archer })">{{ t.wounds }}</KsButton>
+          <KsButton size="sm" :disabled="!healing" @click="emit('advance','treatment')">{{ t.finishHealing }}</KsButton>
         </div>
       </section>
       <section v-if="live && localWorld && target">

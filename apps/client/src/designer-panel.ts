@@ -1,4 +1,4 @@
-export type LocalStep = number | 'weekly' | 'training' | 'daily' | { formationId: string }
+export type LocalStep = number | 'weekly' | 'training' | 'daily' | 'treatment' | { infantry: number, archer: number } | { formationId: string }
 
 const taipeiOffset = 8 * 60 * 60 * 1000
 

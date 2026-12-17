@@ -312,7 +312,47 @@ export const showcaseCopy = {
   paintedTrack: '彩繪槽位與線稿降級',
 }
 
+export const shelterCopy = {
+  title: '治療傷兵', upgrade: '升級避難所', pool: '待治傷兵', slots: '正在治療', free: '空槽', total: '本批治療費用',
+  submit: '開始治療', expand: '擴充治療槽', extend: '延長擴充', remaining: '擴充剩餘', none: '目前沒有待治傷兵',
+  select: '請選擇兵種與治療數量', ready: '治癒後回到本城待命兵池', orders: '治療令 ×1（持有 {count}）',
+  terms: '共 {slots} 槽 · 每次 +{hours} 小時 · 上限 {max} 小時', started: '已開始治療', expanded: '已延長治療槽效期',
+  healed: '治療完成，已歸隊', waiting: '等候伺服器交付', amount: '{name}治療數量', manpower: '兵源消耗',
+  errors: {
+    SHELTER_REQUIRED: '請先建成避難所', TREATMENT_FULL: '治療槽已滿', INSUFFICIENT_WOUNDED: '本城傷兵數量不足',
+    EXPANSION_LIMIT: '再擴充將超過時數上限', ORDER_REQUIRED: '治療令不足',
+  },
+}
+
+export const questCopy = {
+  main: '主線任務', rewards: '任務獎勵', claim: '領取', go: '前往', confirmed: '已領取主線獎勵', checking: '確認中',
+  retry: '領取結果尚未確認', noField: '目前沒有符合條件的野地', guards: '公開守軍', gold: '可獲得金幣',
+  attack: '攻擊', occupy: '攻占並駐守', unavailable: '尚無資料', viewed: '已查看金幣野地',
+  status: { locked: '尚未解鎖', active: '進行中', claimable: '可領取', claimed: '已領取' },
+  tips: { gold: '金幣 · 用於招募英雄及補買兵源', renown: '聲望 · 累積後提升領主等級', fieldRefresh: '個人野地刷新道具 · 用於刷新本人的野地' },
+  names: {
+    buildPlaza: '建成城市廣場 Lv.1', secondHouse: '建成第二座民房 Lv.1', hall2: '政務廳升至 Lv.2',
+    recruit: '首次招募普通英雄', resource2: '資源建築升至 Lv.2', hall3: '政務廳升至 Lv.3',
+    buildBarracks: '建成步兵營地 Lv.1', deliverMain: '首批主戰兵整批交付', buildTower: '建成間諜塔樓 Lv.1',
+    deliverScout: '首批斥候整批交付', formTeam: '完成第一次編隊', viewGold: '首次查看金幣野地',
+    clearGold: '首次通關金幣野地', garrison: '資源野地駐守增產', dispatchAgain: '再次派遣主戰部隊',
+  },
+  instructions: {
+    buildPlaza: '在主城建造城市廣場，開啟每週兵源補充。', secondHouse: '在 02 號民房空地完成建造，增加城市人口上限。',
+    hall2: '將主城的政務廳升至 Lv.2。', recruit: '從普通招募名單選擇一位英雄，支付金幣並完成入冊。',
+    resource2: '將伐木場、採石場、鍛冶場或農田任一座升至 Lv.2。', hall3: '將政務廳升至 Lv.3，開放更多軍事建築。',
+    buildBarracks: '在主城建造步兵營地，開放侍從步兵訓練。', deliverMain: '訓練一批侍從步兵或魔龍弓箭兵，等待整批交付。',
+    buildTower: '建造間諜塔樓，開放斥候訓練。', deliverScout: '訓練斥候，等待整批進入待命兵池。',
+    formTeam: '從待命兵池建立一支新部隊並儲存。可選擇無英雄編隊。', viewGold: '在世界地圖開啟一處自己的金幣野地詳情。',
+    clearGold: '擊敗金幣野地守軍，並讓主戰部隊存活。', garrison: '攻占資源野地，派兵駐守並使增產生效。',
+    dispatchAgain: '駐守增產生效後，再次派遣一支主戰部隊出發。',
+  },
+  errors: { QUEST_NOT_CLAIMABLE: '任務尚未達成', INVALID_GOLD_FIELD: '金幣野地已失效，請重新定位。' },
+}
+
 export const designerCopy = {
+  wounds: '注入測試傷兵與治療令 ×1', testInfantry: '測試步兵傷兵', testArcher: '測試弓兵傷兵',
+  finishHealing: '快轉至下一批治療完成',
   live: '實機後端連線',
   chunks: 'AOI 載入分塊',
   textures: '活躍 WebGL 紋理',

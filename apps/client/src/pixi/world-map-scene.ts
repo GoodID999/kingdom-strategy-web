@@ -208,6 +208,18 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
   void start().catch(fail)
   return {
     destroy, locate,
+    async inspect(point: Point & { targetId: string }) {
+      locate(point, true)
+      clearTimeout(timer)
+      await load(true)
+      if (signal.aborted || query?.signal.aborted) return
+      const cell = cells.find(c => c.target_id === point.targetId && c.x === point.x && c.y === point.y)
+      if (!cell) return events.changed()
+      selection = cell
+      art?.highlight(cell)
+      tick(performance.now())
+      events.select(cell)
+    },
     zoom: (mode: Scale) => move(center, mode),
     close() {
       selection = undefined

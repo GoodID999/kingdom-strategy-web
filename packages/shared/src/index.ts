@@ -26,6 +26,24 @@ export type MilitaryAction = { kind: 'purchase-manpower', quantity: number }
 export type HeroAction = { kind: 'state' } | { kind: 'refresh', snapshotId: string }
   | { kind: 'recruit', snapshotId: string, slotIndex: number }
 export type Troops = Partial<Record<UnitId, number>>
+export type ShelterAction = { kind: 'heal', troops: Troops } | { kind: 'expand-slots' }
+export interface Treatment {
+  jobId: string, cityId: string, slot: number, troops: Troops, startsAt: string, finishesAt: string
+}
+export interface ShelterState {
+  rules: Rules['shelter'], expandedUntil: string | null, orders: number, batches: Treatment[]
+  units: (Pick<Unit, 'id' | 'healCost' | 'healMinutes'> & { wounded: number })[]
+}
+export function quoteTreatment(units: readonly Pick<Unit, 'id' | 'healCost' | 'healMinutes'>[], troops: Troops) {
+  const cost = { wood: 0, stone: 0, iron: 0, food: 0 }
+  let minutes = 0
+  for (const unit of units) {
+    const count = troops[unit.id] ?? 0
+    minutes += count * unit.healMinutes
+    for (const key of Object.keys(cost) as (keyof typeof cost)[]) cost[key] += count * unit.healCost[key]
+  }
+  return { cost, minutes }
+}
 export type FormationAction =
   | { kind: 'create', heroId: string | null, troops: Troops }
   | { kind: 'update', formationId: string, troops: Troops, heroId?: string | null }
@@ -103,7 +121,20 @@ export interface WorldCell {
   expires_at: string | null
 }
 
+export type QuestAction = { kind: 'claim', questId: string, entrySource: 'quest-panel' | 'quick-quest' }
+  | { kind: 'view-gold-field', targetId: string }
+export interface QuestState {
+  id: string, objective: Rules['quests'][number]['objective'], status: 'locked' | 'active' | 'claimable' | 'claimed'
+  reward: Pick<Rules['quests'][number], 'gold' | 'renown' | 'fieldRefresh'>
+  claimedAt?: string, claimedConfigVersion?: string
+}
+export interface QuestTarget {
+  targetId: string, kind: 'resource' | 'gold', x: number, y: number, tier: number, expiresAt: string
+  guards: Troops, gold?: number
+}
 export interface PlayerSnapshot {
+  quests: QuestState[]
+  targets: QuestTarget[]
   command: HeroState
   configVersion: string
   nextRenown?: number
@@ -113,6 +144,7 @@ export interface PlayerSnapshot {
     id: string, slot: number, capital: boolean, status: 'dormant' | 'on_map'
     sites: BuildingSite[]
     military: MilitaryState
+    shelter: ShelterState
     badge: 'idle_build' | 'building' | 'hibernating', foodDebt: string, consumptionPerMinute: string
     x: number | null, y: number | null, population: number, capacity: number
   }[]

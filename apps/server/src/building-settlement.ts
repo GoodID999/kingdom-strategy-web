@@ -1,3 +1,4 @@
+import { healTroops, treatments } from './shelter.ts'
 import { deliver, trainingQueue, weeklyDeadlines, weeklyGrant } from './military.ts'
 import type { PoolClient } from 'pg'
 import { resources } from '@kingdom/shared/config'
@@ -44,13 +45,15 @@ export async function settleCityEvents(db: PoolClient, owner: Owner, player: Pla
   uuid: () => string, mode: 'view' | 'map' | 'catchUp' | { cityId: string }, acquire?: () => Promise<void>) {
   const builds = await activeBuilds(db, owner, now)
   const batches = (await trainingQueue(db, owner)).filter(b => Date.parse(b.finishesAt) <= now.getTime())
+  const heals = await treatments(db, owner, now)
   const resets = await weeklyDeadlines(db, owner, now, player.world_timezone)
   // Ties use the completed building level for the weekly grant, then deliver troops.
-  type Deadline = { cityId: string, at: Date, job?: BuildingJob, batch?: typeof batches[number] }
+  type Deadline = { cityId: string, at: Date, job?: BuildingJob, batch?: typeof batches[number], heal?: typeof heals[number] }
   const due: Deadline[] = [
     ...builds.map(job => ({ cityId: job.cityId, at: new Date(job.finishesAt), job })),
     ...resets,
     ...batches.map(batch => ({ cityId: batch.cityId, at: new Date(batch.finishesAt), batch })),
+    ...heals.map(heal => ({ cityId: heal.cityId, at: new Date(heal.finishesAt), heal })),
   ].sort((a, b) => a.at.getTime() - b.at.getTime())
   const action = typeof mode === 'object'
   if (!due.length && !action) return false
@@ -77,8 +80,8 @@ export async function settleCityEvents(db: PoolClient, owner: Owner, player: Pla
     await saveReceipt(db, request, origin, digest(requestId), result, uuid(), now)
   }
   async function segment(cityId: string, through: Date, event?: Deadline) {
-    const { job, batch } = event ?? {}
-    const { lines, production, cityIds } = await catchUp(db, owner, through, uuid, cityId, batch ? 'delivery' : job)
+    const { job, batch, heal } = event ?? {}
+    const { lines, production, cityIds } = await catchUp(db, owner, through, uuid, cityId, batch || heal ? 'delivery' : job)
     if (job) {
       await finish(db, owner, origin, job)
       return append(cityId, through, 'BUILDING_COMPLETED', 'complete/' + job.jobId,
@@ -92,6 +95,9 @@ export async function settleCityEvents(db: PoolClient, owner: Owner, player: Pla
     if (batch) {
       await append(cityId, through, 'TROOPS_TRAINED', 'deliver/' + batch.jobId,
         await deliver(db, owner, origin, batch, uuid))
+    } else if (heal) {
+      await append(cityId, through, 'TROOPS_HEALED', 'heal/' + heal.jobId,
+        await healTroops(db, owner, origin, heal, uuid))
     } else if (event) {
       await append(cityId, through, 'PLAZA_WEEKLY_MANPOWER_RESET', 'weekly/' + cityId + '/' + through.toISOString(),
         await weeklyGrant(db, owner, cityId, through, uuid))

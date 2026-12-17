@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="rim" x2="1" y2=".4"><stop stop-color="#78310a"/><stop offset=".24" stop-color="#ffb210"/><stop offset=".48" stop-color="#fff195"/><stop offset=".62" stop-color="#e7840b"/><stop offset="1" stop-color="#96440d"/></linearGradient>
+<linearGradient id="face" x1=".1" y1="0" x2=".92" y2=".72"><stop stop-color="#fff69c"/><stop offset=".36" stop-color="#ffd126"/><stop offset=".78" stop-color="#df6c04"/><stop offset="1" stop-color="#ffba13"/></linearGradient>
+<g id="coin" stroke="#843d0b" stroke-width="1.8"><path d="M24 13V6h36v7c0 8-36 8-36 0Z" fill="url(#rim)"/><ellipse cx="42" cy="6" rx="18" ry="6" fill="url(#face)"/><ellipse cx="42" cy="6" rx="13.5" ry="3.6" fill="none" stroke="#b56508"/></g></defs>
+<use href="#coin" y="37"/><use href="#coin" y="27"/><use href="#coin" y="17"/>
+<circle cx="24" cy="32" r="22" fill="url(#rim)" stroke="#864106" stroke-width="2"/>
+<circle cx="22" cy="31" r="20" fill="url(#face)" stroke="#ffdc65" stroke-width="2.6"/>
+<circle cx="22" cy="31" r="16.5" fill="none" stroke="#b65c08" stroke-width="2"/>
+<path d="m22 17 4 10 10 4-10 4-4 10-4-10-10-4 10-4Z" fill="#fff18a" stroke="#9d510b" stroke-width="1.6"/>
+<path d="M22 17v14l-4-4Zm14 14H22l4 4ZM22 45V31l-4 4Z" fill="#d88108"/>
+<path d="m44 1 2 8 8 2-8 2-2 8-2-8-8-2 8-2Z" fill="#fffddd"/></svg>

@@ -1,11 +1,16 @@
 <script setup lang="ts">
-import type { HeroState, UnitId } from '@kingdom/shared'
+import type { HeroState, QuestState, QuestTarget, Treatment, UnitId } from '@kingdom/shared'
 import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { interpolate } from '../../i18n/interpolate'
-import { buildingCopy, militaryCopy, hudCopy as t } from '../../i18n/zh-TW'
+import { questCopy as q, shelterCopy as qHeal, buildingCopy, militaryCopy, hudCopy as t } from '../../i18n/zh-TW'
 import { camera, previewWorld, type Scale, type WorldData } from '../../pixi/world-map-model'
 import type { Rect } from '../../pixi/asset-loader'
 import WorldMapCanvas from '../WorldMapCanvas.vue'
+import QuickQuestCard from './QuickQuestCard.vue'
+import QuestModal from '../modals/QuestModal.vue'
+import ShelterModal from '../modals/ShelterModal.vue'
+import KsActionFeedback from '../ui/KsActionFeedback.vue'
+import { duration, useMilitaryOrder } from '../modals/military-action'
 import HeroModal from '../modals/HeroModal.vue'
 import FormationModal from '../modals/FormationModal.vue'
 import PlazaModal from '../modals/PlazaModal.vue'
@@ -25,7 +30,7 @@ import HudIcon from './HudIcon.vue'
 import LordProfileCard from './LordProfileCard.vue'
 import TopResourceBar from './TopResourceBar.vue'
 import WorldMapControls from './WorldMapControls.vue'
-import { cityCoordinates, type Destination, type HudCity, type HudRuler, type PrepareCityAction, type QueueAction, type Scene } from './hud-model'
+import { remainingSeconds, cityCoordinates, type Destination, type HudCity, type HudRuler, type PrepareCityAction, type QueueAction, type Scene } from './hud-model'
 
 const props = defineProps<{
   cities: readonly HudCity[]
@@ -41,6 +46,8 @@ const props = defineProps<{
   live?: boolean
   pending?: boolean
   message?: string
+  quests?: QuestState[]
+  targets?: QuestTarget[]
   command?: HeroState
   prepareBuilding?: PrepareCityAction
 }>()
@@ -73,15 +80,22 @@ watch(() => (!!site.value || !!militaryUnit.value) && props.snapshotAt !== undef
   if (due && !props.pending && !document.hidden) emit('refreshStock')
 })
 const covered = computed(() => modalOpen.value || !!site.value || !!militaryUnit.value)
+const healed = ref<Treatment[]>([])
 const completions = ref<{ id: string, message: string, until: number }[]>([])
 const recent = computed(() => completions.value.filter(row => props.now < row.until))
 watch(() => props.city, (current, previous) => {
   if (current.id !== previous.id) {
     slot.value = undefined
     militaryUnit.value = undefined
+    healed.value = []
     completions.value = []
     return
   }
+  const returned = previous.shelter?.batches.filter(batch =>
+    !current.shelter?.batches.some(b => b.jobId === batch.jobId)) ?? []
+  if (returned.length) success(qHeal.healed)
+  healed.value = [...healed.value, ...returned].filter(batch =>
+    !current.shelter?.batches.some(b => b.slot === batch.slot))
   if (previous.military?.batches.some(job => !current.military?.batches.some(j => j.jobId === job.jobId))) {
     success(militaryCopy.delivered)
   }
@@ -108,10 +122,10 @@ function openDestination(target: Destination) {
       s.type === u.facility && s.current))?.id ?? 'infantry'
     return
   }
-  if (target === 'build' || target === 'quests') {
+  recruitFirst.value = false
+  if (target === 'build') {
     const sites = props.city.sites
-    const plot = target === 'quests' ? sites?.find(s => s.type === 'plaza') :
-      sites?.find(s => !s.current && !props.city.queues.construction.some(j => j.slotId === s.slotId)) ?? sites?.[0]
+    const plot = sites?.find(s => !s.current && !props.city.queues.construction.some(j => j.slotId === s.slotId)) ?? sites?.[0]
     if (plot && props.prepareBuilding && props.city.status === 'on_map') {
       slot.value = plot.slotId
       return
@@ -152,6 +166,82 @@ watch(() => props.now, now => {
 })
 
 const mapCanvas = useTemplateRef<InstanceType<typeof WorldMapCanvas>>('mapCanvas')
+const current = computed(() => props.quests?.find(q => q.status === 'active' || q.status === 'claimable'))
+const recruitFirst = ref(false)
+const capital = computed(() => props.cities.find(c => c.isCapital) ?? props.city)
+const guidedSite = computed(() => {
+  const city = capital.value
+  const goal = current.value?.objective
+  const sites = city.sites ?? []
+  if (goal === 'secondHouse') return sites.find(s => s.slotId === 'morningstar.house.02')
+  if (goal === 'resource2') {
+    const resources = sites.filter(s => ['lumberyard','quarry','forge','farm'].includes(s.type))
+    for (const job of city.queues.construction) {
+      const site = resources.find(s => s.slotId === job.slotId)
+      if (site) return site
+    }
+    return resources.find(s => s.type === 'lumberyard')
+  }
+  const types: Partial<Record<QuestState['objective'],string>> = {
+    buildPlaza: 'plaza', hall2: 'town-hall', hall3: 'town-hall', buildBarracks: 'barracks', buildTower: 'tower',
+  }
+  return goal && sites.find(s => s.type === types[goal])
+})
+const training = computed(() => {
+  const goal = current.value?.objective
+  return capital.value.military?.batches.find(b => goal === 'deliverScout' ? b.unitId === 'scout'
+    : goal === 'deliverMain' && (b.unitId === 'infantry' || b.unitId === 'archer'))
+})
+const countdown = computed(() => {
+  const job = capital.value.queues.construction.find(j => j.slotId && j.slotId === guidedSite.value?.slotId)
+  const end = job?.endsAt ?? (training.value && Date.parse(training.value.finishesAt))
+  return end ? duration(remainingSeconds(end,props.now)) : undefined
+})
+const { send, resend, busy, retry, locked, error } = useMilitaryOrder({
+  get city() { return props.city }, get pending() { return props.pending },
+  prepare: (id, action) => props.prepareBuilding!(id,action),
+}, action => {
+  if (action.kind === 'claim') success(q.confirmed)
+  if (action.kind === 'view-gold-field') success(q.viewed)
+}, code => {
+  if (code === 'INVALID_GOLD_FIELD') emit('refreshStock')
+})
+function inspectGold(targetId: string) {
+  const view = props.quests?.find(quest => quest.objective === 'viewGold')
+  if (props.prepareBuilding && view && ['active','locked'].includes(view.status)) send({ kind: 'view-gold-field', targetId })
+}
+function guide(panel = false) {
+  if (locked.value) return
+  const quest = current.value
+  if (!quest || !props.prepareBuilding) return openDestination('quests')
+  if (quest.status === 'claimable') {
+    send({ kind: 'claim', questId: quest.id, entrySource: panel ? 'quest-panel' : 'quick-quest' })
+    return
+  }
+  error.value = ''
+  modalOpen.value = false
+  const goal = quest.objective
+  if (['viewGold','clearGold','garrison','dispatchAgain'].includes(goal)) {
+    const target = props.targets?.find(t => Date.parse(t.expiresAt) > props.now &&
+      (goal === 'dispatchAgain' || t.kind === (goal === 'garrison' ? 'resource' : 'gold')))
+    scene.value = 'world'
+    if (target) void nextTick(() => mapCanvas.value?.inspect(target))
+    else { notify(q.noField); emit('refreshStock') }
+    return
+  }
+  if (capital.value.status !== 'on_map') { emit('land'); return }
+  if (capital.value.id !== props.city.id) emit('select', capital.value.id)
+  scene.value = 'castle'
+  void nextTick(() => {
+    if (goal === 'recruit') {
+      openDestination('heroes')
+      recruitFirst.value = true
+    } else if (goal === 'formTeam') openDestination('army')
+    else if (goal === 'deliverMain' || goal === 'deliverScout') {
+      militaryUnit.value = training.value?.unitId ?? (goal === 'deliverScout' ? 'scout' : 'infantry')
+    } else if (guidedSite.value) slot.value = guidedSite.value.slotId
+  })
+}
 const openedAt = props.now
 const data = computed(() => props.world ?? previewWorld(props.cities, openedAt))
 const home = computed(() => props.city.status === 'on_map' ? props.city :
@@ -194,7 +284,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
         <MorningstarCityCanvas v-if="scene === 'castle'" :key="city.status" :city="city" :covered="covered"
           :live="live" :pending="pending" @inspect="inspect" @land="emit('land')" />
         <WorldMapCanvas v-else ref="mapCanvas" :key="sceneKey" :data="data" :cities="cities" :home="home"
-          :ruler="ruler.name" :now="now" :covered="covered" :refresh="refresh" :wake="wake"
+          :targets="targets" @inspect-gold="inspectGold" :ruler="ruler.name" :now="now" :covered="covered" :refresh="refresh" :wake="wake"
           @viewport="viewport" @notify="notify" @error="emit('error', $event)" />
       </slot>
     </section>
@@ -222,9 +312,12 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
     <WorldMapControls v-else-if="scene === 'world'" :city="city" :cities="cities" :map="data.map" :view="view"
       :scale="scale" @zoom="zoom" @locate="(point, jump) => mapCanvas?.locate(point, jump)" @notify="notify" />
 
-    <KsButton class="quick-quest" @click="openDestination('quests')">
-      <HudIcon name="quests" />{{ quickQuest }}<HudIcon class="quick-quest__arrow" name="right" />
-    </KsButton>
+    <QuickQuestCard v-if="current || !quests" :quest="current" :preview="quickQuest" :busy="busy"
+      :locked="locked" :countdown="countdown" @activate="guide()" />
+    <div v-if="!modalOpen && (retry || error)" class="quest-feedback">
+      <KsActionFeedback v-if="retry" persistent state="retryable" :message="q.retry" @retry="resend" />
+      <button v-else role="alert" @click="error = ''">{{ error }} ×</button>
+    </div>
     <KsPanel class="hud-frame messages">
       <div class="message-title">
         <HudIcon name="message" />{{ t.messages }}
@@ -233,10 +326,14 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
       <p v-if="message" role="alert">{{ message }}</p>
       <p v-else><span>{{ t.system }}</span>{{ t.noMessages }}</p>
     </KsPanel>
-    <BottomNavBar :gem="wallet.gem" :reward-ready="!live" :active="modalOpen ? destination : undefined" @open="openDestination" />
+    <BottomNavBar :gem="wallet.gem" :reward-ready="current?.status === 'claimable'" :active="modalOpen ? destination : undefined" @open="openDestination" />
 
     <BarracksModal v-if="militaryUnit && prepareBuilding && city.military" :city="city" :initial="militaryUnit"
       :prepare="prepareBuilding" :pending="pending" :now="now" @close="militaryUnit = undefined" @upgrade="upgradeFacility" />
+    <ShelterModal :healed="healed" v-else-if="site?.type === 'shelter' && site.current && prepareBuilding && city.shelter"
+      :city="city" :site="site" :prepare="prepareBuilding" :pending="pending" :now="now"
+      :completed="recent.some(row => row.id === site?.slotId)" @close="slot = undefined"
+      @cancelled="cancelled" @success="success" />
     <PlazaModal v-else-if="site?.type === 'plaza' && site.current && prepareBuilding && city.military"
       :city="city" :site="site" :gold="wallet.gold" :prepare="prepareBuilding" :pending="pending" :now="now"
       :completed="recent.some(row => row.id === site?.slotId)" @close="slot = undefined"
@@ -244,7 +341,9 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
     <BuildingActionModal v-else-if="site && prepareBuilding" :site="site" :city="city" :now="now"
       :completed="recent.some(row => row.id === site?.slotId)" :prepare="prepareBuilding" :pending="pending"
       @close="slot = undefined" @select="slot = $event" @cancelled="cancelled" />
-    <HeroModal v-if="modalOpen && destination === 'heroes' && command && prepareBuilding"
+    <QuestModal v-if="modalOpen && destination === 'quests' && quests" :quests="quests" :busy="busy" :locked="locked"
+      :countdown="countdown" :retry="!!retry" :error="error" @activate="guide(true)" @resend="resend" @close="modalOpen = false" />
+    <HeroModal :recruit-first="recruitFirst" v-else-if="modalOpen && destination === 'heroes' && command && prepareBuilding"
       :command="command" :city="city" :cities="cities" :gold="wallet.gold" :now="now" :pending="pending"
       :prepare="prepareBuilding" @success="success" @close="modalOpen = false" />
     <FormationModal v-else-if="modalOpen && destination === 'army' && command && prepareBuilding && city.military"
@@ -290,7 +389,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
   border-radius: var(--ks-radius-md);
   box-shadow: var(--ks-hud-shadow);
 }
-.game-shell :deep(.hud-frame), .game-shell .quick-quest {
+.game-shell :deep(.hud-frame) {
   background: var(--ks-bg-hud-glass);
   backdrop-filter: blur(var(--ks-blur-hud));
 }
@@ -352,28 +451,8 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
 }
 .city-shortcuts .ks-button + .ks-button { border-top: var(--ks-hud-frame) }
 .city-shortcuts .hud-icon { color: var(--ks-gold-bright); font-size: 25px }
-.game-shell .quick-quest {
-  position: absolute;
-  z-index: var(--ks-z-hud);
-  left: 17px;
-  bottom: 94px;
-  width: 262px;
-  height: 44px;
-  padding: var(--ks-space-1) var(--ks-space-5) var(--ks-space-1) var(--ks-space-1);
-  justify-content: start;
-  border: var(--ks-hud-frame);
-  border-radius: var(--ks-radius-md);
-  box-shadow: var(--ks-shadow);
-  font-size: var(--ks-font-sm);
-}
-.quick-quest .hud-icon {
-  font-size: 34px;
-  padding: var(--ks-space-1);
-  border: var(--ks-hud-frame);
-  border-radius: var(--ks-radius-sm);
-  color: var(--ks-gold-bright);
-}
-.quick-quest .quick-quest__arrow { margin-left: auto; padding: 0; border: 0; font-size: var(--ks-font-lg) }
+.quest-feedback { position: absolute; left: 17px; bottom: 148px; z-index: var(--ks-z-drawer); max-width: 374px; font-size: var(--ks-font-sm) }
+.quest-feedback button { background: var(--ks-danger-bg); color: var(--ks-danger-text); padding: 10px }
 .messages {
   position: absolute;
   left: 17px;
@@ -396,7 +475,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
 .messages p span { color: var(--ks-gold-primary) }
 .wallet { display: flex; flex-wrap: wrap; gap: var(--ks-space-2); margin-bottom: var(--ks-space-3) }
 @media (hover: none) {
-  .game-shell :deep(.hud-frame), .game-shell .quick-quest {
+  .game-shell :deep(.hud-frame) {
     background: var(--ks-bg-hud-mobile);
     backdrop-filter: none;
   }

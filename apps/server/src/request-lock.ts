@@ -19,6 +19,7 @@ export async function guarded<T>(
   let acquired = false
   try {
     return await inTransaction(pool, db => work(db, async () => {
+      if (acquired) return
       await connectRedis?.()
       acquired = await redis.set(key, token, 'PX', 30_000, 'NX') === 'OK'
       if (!acquired) throw new Error('Request busy')

@@ -5,7 +5,7 @@ import HudIcon from '../hud/HudIcon.vue'
 import KsButton from './KsButton.vue'
 import type { UiState } from './ui-state'
 
-const props = withDefaults(defineProps<{ state?: UiState, message?: string }>(), { state: 'default' })
+const props = withDefaults(defineProps<{ state?: UiState, message?: string, persistent?: boolean }>(), { state: 'default' })
 const emit = defineEmits<{ retry: [], dismiss: [] }>()
 const visible = ref(true)
 
@@ -32,7 +32,7 @@ function dismiss() {
     </p>
     <div v-if="state === 'retryable'" class="ks-action-feedback__controls">
       <KsButton size="sm" @click="emit('retry')">{{ t.ui.safeRetry }}</KsButton>
-      <KsButton size="sm" variant="ghost" :aria-label="t.ui.close" @click="dismiss">
+      <KsButton v-if="!persistent" size="sm" variant="ghost" :aria-label="t.ui.close" @click="dismiss">
         <HudIcon name="close" tone="mist" />
       </KsButton>
     </div>

@@ -33,10 +33,26 @@ it('uses the approved guild terminology in client source and the localized dicti
   expect(await readFile(join(src, 'i18n/zh-TW.ts'), 'utf8')).toContain('公會')
 })
 
-it('locks the WO-012 reference directory to the 43 approved PNG files and their recorded digests', async () => {
+it('locks the WO-013 reference directory to the 59 approved PNG and SVG files and their recorded digests', async () => {
   const root = 'docs/ui-references'
   const expected = [
     'README.md',
+    'modals/shelter-flow-overview.png',
+    'modals/shelter-treatment-branches.png',
+    'modals/shelter-parallel-mixed.png',
+    'modals/shelter-reuse-slot.png',
+    'modals/shelter-construction-and-treatment.png',
+    'modals/quest-panel-reward-ready.png',
+    'modals/quest-panel-reward-claimed.png',
+    'modals/quick-quest-reward-ready.png',
+    'modals/quick-quest-plaza-flow.png',
+    'modals/quick-quest-recruit-flow.png',
+    'modals/quick-quest-hall-lv3-flow.png',
+    'modals/quick-quest-troops-flow.png',
+    'modals/reward-gold.svg',
+    'modals/reward-prestige.svg',
+    'modals/reward-refresh.svg',
+    'modals/reward-reconnect.png',
     'modals/plaza-manpower-overview.png',
     'modals/plaza-upgrade-details.png',
     'modals/plaza-manpower-weekly-limit.png',
@@ -81,7 +97,9 @@ it('locks the WO-012 reference directory to the 43 approved PNG files and their 
   const readme = await readFile(join(root, 'README.md'), 'utf8')
   expect(readme).toContain('WO-006B')
   const rows = readme.split('\n').filter(line => line.startsWith('| ['))
-  expect(rows).toHaveLength(43)
+  expect(rows).toHaveLength(59)
+  expect(readme).toContain('WO-013')
+  expect(readme).not.toContain('frames/')
   expect(readme).toContain('WO-012')
   expect(readme).not.toMatch(/hero-bag|equipment-bag-later|city-ui-version-c-v[12][/-]|landscape/)
   expect(readme).toContain('WO-011')
@@ -91,10 +109,11 @@ it('locks the WO-012 reference directory to the 43 approved PNG files and their 
   // Pin destination, approved source and digest independently of the descriptive text.
   const approved = rows.map(line => line.split(' | ').slice(0, 3).join(' | ')).sort().join('\n')
   expect(createHash('sha256').update(approved).digest('hex'))
-    .toBe('883b89d427ba2b64fc69701b583e0d6a8a521b39bd9730b81da423986a770949')
-  for (const file of expected.filter(path => path.endsWith('.png'))) {
+    .toBe('a22332c57221ae24d8dacedd4412126620f767400d635f86d783c755980b5adb')
+  for (const file of expected.filter(path => path !== 'README.md')) {
     const bytes = await readFile(join(root, file))
-    expect(bytes.subarray(0, 8).toString('hex'), file).toBe('89504e470d0a1a0a')
+    if (file.endsWith('.svg')) expect(bytes.toString('utf8')).toContain('<svg')
+    else expect(bytes.subarray(0, 8).toString('hex'), file).toBe('89504e470d0a1a0a')
     const digest = createHash('sha256').update(bytes).digest('hex')
     expect(rows.find(line => line.includes('(' + file + ')')), file).toContain(digest)
   }
@@ -171,7 +190,7 @@ it('physically removes showcase and debug code and exclusive copy from client di
   const sharedCopy = JSON.stringify([zhTW, hudCopy, buildingCopy, designerCopy])
   const showcaseLabels = Object.values(showcaseCopy).filter(label => /\p{Script=Han}/u.test(label) && !sharedCopy.includes(label))
   const excluded = [
-    marker, 'LOCAL_MARCH', 'simulateMarch', 'local-world/control', 'LOCAL_GRANT', 'designer-controls', 'designer--hud', 'DesignerDebugDrawer', 'designer-panel',
+    marker, 'LOCAL_WOUNDED', 'finishHealing', 'testInfantry', 'testArcher', 'LOCAL_MARCH', 'simulateMarch', 'local-world/control', 'LOCAL_GRANT', 'designer-controls', 'designer--hud', 'DesignerDebugDrawer', 'designer-panel',
     'city-count', 'onCityCount', 'onGrant', 'onClearQueues', 'onDisconnect', 'onAdvance',
     'DesignSystemShowcase', 'showcase__', 'RightQueueDrawer', 'queue-drawer', ...showcaseLabels, ...labels,
   ]

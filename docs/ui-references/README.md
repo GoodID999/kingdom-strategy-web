@@ -1,6 +1,6 @@
 # Phase 2／3 拍板 UI 參考圖
 
-來源根目錄為設計庫的 `ui-confirmed/`。WO-006 一次核准前 12 張，WO-006B 一次核准接續 2 張，WO-010 一次核准接續 7 張，WO-011 與 WO-012 各一次核准 11 張，共 43 張。圖檔僅供設計比對。
+來源根目錄為設計庫的 `ui-confirmed/`。WO-006 一次核准前 12 張，WO-006B 一次核准接續 2 張，WO-010 一次核准接續 7 張，WO-011 與 WO-012 各一次核准 11 張，WO-013 核准 16 份，共 59 份。三份獎勵 SVG 可用於任務窗，其餘僅供設計比對。
 
 內城與世界地圖 HUD 排版分別以 [castle-layout-master.png](hud/castle-layout-master.png) 和 [world-map-layout-master.png](hud/world-map-layout-master.png) 為唯一最高權威。其他圖補充元件狀態與場景細節。
 
@@ -49,3 +49,19 @@
 | [modals/formation-disband-confirm.png](modals/formation-disband-confirm.png) | `city-ui-version-c-v11-pc-troop-formation/28-pc-troop-formation-disband-confirmation.png` | `6dcac167223cc3a31dc4120b52d51a7fff211da2969d8ddf9b0ccedfbd72c33b` | WO-012 · 解散確認 |
 | [modals/formation-leaderless-team.png](modals/formation-leaderless-team.png) | `city-ui-version-c-v11-pc-troop-formation/31-pc-troop-formation-existing-leaderless-team.png` | `5f7507f4943024c627413d0b4f246f35e5aa1a8ac7db60401ff6a8843f26091c` | WO-012 · 無英雄隊伍 |
 | [modals/formation-unassigned-hero-draft.png](modals/formation-unassigned-hero-draft.png) | `city-ui-version-c-v11-pc-troop-formation/40-pc-troop-formation-select-unassigned-hero-draft.png` | `8f4b27c5bb22c9b94a39413f868718e566bc679a85f7fe7bf6a47df6df326d77` | WO-012 · 可用英雄草稿 |
+| [modals/shelter-flow-overview.png](modals/shelter-flow-overview.png) | `city-pc-shelter-treatment-v1/01-flow-overview.png` | `4b7ab89c00e05f4baed0d0086a66d24ab1bfde50407b5bbacb2e04c3847921d0` | WO-013 · 避難所治療 |
+| [modals/shelter-treatment-branches.png](modals/shelter-treatment-branches.png) | `city-pc-shelter-treatment-v1/02-treatment-branches.png` | `08910137c96e7c9560ba17714e0b1ed3c17ea8145eb0825a0b9388a8f82a495e` | WO-013 · 避難所治療 |
+| [modals/shelter-parallel-mixed.png](modals/shelter-parallel-mixed.png) | `city-pc-shelter-treatment-v1/04-parallel-mixed.png` | `bb1840e6a40c181da7512138d1029534b032ea7c0a5a81651ded23f34745fda9` | WO-013 · 避難所治療 |
+| [modals/shelter-reuse-slot.png](modals/shelter-reuse-slot.png) | `city-pc-shelter-treatment-v1/05-reuse-slot.png` | `8ed80c0d9715bb8e42fd5c844ffaacd1d7c6fccbb949b789fcaa9090a751f3fc` | WO-013 · 避難所治療 |
+| [modals/shelter-construction-and-treatment.png](modals/shelter-construction-and-treatment.png) | `city-pc-shelter-treatment-v1/07-construction-and-treatment.png` | `bb567a50e82701d7baeb881c7bb2206602c8c5a825405a2445a776752ca7d51d` | WO-013 · 避難所治療 |
+| [modals/quest-panel-reward-ready.png](modals/quest-panel-reward-ready.png) | `city-ui-version-c-v13-pc-quests/01-first-hero-reward-ready.png` | `744fdf338b09e4b56ea71fae999e76e77969450752238eb88d6880b3dbb343dc` | WO-013 · 任務與領獎狀態 |
+| [modals/quest-panel-reward-claimed.png](modals/quest-panel-reward-claimed.png) | `city-ui-version-c-v13-pc-quests/02-first-hero-reward-claimed.png` | `4f2cc48ee8a3f745ae33354de5afe15ed15f0ac5f94e10af2d69ae1a86ec86f1` | WO-013 · 任務與領獎狀態 |
+| [modals/quick-quest-reward-ready.png](modals/quick-quest-reward-ready.png) | `city-ui-version-c-v14-pc-quick-quest/02-quick-quest-plaza-reward-ready.png` | `600b8d65aeac30b503a01fa0070f0507294c4a88ec3ad14a66a850b50ebe44c9` | WO-013 · 快速導引 |
+| [modals/quick-quest-plaza-flow.png](modals/quick-quest-plaza-flow.png) | `city-ui-version-c-v14-pc-quick-quest/12-plaza-flow-review.png` | `23f06fd5cfa15027e536b5cd12ea331e44e54d4f52b6b37758c3177436a32a21` | WO-013 · 快速導引 |
+| [modals/quick-quest-recruit-flow.png](modals/quick-quest-recruit-flow.png) | `city-ui-version-c-v14-pc-quick-quest/14-hall-to-first-recruit-flow-review.png` | `a34843f38e0232481537ad84062cde8ba6fa0cd5f5d01e38d3efc5ebead8f0c2` | WO-013 · 快速導引 |
+| [modals/quick-quest-hall-lv3-flow.png](modals/quick-quest-hall-lv3-flow.png) | `city-ui-version-c-v14-pc-quick-quest/15-pc-resource-to-hall-lv3-review.png` | `e21713d7fd69921d090708ef7c35726b2b800dc172d86786891c226acc596129` | WO-013 · 快速導引 |
+| [modals/quick-quest-troops-flow.png](modals/quick-quest-troops-flow.png) | `city-ui-version-c-v14-pc-quick-quest/16-pc-first-main-troops-parallel-review.png` | `c30a593e5b32bf42f05eb21c488810b59fa99fd4aaa864de27afc8e29850fd31` | WO-013 · 快速導引 |
+| [modals/reward-gold.svg](modals/reward-gold.svg) | `city-pc-offline-victory-v2/gold.svg` | `091cfb2d97e0004eb514174a22bcc6b46e6fa69e6e55736d5791e01148715e56` | WO-013 · 任務獎勵圖示 |
+| [modals/reward-prestige.svg](modals/reward-prestige.svg) | `city-pc-offline-victory-v2/prestige.svg` | `16fb8ade1c0a72b0b37475b06330a9c666114580becce1ecb3517e7727f0c337` | WO-013 · 任務獎勵圖示 |
+| [modals/reward-refresh.svg](modals/reward-refresh.svg) | `city-pc-offline-victory-v2/refresh.svg` | `d93f101a715ab04e0b28486a73f15dd80d70bf03fad34aefca7466d73378caf8` | WO-013 · 任務獎勵圖示 |
+| [modals/reward-reconnect.png](modals/reward-reconnect.png) | `city-pc-reward-reconnect-v1/review.png` | `c7a126ddd9ccac2d07ecf38a6caf8df468763dd46f8a9ae15b2f5b6112e5a7f2` | WO-013 · 任務與領獎狀態 |

@@ -1,4 +1,5 @@
-import type { HeroState } from '@kingdom/shared'
+import ShelterModal from '../apps/client/src/components/modals/ShelterModal.vue'
+import type { QuestState, HeroState } from '@kingdom/shared'
 import HeroModal from '../apps/client/src/components/modals/HeroModal.vue'
 import FormationModal from '../apps/client/src/components/modals/FormationModal.vue'
 import PlazaModal from '../apps/client/src/components/modals/PlazaModal.vue'
@@ -29,7 +30,7 @@ import { createHudClock } from '../apps/client/src/hud-clock.ts'
 import { formatCompactNumber, formatDuration, formatFullNumber, truncateDisplayName } from '../apps/client/src/display-format.ts'
 import { nextPreviewReset } from '../apps/client/src/designer-panel.ts'
 import { interpolate } from '../apps/client/src/i18n/interpolate.ts'
-import { commandCopy, militaryCopy, hudCopy, zhTW as t } from '../apps/client/src/i18n/zh-TW.ts'
+import { shelterCopy, questCopy, commandCopy, militaryCopy, hudCopy, zhTW as t } from '../apps/client/src/i18n/zh-TW.ts'
 
 vi.mock('@kingdom/shared/asset-manifest.json', async importOriginal => {
   const { default: manifest } = await importOriginal<{ default: typeof assetManifest }>()
@@ -1218,6 +1219,119 @@ it('guards switching and closing dirty drafts, retaining the save intent through
     await vi.waitFor(() => expect(close).toHaveBeenCalledOnce())
     expect(prepare).toHaveBeenCalledExactlyOnceWith(city.id,{ kind: 'update', formationId: 'a', troops: { infantry: 2 } })
     expect(operation).toHaveBeenCalledTimes(2)
+  } finally {
+    app.unmount()
+    host.dispose()
+  }
+})
+
+it('shows mixed treatment totals, checks stock and reuses the uncertain action across an upgrade', async () => {
+  const host = installCityHost()
+  const city = militaryCity()
+  const site = { type: 'shelter' as const, buildingId: 's', slotId: 's', assetId: 'morningstar.building.shelter.lv1',
+    current: activeConfig.building('shelter',1), target: activeConfig.building('shelter',2) }
+  city.shelter = { rules: activeConfig.rules.shelter, orders: 1, expandedUntil: null, batches: [],
+    units: activeConfig.rules.units.map(u => ({ ...u, wounded: 0 })) }
+  city.queues.construction.push({ id: 'work', slotId: 's', name: 'upgrade', startedAt: 0, endsAt: 600000 })
+  const op = vi.fn().mockRejectedValueOnce(new TypeError('Lost')).mockResolvedValue(undefined)
+  const prepare = vi.fn(() => op)
+  const app = renderer.createApp({ render: () => h(ShelterModal, { city,site,prepare,now:0 }) })
+  app.mount(node('root'))
+  try {
+    const body = teleportBody
+    await nextTick()
+    expect(content(body)).toContain(shelterCopy.none)
+    const heal = byClass(body,'heal')[0]!
+    expect(heal.props.disabled).toBe(true)
+    for (const unit of city.shelter.units) unit.wounded = 3
+    await nextTick()
+    for (const picker of byClass(body,'quantity').slice(0,2)) {
+      press(buttonWith(picker,'+'))
+      await nextTick()
+    }
+    expect(content(byClass(body,'costs')[0]!)).toMatch(/22.*17.*27.*14.*兵源消耗 0.*00:02:00/)
+    city.resources.wood.value = 1
+    await nextTick()
+    expect(heal.props.disabled).toBe(true)
+    city.resources.wood.value = 22
+    await nextTick()
+    press(heal)
+    await vi.waitFor(() => expect(content(body)).toContain(t.ui.safeRetry))
+    expect(heal.props.disabled).toBe(true)
+    press(buttonWith(body,t.ui.safeRetry))
+    await vi.waitFor(() => expect(byClass(body,'upgrade')[0]!.props.disabled).toBe(false))
+    expect(op).toHaveBeenCalledTimes(2)
+    expect(prepare).toHaveBeenCalledExactlyOnceWith(city.id,{ kind: 'heal',
+      troops: { infantry: 1, archer: 1, scout: 0, cavalry: 0 } })
+    city.shelter.batches.push({ jobId: 'job',cityId: city.id,slot:1,troops:{ infantry:1,archer:1 },
+      startsAt: new Date(0).toISOString(),finishesAt:new Date(120000).toISOString() })
+    await nextTick()
+    expect(content(body)).toContain(shelterCopy.errors.TREATMENT_FULL)
+    expect(content(byClass(body,'slots')[0]!)).toContain('00:02:00')
+    press(byClass(body,'upgrade')[0]!)
+    await nextTick()
+    press(buttonWith(body,shelterCopy.title))
+    await nextTick()
+    expect(byClass(body,'shelter')).toHaveLength(1)
+    city.shelter.expandedUntil = new Date(720*3600000).toISOString()
+    await nextTick()
+    expect(byClass(body,'expand')[0]!.props.disabled).toBe(true)
+    expect(content(body)).toContain(shelterCopy.errors.EXPANSION_LIMIT)
+  } finally {
+    app.unmount()
+    host.dispose()
+  }
+})
+
+it.each([true,false])('C11 shares a pending B15 grant, retry and gold dot with the panel first %s', async panel => {
+  const host = installCityHost()
+  const root = node('root')
+  const city = militaryCity()
+  const { ruler,wallet } = createHudPreview(0)
+  const quests = reactive<QuestState[]>(activeConfig.rules.quests.map(({ id,objective,...reward }) =>
+    ({ id,objective,reward,status: id==='B15' ? 'claimable' : 'claimed' })))
+  const operation = vi.fn().mockRejectedValueOnce(new TypeError('Lost')).mockImplementation(async () => {
+    quests[14]!.status = 'claimed'
+  })
+  const prepare = vi.fn(() => operation)
+  const app = renderer.createApp({ render: () => h(GameShell, { city,cities:[city],quests,ruler,wallet,now:0,
+    prepareBuilding:prepare,live:true }, { scene: () => null }) })
+  app.mount(root)
+  const open = async () => {
+    press(buttonWith(byClass(root,'main-nav')[0]!,hudCopy.destinations.quests))
+    await nextTick()
+  }
+  try {
+    expect(byClass(root,'reward')).toHaveLength(1)
+    const quick = byClass(root,'quick-quest')[0]!
+    expect(quick.props['data-quest']).toBe('B15')
+    if (panel) await open()
+    press(panel ? byClass(teleportBody,'quest-action')[0]! : quick)
+    await vi.waitFor(() => expect(content(panel ? teleportBody : root)).toContain(t.ui.safeRetry))
+    expect(quick.props.disabled).toBe(true)
+    if (!panel) await open()
+    expect(byClass(teleportBody,'quest-action')[0]!.props.disabled).toBe(true)
+    expect(byClass(root,'reward')).toHaveLength(1)
+    press(buttonWith(teleportBody,t.ui.safeRetry))
+    await vi.waitFor(() => expect(content(teleportBody)).toContain('15/15'))
+    expect(prepare).toHaveBeenCalledExactlyOnceWith(city.id,{ kind: 'claim',questId: 'B15',
+      entrySource: panel ? 'quest-panel' : 'quick-quest' })
+    expect(operation).toHaveBeenCalledTimes(2)
+    expect(byClass(root,'reward')).toHaveLength(0)
+    expect(byClass(root,'quick-quest')).toHaveLength(0)
+    expect(byClass(root,'messages')).toHaveLength(1)
+    expect(content(byClass(teleportBody,'receipt')[0]!)).toBe(questCopy.status.claimed)
+    press(byClass(teleportBody,'ks-modal__close')[0]!)
+    await nextTick()
+    await open()
+    expect(content(teleportBody)).toContain(questCopy.names.dispatchAgain)
+    expect(byClass(teleportBody,'reward-item').map(content)).toEqual(['200','10'])
+    press(elements(teleportBody).find(n => n.props['data-quest']==='B13')!)
+    await nextTick()
+    expect(byClass(teleportBody,'reward-item').map(content)).toEqual(['300','20','1'])
+    press(byClass(teleportBody,'reward-item')[2]!)
+    await nextTick()
+    expect(content(teleportBody)).toContain(questCopy.tips.fieldRefresh)
   } finally {
     app.unmount()
     host.dispose()

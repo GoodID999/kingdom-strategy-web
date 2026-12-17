@@ -15,11 +15,11 @@ import HeroPortrait from './HeroPortrait.vue'
 import { useMilitaryOrder } from './military-action'
 
 const props = defineProps<{
-  city: HudCity, cities: readonly HudCity[], gold: number, now: number, command: HeroState,
+  recruitFirst?: boolean, city: HudCity, cities: readonly HudCity[], gold: number, now: number, command: HeroState,
   prepare: PrepareCityAction, pending?: boolean
 }>()
 const emit = defineEmits<{ close: [], success: [message: string] }>()
-const tab = ref('mine')
+const tab = ref(props.recruitFirst ? 'recruit' : 'mine')
 const mine = computed(() => tab.value === 'mine')
 const tabs = computed(() => [{ id: 'mine', label: t.mine, badge: props.command.heroes.length },
   { id: 'recruit', label: t.recruit }])
@@ -43,7 +43,7 @@ const { busy, locked, error, retry, send, resend } = useMilitaryOrder(props, act
 const expired = computed(() => !roster.value || props.now >= Date.parse(roster.value.nextReset))
 watch([mine, expired, () => props.pending], () => {
   if (!mine.value && expired.value && !locked.value) send({ kind: 'state' })
-})
+}, { immediate: true })
 watch(tab, () => { error.value = ''; bubble.value = undefined })
 watch(() => roster.value?.snapshotId, () => { slot.value = 0; bubble.value = undefined })
 const hero = computed(() => props.command.heroes[selected.value])

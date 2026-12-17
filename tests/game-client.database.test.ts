@@ -113,9 +113,10 @@ it('recovers a lost success with the original request key and revision and proje
   const requests: string[] = []
   const send: typeof fetch = async (url, options) => {
     const response = await fetch(base + url, options)
-    if (String(url).endsWith('/buildings/construct') || String(url).endsWith('/plaza/purchase-manpower')) {
+    if (String(url).endsWith('/buildings/construct') || String(url).endsWith('/plaza/purchase-manpower') ||
+      String(url).endsWith('/quests/B01/claim')) {
       requests.push(String(options?.body))
-      if (requests.length === 1 || requests.length === 3) {
+      if ([1,3,5].includes(requests.length)) {
         await response.arrayBuffer()
         throw new TypeError('Connection interrupted')
       }
@@ -149,6 +150,16 @@ it('recovers a lost success with the original request key and revision and proje
     expect(requests).toHaveLength(4)
     expect(requests[2]).toEqual(requests[3])
     expect(result.wallet.gold).toBe(7700)
+    const collect = client.prepare(home!.id,{ kind:'claim',questId:'B01',entrySource:'quest-panel' })
+    await expect(collect(signal)).rejects.toThrow('Connection interrupted')
+    const paid = await collect(signal)
+    expect(requests[4]).toBe(requests[5])
+    expect(paid.wallet.gold).toBe(7740)
+    expect(paid.quests[0]?.status).toBe('claimed')
+    const second = await client.prepare(home!.id,{ kind:'claim',questId:'B01',entrySource:'quick-quest' })(signal)
+    expect(second.wallet.gold).toBe(7740)
+    expect(second.ruler.prestige).toBe(2)
+    expect(second.quests[0]).toEqual(paid.quests[0])
     expect(result.cities[0]!.military).toMatchObject({ purchased: 6, manpower: 38 })
     expect((await pool.query("SELECT 1 FROM domain_events WHERE world_id=$1 AND kind='MANPOWER_PURCHASED'", [worldId])).rowCount)
       .toBe(1)

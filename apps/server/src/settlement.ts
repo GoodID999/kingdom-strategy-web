@@ -1,3 +1,4 @@
+import { subscribeQuests } from './quest-events.ts'
 import { createHash } from 'node:crypto'
 import type { GameClock } from '@kingdom/shared'
 import type { Redis } from 'ioredis'
@@ -60,7 +61,7 @@ async function lockQuest(client: PoolClient, request: Request, questId: string, 
   }>(
     `SELECT q.achieved_at, q.definition_id, e.result_snapshot
        FROM main_quests q LEFT JOIN domain_events e ON q.grant_id = e.event_id
-      WHERE q.world_id = $1 AND q.player_id = $2 AND q.quest_id = $3 FOR UPDATE OF q`,
+      WHERE q.world_id = $1 AND q.player_id = $2 AND q.quest_id = $3 AND q.definition_id !~ '^B(0[1-9]|1[0-5])$' FOR UPDATE OF q`,
     [request.worldId, request.playerId, questId],
   )
   if (!quest?.achieved_at || quest.achieved_at > clock.now()) throw new Error('Quest not achieved')
@@ -171,6 +172,7 @@ export async function recordEvent(
     'UPDATE players SET revision = $3, updated_at = $4 WHERE world_id = $1 AND player_id = $2',
     [worldId, playerId, committedRevision, occurredAt],
   )
+  await subscribeQuests(client, request, new Date(occurredAt), kind)
 }
 
 export function createSettlementService(pool: Pool, redis: Redis, clock: GameClock, resolveReward: RewardResolver) {

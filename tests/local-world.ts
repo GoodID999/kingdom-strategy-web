@@ -5,7 +5,7 @@ import { lockSession } from '../apps/server/src/identity.ts'
 import { settleCityEvents } from '../apps/server/src/building-settlement.ts'
 import { readEconomies } from '../apps/server/src/economy.ts'
 import { catchUp } from '../apps/server/src/production.ts'
-import { createSettlementService, recordEvent } from '../apps/server/src/settlement.ts'
+import { createSettlementService, prepareLines, recordEvent } from '../apps/server/src/settlement.ts'
 import { digest, guarded, saveReceipt } from '../apps/server/src/request-lock.ts'
 import { once } from 'node:events'
 import { createServer } from 'vite'
@@ -48,12 +48,12 @@ export async function createTestWorld(pool: Game['pool']) {
 }
 
 // Test-only stock, branches and fields, scoped to one freshly provisioned world.
-export async function stockGuest(pool: Game['pool'], worldId: string, instant: Date) {
+export async function stockGuest(pool: Game['pool'], worldId: string, instant: Date, fieldsOnly = false) {
   await inTransaction(pool, async db => {
     const { rows: [player] } = await db.query(
       'SELECT player_id, account_id, main_city_id FROM players WHERE world_id = $1', [worldId])
     const owner = [worldId, player.player_id, player.main_city_id]
-    for (let slot = 2; slot <= 8; slot++) {
+    if (!fieldsOnly) for (let slot = 2; slot <= 8; slot++) {
       await db.query(
         `INSERT INTO cities (city_id,world_id,origin_world_id,player_id,account_id,account_slot,city_map_status,cell_id,updated_at)
          SELECT $1,world_id,world_id,$3,$4,$5::integer,CASE WHEN $5::integer = 8 THEN 'dormant' ELSE 'on_map' END,
@@ -64,12 +64,13 @@ export async function stockGuest(pool: Game['pool'], worldId: string, instant: D
       await db.query(
         `INSERT INTO fields (world_id,origin_world_id,player_id,origin_city_id,target_id,cell_id,kind,template_id,
                              tier,guard_snapshot,spawned_at,expires_at)
-         SELECT world_id,world_id,$2,$3,$4,cell_id,$5,$6,$7,'{}',$8,$9 FROM map_cells
+         SELECT world_id,world_id,$2,$3,$4,cell_id,$5,$6,$7,$12,$8,$9 FROM map_cells
          WHERE world_id=$1 AND x=$10 AND y=$11`,
         [...owner, uuid(), template === 'gold' ? 'gold' : 'resource', template, i % 3 + 1, instant,
-          new Date(instant.getTime() + (i + 1) * 3600_000), 14 + 2 * i, 12 + (i % 2) * 3])
+          new Date(instant.getTime() + (i + 1) * 3600_000), 14 + 2 * i, 12 + (i % 2) * 3,
+          template === 'gold' ? { infantry: 8, archer: 4, gold: 1800 } : { infantry: 5 }])
     }
-    await db.query(
+    if (!fieldsOnly) await db.query(
       'UPDATE resource_production SET settled_through=$2 WHERE world_id=$1',
       [worldId, new Date(instant.getTime() - 120_000)])
   })
@@ -122,7 +123,9 @@ export async function startLocalWorld(clock = adjustableClock(), draw?: (max: nu
       const { step, cityId, playerId, expectedRevision, requestId } = req.body
       const sessionId = req.headers.authorization?.split('Bearer ')[1]
       if (!sessionId || req.body.worldId !== worldId || !(step && typeof step === 'object'
-          ? typeof step.formationId === 'string' : [0,300_000,3_600_000,'weekly','training','daily'].includes(step)) ||
+          ? 'formationId' in step ? typeof step.formationId === 'string'
+            : [step.infantry, step.archer].every(n => Number.isInteger(n) && n >= 0 && n <= 9999)
+          : [0,300_000,3_600_000,'weekly','training','daily','treatment'].includes(step)) ||
           !requestId || !Number.isInteger(expectedRevision)) return reply.code(400).send({ error: 'INVALID_REQUEST' })
       const request = { worldId, playerId, expectedRevision, requestId, sessionId }
       if (step) {
@@ -134,6 +137,25 @@ export async function startLocalWorld(clock = adjustableClock(), draw?: (max: nu
           let ms: number
           if (typeof step === 'object') {
             await settleCityEvents(db, request, player, now, uuid, { cityId })
+            if (!('formationId' in step)) {
+              const changes = []
+              for (const [key,delta] of Object.entries({ infantry: step.infantry, archer: step.archer, treatmentOrder: 1 })) {
+                if (!delta) continue
+                const item = key === 'treatmentOrder'
+                const args = [worldId,playerId,item ? null : cityId,item ? 'item' : 'wounded',key]
+                await db.query(`INSERT INTO assets(world_id,origin_world_id,player_id,city_id,bucket,asset_key,asset_id,created_at)
+                  VALUES ($1,$1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`, [...args,uuid(),now])
+                const { rows: [asset] } = await db.query(`SELECT asset_id FROM assets WHERE world_id=$1 AND player_id=$2
+                  AND city_id IS NOT DISTINCT FROM $3 AND bucket=$4 AND asset_key=$5`,args)
+                changes.push({ assetId: asset.asset_id, delta })
+              }
+              const { lines } = await prepareLines(db,request,changes,uuid,now)
+              const receipt = { requestId, eventId: uuid(), reasonCode: 'LOCAL_WOUNDED', configVersion: player.config_version,
+                committedRevision: player.revision+1, occurredAt: now.toISOString(), lines, cityId }
+              await recordEvent(db,request,player.origin_world_id,receipt,[cityId],receipt.reasonCode)
+              await saveReceipt(db,request,player.origin_world_id,digest(step),receipt,uuid(),now)
+              return receipt.committedRevision
+            }
             const { lines, production } = await catchUp(db, request, now, uuid, cityId, 'delivery')
             const changed = await db.query(`UPDATE teams SET status=CASE status WHEN 'idle' THEN 'marching' ELSE 'idle' END,
               revision=revision+1,updated_at=$5 WHERE world_id=$1 AND player_id=$2 AND city_id=$3 AND team_id=$4
@@ -150,11 +172,11 @@ export async function startLocalWorld(clock = adjustableClock(), draw?: (max: nu
           }
           if (step === 'daily') ms = Date.parse(resetSchedule(now).nextDailyReset) - now.getTime()
           else if (step === 'weekly') ms = Date.parse(resetSchedule(now, player.world_timezone).nextWeeklyReset) - now.getTime()
-          else if (step === 'training') {
+          else if (step === 'training' || step === 'treatment') {
             const { rows: [job] } = await db.query<{ ends_at: Date }>(
               `SELECT ends_at FROM city_jobs WHERE world_id=$1 AND player_id=$2 AND city_id=$3
-                AND kind='training' AND completed_at IS NULL AND started_at IS NOT NULL ORDER BY ends_at LIMIT 1`,
-              [worldId, playerId, cityId])
+                AND kind=$4 AND completed_at IS NULL AND started_at IS NOT NULL ORDER BY ends_at LIMIT 1`,
+              [worldId, playerId, cityId,step])
             if (!job) throw new Error('No active batch')
             ms = Math.max(0, job.ends_at.getTime() - now.getTime())
           } else ms = step
@@ -205,7 +227,7 @@ export async function startLocalWorld(clock = adjustableClock(), draw?: (max: nu
                 (SELECT completed_level FROM city_buildings WHERE world_id=$1 AND building_type='lumberyard') AS mill,
                 (SELECT config_version FROM worlds WHERE world_id=$1) AS version,
                 (SELECT json_object_agg(asset_key,balance) FROM asset_balances
-                  WHERE world_id=$1 AND bucket IN ('currency','manpower','standby')) AS balances,
+                  WHERE world_id=$1 AND bucket IN ('currency','manpower','standby','renown','item')) AS balances,
                 (SELECT weekly_manpower_purchased FROM cities WHERE world_id=$1 AND account_slot=1) AS purchased,
                 (SELECT last_manpower_reset_at FROM cities WHERE world_id=$1 AND account_slot=1) AS reset,
                 (SELECT food_consumption_per_minute FROM cities WHERE world_id=$1 AND account_slot=1) AS upkeep,
@@ -214,10 +236,14 @@ export async function startLocalWorld(clock = adjustableClock(), draw?: (max: nu
                   WHERE world_id=$1 AND kind='training' AND completed_at IS NULL) AS training,
                 (SELECT json_object_agg(kind,counts) FROM (SELECT kind, json_build_array(count(*),sum(line_count)) counts
                   FROM domain_events JOIN outbox USING(event_id,world_id) WHERE world_id=$1 GROUP BY kind) stats) AS audit,
+                (SELECT count(*)::int FROM main_quests WHERE world_id=$1 AND status='claimed') AS claimed,
+                (SELECT json_object_agg(unit_id,balance) FROM city_wounded WHERE world_id=$1) AS wounded,
+                (SELECT completed_level FROM city_buildings WHERE world_id=$1 AND building_type='shelter') AS shelter,
+                (SELECT count(*)::int FROM city_jobs WHERE world_id=$1 AND kind='treatment' AND completed_at IS NULL) AS healing,
                 current_setting('server_version') AS postgres`, [worldId])
       return { ...row, redis: (await redis.info('server')).match(/redis_version:([\d.]+)/)?.[1] }
     }
-    return { url: vite.resolvedUrls!.local[0]!, close, evidence, stock: () => stockGuest(pool, worldId, clock.now()) }
+    return { url: vite.resolvedUrls!.local[0]!, close, evidence, stock: (fieldsOnly = false) => stockGuest(pool, worldId, clock.now(), fieldsOnly) }
   } catch (error) {
     await close()
     throw error

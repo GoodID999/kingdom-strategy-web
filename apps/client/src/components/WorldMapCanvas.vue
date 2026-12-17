@@ -1,24 +1,36 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
-import type { WorldCell } from '@kingdom/shared'
-import { mapCopy as t, zhTW } from '../i18n/zh-TW'
+import type { WorldCell, QuestTarget } from '@kingdom/shared'
+import { mapCopy as t, questCopy as q, militaryCopy, zhTW } from '../i18n/zh-TW'
 import type { Rect } from '../pixi/asset-loader'
 import { cellDisplay, type Point, type Scale, type WorldData } from '../pixi/world-map-model'
 import type { mountWorld } from '../pixi/world-map-scene'
 import type { HudCity } from './hud/hud-model'
+import UnitPortrait from './modals/UnitPortrait.vue'
 import KsButton from './ui/KsButton.vue'
 import KsModal from './ui/KsModal.vue'
 
 const props = defineProps<{
   data: WorldData, cities: readonly HudCity[], home: Point, ruler: string, now: number, covered: boolean, refresh?: number
-  wake?: number
+  targets?: QuestTarget[], wake?: number
 }>()
 const emit = defineEmits<{
-  viewport: [view: Rect, scale: Scale], notify: [message: string], error: [reason: unknown]
+  inspectGold: [targetId: string], viewport: [view: Rect, scale: Scale], notify: [message: string], error: [reason: unknown]
 }>()
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
 const state = ref<'ready' | 'loading' | 'webgl' | 'error'>('loading')
 const selection = shallowRef<WorldCell>()
+const target = computed(() => props.targets?.find(t => t.targetId === selection.value?.target_id))
+const queued = shallowRef<QuestTarget>()
+watch([queued,state], ([point,status]) => {
+  if (point && status === 'ready' && scene) {
+    queued.value = undefined
+    void scene.inspect(point).catch(reason => emit('error',reason))
+  }
+})
+watch(() => selection.value?.target_id, id => {
+  if (id && selection.value?.kind === 'gold') emit('inspectGold',id)
+}, { flush: 'post' })
 const details = computed(() => selection.value && cellDisplay(selection.value, props.cities, props.now))
 const covered = computed(() => props.covered || !!selection.value)
 let scene: ReturnType<typeof mountWorld> | undefined
@@ -56,6 +68,7 @@ function close() {
   selection.value = undefined
 }
 defineExpose({
+  inspect: (point: QuestTarget) => { queued.value = point },
   locate: (point: Point, jump: boolean) => scene?.locate(point, jump),
   zoom: (scale: Scale) => scene?.zoom(scale),
 })
@@ -77,7 +90,17 @@ defineExpose({
         <dt>{{ t.owner }}</dt><dd>{{ ruler }}</dd>
         <dt>{{ t.type }}</dt><dd>{{ details.type }} {{ details.level }}</dd>
         <template v-if="selection.target_id">
-          <dt>{{ t.target }}</dt><dd>{{ selection.target_id }}</dd>
+          <template v-if="!target"><dt>{{ t.target }}</dt><dd>{{ selection.target_id }}</dd></template>
+          <dt>{{ q.guards }}</dt>
+          <dd class="guards">
+            <span v-for="(count,unit) in target?.guards" :key="unit">
+              <UnitPortrait :unit="unit" /> {{ militaryCopy.names[unit] }} · {{ militaryCopy.tabs[unit] }} × {{ count }}
+            </span>
+            <span v-if="!Object.keys(target?.guards ?? {}).length">{{ q.unavailable }}</span>
+          </dd>
+          <template v-if="selection.kind === 'gold'">
+            <dt>{{ q.gold }}</dt><dd>{{ target?.gold ?? q.unavailable }}</dd>
+          </template>
         </template>
         <dt>{{ t.remaining }}</dt><dd>{{ details.time }}</dd>
       </dl>
@@ -85,14 +108,15 @@ defineExpose({
       <template #actions>
         <KsButton @click="close">{{ t.back }}</KsButton>
         <KsButton disabled :title="t.lock">{{ t.scout }}</KsButton>
-        <KsButton disabled :title="t.lock">{{ t.occupy }}</KsButton>
-        <KsButton variant="primary" disabled :title="t.lock">{{ t.dispatch }}</KsButton>
+        <KsButton v-if="!target" disabled :title="t.lock">{{ t.occupy }}</KsButton>
+        <KsButton variant="primary" disabled :title="t.lock">{{ target?.kind === 'gold' ? q.attack : target?.kind === 'resource' ? q.occupy : t.dispatch }}</KsButton>
       </template>
     </KsModal>
   </div>
 </template>
 
 <style scoped>
+.guards span { display: flex; gap: 8px; align-items: center }
 .world, canvas, .world-error { width: 100%; height: 100% }
 canvas { display: block; touch-action: none; cursor: grab }
 canvas:active { cursor: grabbing }
