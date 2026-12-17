@@ -1,8 +1,12 @@
+import type { LocalStep } from '../apps/client/src/designer-panel.ts'
 import { resetSchedule } from '../apps/server/src/game-time.ts'
 import { activeConfig } from '../apps/server/src/balance.ts'
 import { lockSession } from '../apps/server/src/identity.ts'
-import { createSettlementService } from '../apps/server/src/settlement.ts'
-import { guarded } from '../apps/server/src/request-lock.ts'
+import { settleCityEvents } from '../apps/server/src/building-settlement.ts'
+import { readEconomies } from '../apps/server/src/economy.ts'
+import { catchUp } from '../apps/server/src/production.ts'
+import { createSettlementService, recordEvent } from '../apps/server/src/settlement.ts'
+import { digest, guarded, saveReceipt } from '../apps/server/src/request-lock.ts'
 import { once } from 'node:events'
 import { createServer } from 'vite'
 import { createAdmissions } from '../apps/server/src/admissions.ts'
@@ -17,6 +21,13 @@ type Game = ReturnType<typeof openConnections>['game']
 const ip = '127.0.0.1'
 const clock = new SystemGameClock()
 const uuid = createUuidV7(clock)
+
+export function seededDraw(seed: number) {
+  return (max: number) => {
+    seed = (1664525 * seed + 1013904223) >>> 0
+    return Math.floor(seed / 4294967296 * max)
+  }
+}
 
 export async function createTestWorld(pool: Game['pool']) {
   const id = uuid()
@@ -71,7 +82,7 @@ function adjustableClock() {
   return { now: () => new Date(system.now().getTime() + offset), advance: (ms: number) => { offset += ms } }
 }
 
-export async function startLocalWorld(clock = adjustableClock()) {
+export async function startLocalWorld(clock = adjustableClock(), draw?: (max: number) => number) {
   const config = postgresOptions(process.env)
   const local = ['localhost', ip, '::1', '[::1]']
   if (!local.includes(config.host ?? '') ||
@@ -84,7 +95,7 @@ export async function startLocalWorld(clock = adjustableClock()) {
   const admissions = createAdmissions(redis, clock)
   let ticket: string | undefined
   let vite: Awaited<ReturnType<typeof createServer>> | undefined
-  const app = createApp(clock, connections)
+  const app = createApp(clock, connections, undefined, undefined, draw)
   let created = false
   async function close() {
     try {
@@ -106,21 +117,39 @@ export async function startLocalWorld(clock = adjustableClock()) {
     let served = false
     const grant = createSettlementService(pool, redis, clock, () => [])
     const steps = new Set<string>()
-    app.post<{ Body: { worldId: string, playerId: string, cityId: string, step: number | 'weekly' | 'training',
+    app.post<{ Body: { worldId: string, playerId: string, cityId: string, step: LocalStep,
       requestId: string, expectedRevision: number } }>('/api/local-world/control', async (req, reply) => {
       const { step, cityId, playerId, expectedRevision, requestId } = req.body
       const sessionId = req.headers.authorization?.split('Bearer ')[1]
-      if (!sessionId || req.body.worldId !== worldId || ![0,300_000,3_600_000,'weekly','training'].includes(step) ||
+      if (!sessionId || req.body.worldId !== worldId || !(step && typeof step === 'object'
+          ? typeof step.formationId === 'string' : [0,300_000,3_600_000,'weekly','training','daily'].includes(step)) ||
           !requestId || !Number.isInteger(expectedRevision)) return reply.code(400).send({ error: 'INVALID_REQUEST' })
       const request = { worldId, playerId, expectedRevision, requestId, sessionId }
       if (step) {
-        await guarded(pool, redis, 'local-world:' + worldId, uuid(), connectRedis, async (db, acquire) => {
+        const revision = await guarded(pool, redis, 'local-world:' + worldId, uuid(), connectRedis, async (db, acquire) => {
           const player = await lockSession(db, request, clock, expectedRevision)
           await acquire()
-          if (steps.has(requestId)) return
+          if (steps.has(requestId)) return player.revision
           const now = clock.now()
           let ms: number
-          if (step === 'weekly') ms = Date.parse(resetSchedule(now, player.world_timezone).nextWeeklyReset) - now.getTime()
+          if (typeof step === 'object') {
+            await settleCityEvents(db, request, player, now, uuid, { cityId })
+            const { lines, production } = await catchUp(db, request, now, uuid, cityId, 'delivery')
+            const changed = await db.query(`UPDATE teams SET status=CASE status WHEN 'idle' THEN 'marching' ELSE 'idle' END,
+              revision=revision+1,updated_at=$5 WHERE world_id=$1 AND player_id=$2 AND city_id=$3 AND team_id=$4
+              AND status IN ('idle','marching') RETURNING status`, [worldId,playerId,cityId,step.formationId,now])
+            if (!changed.rowCount) throw new Error('Unknown test team')
+            const economy = (await readEconomies(db, request)).get(cityId)!
+            await db.query('UPDATE cities SET food_consumption_per_minute=$2 WHERE city_id=$1', [cityId,economy.consumption])
+            const receipt = { requestId, eventId: uuid(), reasonCode: 'LOCAL_MARCH', configVersion: player.config_version,
+              committedRevision: player.revision + 1, occurredAt: now.toISOString(), lines, production, cityId,
+              formationId: step.formationId, status: changed.rows[0].status }
+            await recordEvent(db, request, player.origin_world_id, receipt, [cityId], receipt.reasonCode)
+            await saveReceipt(db, request, player.origin_world_id, digest(step), receipt, uuid(), now)
+            return receipt.committedRevision
+          }
+          if (step === 'daily') ms = Date.parse(resetSchedule(now).nextDailyReset) - now.getTime()
+          else if (step === 'weekly') ms = Date.parse(resetSchedule(now, player.world_timezone).nextWeeklyReset) - now.getTime()
           else if (step === 'training') {
             const { rows: [job] } = await db.query<{ ends_at: Date }>(
               `SELECT ends_at FROM city_jobs WHERE world_id=$1 AND player_id=$2 AND city_id=$3
@@ -133,8 +162,9 @@ export async function startLocalWorld(clock = adjustableClock()) {
             [sessionId, ms])
           clock.advance(ms)
           steps.add(requestId)
+          return player.revision
         })
-        return { requestId, revision: expectedRevision }
+        return { requestId, revision }
       }
       const assets = await pool.query<{ asset_id: string }>(
         "SELECT asset_id FROM assets WHERE world_id=$1 AND player_id=$2 AND ((city_id=$3 AND bucket='resource') OR asset_key='gold')",

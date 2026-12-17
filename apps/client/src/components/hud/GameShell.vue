@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import type { UnitId } from '@kingdom/shared'
+import type { HeroState, UnitId } from '@kingdom/shared'
 import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { interpolate } from '../../i18n/interpolate'
 import { buildingCopy, militaryCopy, hudCopy as t } from '../../i18n/zh-TW'
 import { camera, previewWorld, type Scale, type WorldData } from '../../pixi/world-map-model'
 import type { Rect } from '../../pixi/asset-loader'
 import WorldMapCanvas from '../WorldMapCanvas.vue'
+import HeroModal from '../modals/HeroModal.vue'
+import FormationModal from '../modals/FormationModal.vue'
 import PlazaModal from '../modals/PlazaModal.vue'
 import BarracksModal from '../modals/BarracksModal.vue'
 import BuildingActionModal from '../modals/BuildingActionModal.vue'
@@ -39,6 +41,7 @@ const props = defineProps<{
   live?: boolean
   pending?: boolean
   message?: string
+  command?: HeroState
   prepareBuilding?: PrepareCityAction
 }>()
 const emit = defineEmits<{ select: [cityId: string], land: [], refreshStock: [], error: [reason: unknown] }>()
@@ -241,7 +244,13 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
     <BuildingActionModal v-else-if="site && prepareBuilding" :site="site" :city="city" :now="now"
       :completed="recent.some(row => row.id === site?.slotId)" :prepare="prepareBuilding" :pending="pending"
       @close="slot = undefined" @select="slot = $event" @cancelled="cancelled" />
-    <KsModal v-model="modalOpen" :title="t.destinations[destination]">
+    <HeroModal v-if="modalOpen && destination === 'heroes' && command && prepareBuilding"
+      :command="command" :city="city" :cities="cities" :gold="wallet.gold" :now="now" :pending="pending"
+      :prepare="prepareBuilding" @success="success" @close="modalOpen = false" />
+    <FormationModal v-else-if="modalOpen && destination === 'army' && command && prepareBuilding && city.military"
+      :command="command" :city="city" :pending="pending" :prepare="prepareBuilding"
+      @success="success" @close="modalOpen = false" />
+    <KsModal v-else v-model="modalOpen" :title="t.destinations[destination]">
       <div v-if="destination === 'shop'" class="wallet">
         <KsResourceBadge resource="gold" :value="wallet.gold">
           <template #icon><HudIcon name="gold" asset-id="ui.resource.gold" /></template>

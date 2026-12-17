@@ -1,5 +1,7 @@
 import { digest, guarded, readReceipt, saveReceipt } from './request-lock.ts'
-import type { GameClock } from '@kingdom/shared'
+import { changeHeroes, checkRoster, ensureRoster } from './heroes.ts'
+import { changeFormation, type FormationIntent } from './formations.ts'
+import type { GameClock, HeroAction } from '@kingdom/shared'
 import type { Redis } from 'ioredis'
 import type { Pool } from 'pg'
 import { CityActionError, type PlayerRequest } from './database.ts'
@@ -76,16 +78,30 @@ export function createGuestService(pool: Pool, redis: Redis, clock: GameClock, c
   }
 }
 
-type PlayerIntent = Exclude<MapIntent, { kind: 'hibernate' }> | Binding | BuildingIntent | MilitaryIntent | { kind: 'catchUp' }
+type PlayerIntent = Exclude<MapIntent, { kind: 'hibernate' }> | Binding | BuildingIntent | MilitaryIntent
+  | FormationIntent | Exclude<HeroAction, { kind: 'state' }> | { kind: 'catchUp' }
 type Operation =
   | { request: PlayerRequest, intent: PlayerIntent }
   | { request: OwnerRequest, intent: { kind: 'hibernate' }, policy: IdlePolicy }
 
 // Trusted server adapters supply field templates, verified identities and inactivity policy.
 export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
-  options: { connectRedis?: () => Promise<void>, landing?: 'cell-id' | 'row-major' } = {},
+  options: { connectRedis?: () => Promise<void>, landing?: 'cell-id' | 'row-major', draw?: (max: number) => number } = {},
 ) {
   const uuid = createUuidV7(clock)
+  async function heroState(request: PlayerRequest) {
+    const { worldId, playerId, requestId, expectedRevision } = request
+    const key = 'kingdom:request:' + digest([worldId, playerId, requestId])
+    return guarded(pool, redis, key, uuid(), options.connectRedis, async (db, acquire) => {
+      const player = await lockSession(db, request, clock, expectedRevision)
+      await acquire()
+      const now = clock.now()
+      await ensureRoster(db, request, player, now, uuid, options.draw)
+      return { requestId, revision: player.revision, serverNow: now.toISOString(),
+        snapshot: await readSnapshot(db, request, player, now) }
+    })
+  }
+
   async function execute(op: Operation) {
     const { request, intent } = op
     const { worldId, playerId, requestId, expectedRevision } = request
@@ -101,17 +117,20 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
       const previous = await readReceipt(db, request, hash)
       const building = intent.kind === 'construct' || intent.kind === 'upgrade' || intent.kind === 'cancel'
       const military = intent.kind === 'purchase-manpower' || intent.kind === 'enqueue'
-      const withSnapshot = building || military || intent.kind === 'catchUp'
-      if (!previous && player.revision !== expectedRevision) throw new StaleRevision(player.revision)
+      const heroes = intent.kind === 'recruit' || intent.kind === 'refresh'
+      const formation = intent.kind === 'create' || intent.kind === 'update' || intent.kind === 'disband'
+      const withSnapshot = heroes || formation || building || military || intent.kind === 'catchUp'
       const now = clock.now()
+      if (!previous && heroes) await checkRoster(db, request, player, now, intent.snapshotId)
+      if (!previous && player.revision !== expectedRevision) throw new StaleRevision(player.revision)
       if (previous) {
-        if (withSnapshot && !military) await settleCityEvents(db, request, player, now, uuid, 'view', acquire)
+        if (building || intent.kind === 'catchUp') await settleCityEvents(db, request, player, now, uuid, 'view', acquire)
         return { receipt: previous as Result, revision: player.revision,
           snapshot: withSnapshot ? await readSnapshot(db, request, player, now) : undefined }
       }
       await acquire()
-      const completed = intent.kind !== 'bind' && await settleCityEvents(db, request, player, now, uuid,
-        building || military ? intent : intent.kind === 'catchUp' ? 'catchUp' : 'map')
+      const completed = !heroes && intent.kind !== 'bind' && await settleCityEvents(db, request, player, now, uuid,
+        formation || building || military ? intent : intent.kind === 'catchUp' ? 'catchUp' : 'map')
       const result: Result = {
         eventId: uuid(), requestId, configVersion: player.config_version, committedRevision: player.revision + 1,
         reasonCode: intent.kind === 'catchUp' ? 'NATURAL_PRODUCTION' : intent.kind.toUpperCase(),
@@ -119,7 +138,16 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
       }
       let kind: string
       let cityIds: string[] = []
-      if (building || military) {
+      if (heroes) {
+        const change = await changeHeroes(db, request, player, intent, now, uuid, options.draw)
+        Object.assign(result, change)
+        kind = change.reasonCode
+      } else if (formation) {
+        const change = await changeFormation(db, request, player.origin_world_id, intent, now, uuid)
+        Object.assign(result, change)
+        cityIds = [intent.cityId]
+        kind = change.reasonCode
+      } else if (building || military) {
         kind = military ? (intent.kind === 'enqueue' ? 'TRAINING_ENQUEUED' : 'MANPOWER_PURCHASED')
           : intent.kind === 'cancel' ? 'BUILDING_CANCELLED' : 'BUILDING_STARTED'
         try {
@@ -154,7 +182,16 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
       if (player.expires_at && player.expires_at <= clock.now()) throw new Error('Invalid session')
       await recordEvent(db, request, player.origin_world_id, result, cityIds, kind)
       await saveReceipt(db, request, player.origin_world_id, hash, result, uuid(), now)
-      return { receipt: result, revision: result.committedRevision,
+      let revision = result.committedRevision
+      if (kind === 'FORMATION_CREATED' || kind === 'FORMATION_UPDATED') {
+        // B11 can consume a single saved event without replaying either side of the troop transfer.
+        const saved = { ...request, requestId: 'saved/' + result.eventId, expectedRevision: revision }
+        const event = { ...result, requestId: saved.requestId, eventId: uuid(), causeEventId: result.eventId,
+          reasonCode: 'FORMATION_SAVED', operation: kind, lines: [], committedRevision: ++revision }
+        await recordEvent(db, saved, player.origin_world_id, event, [], event.reasonCode)
+        await saveReceipt(db, saved, player.origin_world_id, digest(saved.requestId), event, uuid(), now)
+      }
+      return { receipt: result, revision,
         snapshot: withSnapshot ? await readSnapshot(db, request, player, now) : undefined }
     })
     if (outcome.error) throw outcome.error
@@ -162,6 +199,7 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
   }
 
   return {
+    heroState,
     async submit(op: Operation) {
       const { receipt, revision, snapshot } = await execute(structuredClone(op))
       return { ...receipt, revision, snapshot, ...(snapshot && { serverNow: clock.now().toISOString() }) }

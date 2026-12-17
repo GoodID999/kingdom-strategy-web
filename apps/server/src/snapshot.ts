@@ -1,3 +1,4 @@
+import { readCommand } from './heroes.ts'
 import { trainingQueue } from './military.ts'
 import { resetSchedule } from './game-time.ts'
 import type { PlayerSnapshot } from '@kingdom/shared'
@@ -72,5 +73,5 @@ export async function readSnapshot(db: PoolClient, owner: { worldId: string, pla
   })
   return { configVersion: config.configVersion, level: player.level,
     nextRenown: config.rules.lordLevels[player.level]?.renown, constructionSlots: config.rules.opening.constructionSlots,
-    cities, balances, jobs }
+    cities, balances, jobs, command: await readCommand(db, owner, player.world_timezone, now) }
 }

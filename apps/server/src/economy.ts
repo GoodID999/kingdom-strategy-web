@@ -32,7 +32,8 @@ export async function readEconomies(db: PoolClient, owner: Owner) {
                FROM city_buildings b WHERE b.city_id=c.city_id) AS buildings,
             (SELECT json_agg(json_build_object('id',asset_key,'count',balance::text))
                FROM asset_balances a WHERE a.world_id=c.world_id AND a.player_id=c.player_id
-                AND a.city_id=c.city_id AND bucket IN ('standby','formation') AND balance>0) AS troops
+                AND a.city_id=c.city_id AND balance>0 AND (bucket='standby' OR
+                  (bucket='formation' AND EXISTS (SELECT 1 FROM teams t WHERE t.team_id=a.team_id AND t.status='idle')))) AS troops
        FROM cities c WHERE c.world_id=$1 AND c.player_id=$2`, [owner.worldId, owner.playerId])
   return new Map(rows.filter(row => row.buildings).map(row => [row.city_id, {
     ...economy(row.buildings, row.troops ?? []), debt: BigInt(row.debt),

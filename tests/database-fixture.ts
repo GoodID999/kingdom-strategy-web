@@ -73,8 +73,8 @@ export async function fixture() {
       `INSERT INTO player_sessions (session_id, world_id, origin_world_id, player_id, expires_at, updated_at)
        VALUES ($1,$2,$2,$3,$4,$5)`, [sessionId, worldId, playerId, expires, now])
     await db.query(
-      `INSERT INTO teams (team_id, world_id, origin_world_id, player_id, city_id, updated_at)
-       VALUES ($1,$2,$2,$3,$4,$5)`, [team, worldId, playerId, first, now])
+      `INSERT INTO teams (team_id, world_id, origin_world_id, player_id, city_id, capacity, updated_at)
+       VALUES ($1,$2,$2,$3,$4,8,$5)`, [team, worldId, playerId, first, now])
   })
 
   async function asset(bucket: string, key: string, city: string | null = null, teamId: string | null = null) {

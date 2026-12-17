@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { activeConfig } from './balance.ts'
-import type { GameClock, UnitId } from '@kingdom/shared'
+import type { GameClock, Troops, UnitId } from '@kingdom/shared'
 import { createAdmissions } from './admissions.ts'
 import type { openConnections } from './connections.ts'
 import { CityActionError, inTransaction, readWorld, type PlayerRequest } from './database.ts'
@@ -24,8 +24,8 @@ const owner = { ...common, playerId: id }
 const coordinate = { type: 'integer', minimum: -2147483648, maximum: 2147483647 }
 const extent = { type: 'integer', minimum: 1, maximum: 1024 }
 
-function schema(properties: Record<string, unknown>) {
-  return { schema: { body: { type: 'object', additionalProperties: false, required: Object.keys(properties),
+function schema(properties: Record<string, unknown>, required = Object.keys(properties)) {
+  return { schema: { body: { type: 'object', additionalProperties: false, required,
     properties } }, bodyLimit: 4096 }
 }
 
@@ -51,11 +51,11 @@ const failures = new Map<string, [number, string]>([
 
 export function registerGameApi(
   api: FastifyInstance, game: ReturnType<typeof openConnections>['game'], clock: GameClock,
-  policy: ReturnType<typeof worldPolicy>,
+  policy: ReturnType<typeof worldPolicy>, draw?: (max: number) => number,
 ) {
   const { pool, redis, connectRedis } = game
   const admissions = createAdmissions(redis, clock)
-  const commands = createWorldCommands(pool, redis, clock, { connectRedis, landing: policy.landing })
+  const commands = createWorldCommands(pool, redis, clock, { connectRedis, landing: policy.landing, draw })
   api.addHook('onRequest', async (_req, reply) => { reply.header('Cache-Control', 'no-store') })
   api.setErrorHandler((error, _request, reply) => {
     if (error instanceof CityActionError) return reply.code(409).send({ error: error.message })
@@ -131,6 +131,33 @@ export function registerGameApi(
     citySchema({ quantity, unitId: { type: 'string', enum: activeConfig.rules.units.map(u => u.id) } }),
     async req => commands.submit({ request: player(req),
       intent: { kind: 'enqueue', cityId: req.params.cityId, quantity: req.body.quantity, unitId: req.body.unitId } }))
+
+  api.post<{ Body: Owner }>('/heroes/state', schema(owner), async req => commands.heroState(player(req)))
+  api.post<{ Body: Owner & { snapshotId: string } }>('/heroes/refresh', schema({ ...owner, snapshotId: id }),
+    async req => commands.submit({ request: player(req), intent: { kind: 'refresh', snapshotId: req.body.snapshotId } }))
+  api.post<{ Body: Owner & { snapshotId: string, slotIndex: number } }>('/heroes/recruit',
+    schema({ ...owner, snapshotId: id, slotIndex: { ...revision, maximum: activeConfig.rules.heroes.roster - 1 } }),
+    async req => commands.submit({ request: player(req),
+      intent: { kind: 'recruit', snapshotId: req.body.snapshotId, slotIndex: req.body.slotIndex } }))
+
+  const formations = '/cities/:cityId/formations/'
+  const heroId = { anyOf: [id, { type: 'null' }] }
+  const troops = { type: 'object', additionalProperties: false,
+    properties: Object.fromEntries(activeConfig.rules.units.map(unit => [unit.id, revision])) }
+  api.post<Route<{ heroId: string | null, troops: Troops }>>(formations + 'create', citySchema({ heroId, troops }),
+    async req => commands.submit({ request: player(req),
+      intent: { kind: 'create', cityId: req.params.cityId, heroId: req.body.heroId, troops: req.body.troops } }))
+  type TeamRoute<T> = { Body: Owner & T, Params: { cityId: string, formationId: string } }
+  const params = { type: 'object', required: ['cityId','formationId'], properties: { cityId: id, formationId: id } }
+  const update = schema({ ...owner, troops, heroId }, [...Object.keys(owner), 'troops'])
+  const disband = schema(owner)
+  api.post<TeamRoute<{ heroId?: string | null, troops: Troops }>>(formations + ':formationId/update',
+    { ...update, schema: { ...update.schema, params } }, async req => commands.submit({ request: player(req),
+      intent: { kind: 'update', ...req.params, troops: req.body.troops,
+        ...('heroId' in req.body && { heroId: req.body.heroId }) } }))
+  api.post<TeamRoute<unknown>>(formations + ':formationId/disband',
+    { ...disband, schema: { ...disband.schema, params } }, async req => commands.submit({
+      request: player(req), intent: { kind: 'disband', ...req.params } }))
 
   api.post<{ Body: Owner }>('/offline/catch-up', schema(owner),
     async req => commands.submit({ request: player(req), intent: { kind: 'catchUp' } }))

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, ref } from 'vue'
+import type { LocalStep } from '../designer-panel'
 import { assetUrl } from '../assets'
 import { showcaseCopy as t, zhTW } from '../i18n/zh-TW'
 import HudIcon from './hud/HudIcon.vue'
@@ -17,7 +18,7 @@ import KsToastStack from './ui/KsToastStack.vue'
 import type { UiState } from './ui/ui-state'
 
 defineProps<{ connection: string, lastSync: string, now: number }>()
-defineEmits<{ city: [], disconnect: [], wake: [], advance: [milliseconds: number | 'weekly' | 'training'] }>()
+defineEmits<{ city: [], disconnect: [], wake: [], advance: [milliseconds: LocalStep] }>()
 
 const Designer = import.meta.env.DEV && import.meta.env.VITE_ENABLE_DESIGNER_DEBUG === 'true'
   ? defineAsyncComponent(() => import('./DesignerDebugDrawer.vue')) : undefined

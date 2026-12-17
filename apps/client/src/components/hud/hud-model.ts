@@ -1,4 +1,4 @@
-import type { BuildingAction, BuildingSite, MilitaryAction, MilitaryState } from '@kingdom/shared'
+import type { BuildingAction, HeroAction, FormationAction, BuildingSite, MilitaryAction, MilitaryState } from '@kingdom/shared'
 import { hudCopy as t, zhTW } from '../../i18n/zh-TW'
 import { interpolate } from '../../i18n/interpolate'
 
@@ -17,7 +17,7 @@ export interface HudRuler {
   nextPrestige?: number | null
 }
 
-export type PrepareCityAction = (cityId: string, action: BuildingAction | MilitaryAction) => () => Promise<void>
+export type PrepareCityAction = (cityId: string, action: BuildingAction | MilitaryAction | HeroAction | FormationAction) => () => Promise<void>
 
 export interface QueueJob {
   slotId?: string

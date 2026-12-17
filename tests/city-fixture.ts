@@ -4,9 +4,9 @@ import { openConnections } from '../apps/server/src/connections.ts'
 import { createGuestService } from '../apps/server/src/world-commands.ts'
 import { createSettlementService } from '../apps/server/src/settlement.ts'
 import { clock, pool, redis, testDatabase, uuid } from './database-fixture.ts'
-import { createTestWorld } from './local-world.ts'
+import { createTestWorld, seededDraw } from './local-world.ts'
 
-export const app = createApp(clock, openConnections(process.env, testDatabase))
+export const app = createApp(clock, openConnections(process.env, testDatabase), undefined, undefined, seededDraw(42))
 afterAll(() => app.close())
 
 export async function start(worldId?: string) {

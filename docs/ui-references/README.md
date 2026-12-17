@@ -1,6 +1,6 @@
 # Phase 2／3 拍板 UI 參考圖
 
-來源根目錄為設計庫的 `ui-confirmed/`。WO-006 一次核准前 12 張，WO-006B 一次核准接續 2 張，WO-010 一次核准接續 7 張，WO-011 一次核准末 11 張，共 32 張。圖檔僅供設計比對。
+來源根目錄為設計庫的 `ui-confirmed/`。WO-006 一次核准前 12 張，WO-006B 一次核准接續 2 張，WO-010 一次核准接續 7 張，WO-011 與 WO-012 各一次核准 11 張，共 43 張。圖檔僅供設計比對。
 
 內城與世界地圖 HUD 排版分別以 [castle-layout-master.png](hud/castle-layout-master.png) 和 [world-map-layout-master.png](hud/world-map-layout-master.png) 為唯一最高權威。其他圖補充元件狀態與場景細節。
 
@@ -38,3 +38,14 @@
 | [modals/barracks-training-completed.png](modals/barracks-training-completed.png) | `city-ui-version-c-v10-pc-barracks/15-pc-barracks-training-completed-queue-labels.png` | `464a7ad2ea93ad5d5b849a6fa1ed13fc868a55f69bedc93640b0c95247b13387` | WO-011 · 訓練完成 |
 | [modals/manpower-purchase-toast.png](modals/manpower-purchase-toast.png) | `player-feedback-revisions-v1/11-manpower-purchase-toast.png` | `efc2720bd4bb6f1a2e286809604b6e0ed3f874307d09cd222d25c100f0234b36` | WO-011 · 購買成功提示 |
 | [modals/training-finished-toast.png](modals/training-finished-toast.png) | `player-feedback-revisions-v1/12-training-finished-toast.png` | `decd03234dbf1e749cb248f72115afc0685e4ee885e50b758004b6e157bee558` | WO-011 · 交付提示 |
+| [modals/hero-recruit-desktop.png](modals/hero-recruit-desktop.png) | `city-ui-version-c-v3-desktop/01-ordinary-heroes-desktop-h3.png` | `8d05e79897436395de2839365af5522c01d34e9f7ea2a92817a5838039c128cd` | WO-012 · 普通招募十人預覽 |
+| [modals/hero-roster-equipment.png](modals/hero-roster-equipment.png) | `city-heroes-component-v5/02-h3-roster-equipment-operations.png` | `5df4cd1021e75868a8ae7987bca66d535c5d06f345cea01c3554ff236e80e349` | WO-012 · 英雄名冊及裝備 |
+| [modals/hero-preview-ten-slots.png](modals/hero-preview-ten-slots.png) | `city-heroes-component-v7/01-h3-preview-ten-slots.png` | `a47b6ef6879e8cc0c0c140ad82395075e393b2bba6830ae8327e1e2643df2ffc` | WO-012 · 候選十格技能 |
+| [modals/hero-my-ten-slots.png](modals/hero-my-ten-slots.png) | `city-heroes-component-v7/02-my-heroes-three-of-ten.png` | `44f413624f7bc6054fcfcc2d300ffb2e12e8ceee36a546f7cc0960c88a973448` | WO-012 · 我的英雄十格技能 |
+| [modals/hero-skill-tooltip.png](modals/hero-skill-tooltip.png) | `city-heroes-component-v7/03-ten-slots-skill-open.png` | `9969d1160b13f9a05622f49b6eb3d44d8ef8d36c788fb9a49a114a1b821d209d` | WO-012 · 技能說明泡泡 |
+| [modals/formation-role-labels.png](modals/formation-role-labels.png) | `city-ui-version-c-v11-pc-troop-formation/10-pc-troop-formation-role-labels-and-portrait-frames.png` | `35f734da4c82e39e73fd259fd3d828cbd4d779f70e6d1228e51ea884dfd0d4ce` | WO-012 · 定位與頭像框 |
+| [modals/formation-existing-team.png](modals/formation-existing-team.png) | `city-ui-version-c-v11-pc-troop-formation/15-pc-troop-formation-existing-team-capacity-bars.png` | `88120b09285cc5f79e1c28aa862faedd43fdae3ceafc9f3ee598ab4e9b7ad5c7` | WO-012 · 編隊容量 |
+| [modals/formation-marching-readonly.png](modals/formation-marching-readonly.png) | `city-ui-version-c-v11-pc-troop-formation/24-pc-troop-formation-marching-readonly.png` | `f6f73e2ba93d415e8ab7f1b66f2833d7d50c1f0f47ecb873894f175755c0559e` | WO-012 · 行軍唯讀 |
+| [modals/formation-disband-confirm.png](modals/formation-disband-confirm.png) | `city-ui-version-c-v11-pc-troop-formation/28-pc-troop-formation-disband-confirmation.png` | `6dcac167223cc3a31dc4120b52d51a7fff211da2969d8ddf9b0ccedfbd72c33b` | WO-012 · 解散確認 |
+| [modals/formation-leaderless-team.png](modals/formation-leaderless-team.png) | `city-ui-version-c-v11-pc-troop-formation/31-pc-troop-formation-existing-leaderless-team.png` | `5f7507f4943024c627413d0b4f246f35e5aa1a8ac7db60401ff6a8843f26091c` | WO-012 · 無英雄隊伍 |
+| [modals/formation-unassigned-hero-draft.png](modals/formation-unassigned-hero-draft.png) | `city-ui-version-c-v11-pc-troop-formation/40-pc-troop-formation-select-unassigned-hero-draft.png` | `8f4b27c5bb22c9b94a39413f868718e566bc679a85f7fe7bf6a47df6df326d77` | WO-012 · 可用英雄草稿 |

@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
-import type { BuildingAction, MilitaryAction, PlayerSnapshot, WorldCell, WorldConfig } from '@kingdom/shared'
+import type { BuildingAction, MilitaryAction, HeroAction, FormationAction, PlayerSnapshot, WorldCell, WorldConfig } from '@kingdom/shared'
+import type { LocalStep } from '../designer-panel'
 import { camera, WorldData } from '../pixi/world-map-model'
 import { buildingCopy, militaryCopy, hudCopy, mapCopy, zhTW } from '../i18n/zh-TW'
 import { interpolate } from '../i18n/interpolate'
@@ -74,7 +75,7 @@ function project(snapshot: PlayerSnapshot, playerId: string) {
       consumptionPerMinute: Number(city.consumptionPerMinute), queues, effects: [],
     }
   })
-  return { ruler, cities, wallet: { gold: shared('gold'), gem: shared('premium') } }
+  return { command: snapshot.command, ruler, cities, wallet: { gold: shared('gold'), gem: shared('premium') } }
 }
 
 export function createGameClient(storage: StoragePort = sessionStorage, getGrant = pageGrant, send = fetch) {
@@ -117,14 +118,20 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
     if (session && revision > session.expectedRevision) save({ ...session, expectedRevision: revision })
   }
 
-  function prepare(cityId: string, action: BuildingAction | MilitaryAction) {
+  function prepare(cityId: string, action: BuildingAction | MilitaryAction | HeroAction | FormationAction) {
     if (!session) throw new GameError('INVALID_SESSION')
-    const { kind, ...fields } = action
+    const { kind, ...payload } = action
+    const { formationId, ...fields } = { formationId: undefined, ...payload }
     const { expectedRevision } = session
+    const city = 'cities/' + cityId + '/'
+    let route: string
+    if (kind === 'recruit' || kind === 'refresh' || kind === 'state') route = 'heroes/' + kind
+    else if (kind === 'create') route = city + 'formations/create'
+    else if (formationId) route = city + 'formations/' + formationId + '/' + kind
+    else route = city + (kind === 'enqueue' ? 'training/' : kind === 'purchase-manpower' ? 'plaza/' : 'buildings/') + kind
     const requestId = crypto.randomUUID()
     return async (signal: AbortSignal) => {
-      const path = kind === 'enqueue' ? 'training/' : kind === 'purchase-manpower' ? 'plaza/' : 'buildings/'
-      const result = await post<Check>('cities/' + cityId + '/' + path + kind,
+      const result = await post<Check>(route,
         { ...fields, expectedRevision }, signal, undefined, requestId)
       accept(result.revision)
       return { ...project(result.snapshot, session!.playerId), timestamp: Date.parse(result.serverNow),
@@ -133,7 +140,7 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
   }
 
   const localControl = import.meta.env.DEV && import.meta.env.VITE_LOCAL_WORLD === 'true'
-    ? async (cityId: string, step: number | 'weekly' | 'training', signal: AbortSignal) => {
+    ? async (cityId: string, step: LocalStep, signal: AbortSignal) => {
       const result = await post<Receipt>('local-world/control', { cityId, step }, signal)
       accept(result.revision)
     } : undefined

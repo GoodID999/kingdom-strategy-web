@@ -33,7 +33,7 @@ it('uses the approved guild terminology in client source and the localized dicti
   expect(await readFile(join(src, 'i18n/zh-TW.ts'), 'utf8')).toContain('公會')
 })
 
-it('locks the WO-011 reference directory to the 32 approved PNG files and their recorded digests', async () => {
+it('locks the WO-012 reference directory to the 43 approved PNG files and their recorded digests', async () => {
   const root = 'docs/ui-references'
   const expected = [
     'README.md',
@@ -48,6 +48,17 @@ it('locks the WO-011 reference directory to the 32 approved PNG files and their 
     'modals/barracks-training-completed.png',
     'modals/manpower-purchase-toast.png',
     'modals/training-finished-toast.png',
+    'modals/hero-recruit-desktop.png',
+    'modals/hero-roster-equipment.png',
+    'modals/hero-preview-ten-slots.png',
+    'modals/hero-my-ten-slots.png',
+    'modals/hero-skill-tooltip.png',
+    'modals/formation-role-labels.png',
+    'modals/formation-existing-team.png',
+    'modals/formation-marching-readonly.png',
+    'modals/formation-disband-confirm.png',
+    'modals/formation-leaderless-team.png',
+    'modals/formation-unassigned-hero-draft.png',
     'modals/building-site.png',
     'modals/sawmill-upgrade-requirements.png',
     'modals/sawmill-upgrade-ready.png',
@@ -70,7 +81,9 @@ it('locks the WO-011 reference directory to the 32 approved PNG files and their 
   const readme = await readFile(join(root, 'README.md'), 'utf8')
   expect(readme).toContain('WO-006B')
   const rows = readme.split('\n').filter(line => line.startsWith('| ['))
-  expect(rows).toHaveLength(32)
+  expect(rows).toHaveLength(43)
+  expect(readme).toContain('WO-012')
+  expect(readme).not.toMatch(/hero-bag|equipment-bag-later|city-ui-version-c-v[12][/-]|landscape/)
   expect(readme).toContain('WO-011')
   expect(readme).not.toMatch(/city-barracks-ui-v[34]/)
   expect(readme).toContain('WO-010')
@@ -78,7 +91,7 @@ it('locks the WO-011 reference directory to the 32 approved PNG files and their 
   // Pin destination, approved source and digest independently of the descriptive text.
   const approved = rows.map(line => line.split(' | ').slice(0, 3).join(' | ')).sort().join('\n')
   expect(createHash('sha256').update(approved).digest('hex'))
-    .toBe('d91c4a8c1c533c05c7a57852e4f79292ac90898cd1418166f07cae4a214a5c07')
+    .toBe('883b89d427ba2b64fc69701b583e0d6a8a521b39bd9730b81da423986a770949')
   for (const file of expected.filter(path => path.endsWith('.png'))) {
     const bytes = await readFile(join(root, file))
     expect(bytes.subarray(0, 8).toString('hex'), file).toBe('89504e470d0a1a0a')
@@ -158,7 +171,7 @@ it('physically removes showcase and debug code and exclusive copy from client di
   const sharedCopy = JSON.stringify([zhTW, hudCopy, buildingCopy, designerCopy])
   const showcaseLabels = Object.values(showcaseCopy).filter(label => /\p{Script=Han}/u.test(label) && !sharedCopy.includes(label))
   const excluded = [
-    marker, 'local-world/control', 'LOCAL_GRANT', 'designer-controls', 'designer--hud', 'DesignerDebugDrawer', 'designer-panel',
+    marker, 'LOCAL_MARCH', 'simulateMarch', 'local-world/control', 'LOCAL_GRANT', 'designer-controls', 'designer--hud', 'DesignerDebugDrawer', 'designer-panel',
     'city-count', 'onCityCount', 'onGrant', 'onClearQueues', 'onDisconnect', 'onAdvance',
     'DesignSystemShowcase', 'showcase__', 'RightQueueDrawer', 'queue-drawer', ...showcaseLabels, ...labels,
   ]

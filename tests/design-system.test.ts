@@ -1,3 +1,6 @@
+import type { HeroState } from '@kingdom/shared'
+import HeroModal from '../apps/client/src/components/modals/HeroModal.vue'
+import FormationModal from '../apps/client/src/components/modals/FormationModal.vue'
 import PlazaModal from '../apps/client/src/components/modals/PlazaModal.vue'
 import BarracksModal from '../apps/client/src/components/modals/BarracksModal.vue'
 import BuildingActionModal from '../apps/client/src/components/modals/BuildingActionModal.vue'
@@ -26,7 +29,7 @@ import { createHudClock } from '../apps/client/src/hud-clock.ts'
 import { formatCompactNumber, formatDuration, formatFullNumber, truncateDisplayName } from '../apps/client/src/display-format.ts'
 import { nextPreviewReset } from '../apps/client/src/designer-panel.ts'
 import { interpolate } from '../apps/client/src/i18n/interpolate.ts'
-import { militaryCopy, hudCopy, zhTW as t } from '../apps/client/src/i18n/zh-TW.ts'
+import { commandCopy, militaryCopy, hudCopy, zhTW as t } from '../apps/client/src/i18n/zh-TW.ts'
 
 vi.mock('@kingdom/shared/asset-manifest.json', async importOriginal => {
   const { default: manifest } = await importOriginal<{ default: typeof assetManifest }>()
@@ -94,6 +97,12 @@ const teleportBody = node('body')
 const renderer = createRenderer<HostNode, HostNode>({
   createElement: tag => tag === 'canvas' && typeof document !== 'undefined'
     ? Object.assign(mockCityCanvas(), node(tag)) : node(tag),
+  insertStaticContent(html, parent, anchor) {
+    const element = node('#static', html)
+    element.parent = parent
+    parent.children.splice(anchor ? parent.children.indexOf(anchor) : parent.children.length, 0, element)
+    return [element, element]
+  },
   createText: text => node('#text', text),
   createComment: text => node('#comment', text),
   querySelector: () => teleportBody,
@@ -1073,6 +1082,142 @@ it('routes the castle shortcut to training and notifies the next delivery once',
     await nextTick()
     expect(content(teleportBody)).toContain('待命 2 名')
     expect(content(byClass(teleportBody, 'ks-toast')[0]!)).toBe(militaryCopy.delivered)
+  } finally {
+    app.unmount()
+    host.dispose()
+  }
+})
+
+function commandState(cityId: string) {
+  const profile = { template: 'ORD_VANGUARD_03', role: 'vanguard' as const, name: 'H1', attack: 9, defense: 6,
+    administration: 6, command: 26, capacity: 26,
+    skills: [{ ...activeConfig.skill('attack',1), source: 'innate' as const }, ...Array(9).fill(null)] }
+  return reactive<HeroState>({
+    maxLevel: 60, invitations: 0, leaderlessCapacity: 8,
+    roster: { snapshotId: 'daily', dayKey: '2026-12-17', bracketId: 'ORD_L1', nextReset: '2026-12-17T16:00:00Z',
+      slots: Array.from({ length: 10 }, (_,i) => ({ ...profile, candidateId: String(i), gold: 8000, qualified: true })) },
+    heroes: [{ ...profile, heroId: 'h', level: 1, xp: 0, equipment: Array(8).fill(null) }],
+    formations: [
+      { formationId: 'a', cityId, heroId: 'h', capacity: 26, troops: { infantry: 3 }, status: 'idle' },
+      { formationId: 'b', cityId, heroId: null, capacity: 8, troops: { infantry: 1 }, status: 'marching' },
+    ],
+  })
+}
+
+it('shows ten slots and eight sockets, previews a daily offer and retries the original hire only', async () => {
+  const host = installCityHost()
+  const city = militaryCity(), command = commandState(city.id), gold = ref(1000)
+  const operation = vi.fn().mockRejectedValueOnce(new TypeError('Network')).mockResolvedValue(undefined)
+  const prepare = vi.fn(() => operation), success = vi.fn()
+  const app = renderer.createApp({ render: () => h(HeroModal, {
+    city, cities: [city], now: 0, command, gold: gold.value, prepare, onSuccess: success,
+  }) })
+  app.mount(node('root'))
+  try {
+    await nextTick()
+    const tabs = elements(teleportBody).filter(n => n.props.role === 'tab')
+    expect(tabs[0]!.props['aria-selected']).toBe(true)
+    expect(content(tabs[0]!)).toContain(commandCopy.mine)
+    expect(content(teleportBody)).toContain(commandCopy.assigned)
+    expect(byClass(teleportBody,'skill')).toHaveLength(10)
+    expect(byClass(byClass(teleportBody,'equipment')[0]!,'ks-item-slot')).toHaveLength(8)
+    press(tabs[1]!)
+    await nextTick()
+    expect(byClass(teleportBody,'candidate')).toHaveLength(10)
+    expect(byClass(teleportBody,'skill')).toHaveLength(10)
+    expect(content(byClass(teleportBody,'short')[0]!)).toContain('8,000')
+    expect(byClass(teleportBody,'recruit')[0]!.props.disabled).toBe(true)
+    press(byClass(teleportBody,'skill')[0]!)
+    await nextTick()
+    expect(content(byClass(teleportBody,'bubble')[0]!)).toContain('+3')
+    gold.value = 9000
+    await nextTick()
+    press(byClass(teleportBody,'recruit')[0]!)
+    await vi.waitFor(() => expect(content(teleportBody)).toContain(t.ui.safeRetry))
+    press(buttonWith(teleportBody,t.ui.safeRetry))
+    await vi.waitFor(() => expect(success).toHaveBeenCalledWith(commandCopy.recruited))
+    expect(operation).toHaveBeenCalledTimes(2)
+    expect(prepare).toHaveBeenCalledExactlyOnceWith(city.id,{ kind: 'recruit', snapshotId: 'daily', slotIndex: 0 })
+  } finally {
+    app.unmount()
+    host.dispose()
+  }
+})
+
+it('locks an existing commander, confirms disband and exposes a read-only marching team', async () => {
+  const host = installCityHost()
+  const city = militaryCity(), command = commandState(city.id)
+  const prepare = vi.fn(() => vi.fn().mockResolvedValue(undefined))
+  const app = renderer.createApp({ render: () => h(FormationModal, { city, command, prepare }) })
+  app.mount(node('root'))
+  try {
+    await nextTick()
+    expect(content(teleportBody)).toContain(commandCopy.fixed)
+    expect(byClass(teleportBody,'choices')).toHaveLength(0)
+    press(byClass(teleportBody,'disband')[0]!)
+    await nextTick()
+    expect(content(teleportBody)).toContain(commandCopy.returned)
+    expect(prepare).not.toHaveBeenCalled()
+    press(buttonWith(teleportBody,commandCopy.cancel))
+    await nextTick()
+    press(byClass(teleportBody,'team')[1]!)
+    await nextTick()
+    expect(content(teleportBody)).toContain(commandCopy.readOnly)
+    expect(byClass(teleportBody,'disband')[0]!.props.disabled).toBe(true)
+    expect(byClass(teleportBody,'save-team')[0]!.props.disabled).toBe(true)
+    expect(elements(teleportBody).some(n => n.tag === 'input')).toBe(false)
+    press(byClass(teleportBody,'team')[0]!)
+    await nextTick()
+    press(byClass(teleportBody,'disband')[0]!)
+    await nextTick()
+    press(byClass(teleportBody,'confirm-disband')[0]!)
+    expect(prepare).toHaveBeenCalledExactlyOnceWith(city.id,{ kind: 'disband', formationId: 'a' })
+  } finally {
+    app.unmount()
+    host.dispose()
+  }
+})
+
+it('guards switching and closing dirty drafts, retaining the save intent through a lost response', async () => {
+  const host = installCityHost()
+  const city = militaryCity(), command = commandState(city.id)
+  const operation = vi.fn().mockRejectedValueOnce(new TypeError('Network')).mockResolvedValue(undefined)
+  const prepare = vi.fn(() => operation), close = vi.fn()
+  const app = renderer.createApp({ render: () => h(FormationModal, { city, command, prepare, onClose: close }) })
+  app.mount(node('root'))
+  const modify = () => {
+    const input = elements(teleportBody).find(n => n.tag === 'input' && n.props.type === 'number')!
+    const change = input.props.onInput as (event: unknown) => void
+    change({ target: { valueAsNumber: 2 } })
+  }
+  try {
+    await nextTick()
+    modify()
+    await nextTick()
+    press(byClass(teleportBody,'team')[1]!)
+    await nextTick()
+    for (const choice of [commandCopy.stay,commandCopy.discard,commandCopy.save]) expect(buttonWith(teleportBody,choice)).toBeDefined()
+    press(buttonWith(teleportBody,commandCopy.stay))
+    await nextTick()
+    expect(byClass(teleportBody,'save-team')[0]!.props.disabled).toBe(false)
+    press(byClass(teleportBody,'team')[1]!)
+    await nextTick()
+    press(buttonWith(teleportBody,commandCopy.discard))
+    await nextTick()
+    expect(prepare).not.toHaveBeenCalled()
+    press(byClass(teleportBody,'team')[0]!)
+    await nextTick()
+    modify()
+    await nextTick()
+    press(byClass(teleportBody,'ks-modal__close')[0]!)
+    await nextTick()
+    expect(close).not.toHaveBeenCalled()
+    press(buttonWith(teleportBody,commandCopy.save))
+    await vi.waitFor(() => expect(content(teleportBody)).toContain(t.ui.safeRetry))
+    press(buttonWith(teleportBody,t.ui.safeRetry))
+    await vi.waitFor(() => expect(close).toHaveBeenCalledOnce())
+    expect(prepare).toHaveBeenCalledExactlyOnceWith(city.id,{ kind: 'update', formationId: 'a', troops: { infantry: 2 } })
+    expect(operation).toHaveBeenCalledTimes(2)
   } finally {
     app.unmount()
     host.dispose()

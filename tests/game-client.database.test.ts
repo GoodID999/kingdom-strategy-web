@@ -4,10 +4,10 @@ import { createAdmissions } from '../apps/server/src/admissions.ts'
 import { createApp } from '../apps/server/src/app.ts'
 import { openConnections } from '../apps/server/src/connections.ts'
 import { clock, pool, redis, testDatabase, uuid } from './database-fixture.ts'
-import { createTestWorld, startLocalWorld, stockGuest } from './local-world.ts'
+import { createTestWorld, seededDraw, startLocalWorld, stockGuest } from './local-world.ts'
 
 const ip = '127.0.0.1'
-const app = createApp(clock, openConnections(process.env, testDatabase))
+const app = createApp(clock, openConnections(process.env, testDatabase), undefined, undefined, seededDraw(42))
 let base: string
 beforeAll(async () => { base = await app.listen({ host: ip, port: 0 }) })
 afterAll(async () => { await app.close() })
@@ -152,6 +152,44 @@ it('recovers a lost success with the original request key and revision and proje
     expect(result.cities[0]!.military).toMatchObject({ purchased: 6, manpower: 38 })
     expect((await pool.query("SELECT 1 FROM domain_events WHERE world_id=$1 AND kind='MANPOWER_PURCHASED'", [worldId])).rowCount)
       .toBe(1)
+  } finally {
+    await admissions.revoke(ticket)
+  }
+})
+
+it('replays an interrupted 8000 gold HTTP hire with the same intent and projects a single hero', async () => {
+  const admissions = createAdmissions(redis, clock)
+  const worldId = await createTestWorld(pool)
+  const input = { worldId, region: 'A', requestId: uuid(), expectedRevision: 0 as const }
+  const ticket = await admissions.guest({ ...input, subjectHash: uuid() }, ip, true)
+  const requests: string[] = []
+  const send: typeof fetch = async (url, options) => {
+    const response = await fetch(base + url, options)
+    if (String(url).endsWith('/heroes/recruit')) {
+      requests.push(String(options?.body))
+      if (requests.length === 1) {
+        expect(response.status).toBe(200)
+        await response.arrayBuffer()
+        throw new TypeError('Connection interrupted')
+      }
+    }
+    return response
+  }
+  const signal = new AbortController().signal
+  try {
+    const client = createGameClient(store(), () => ({ ...input, ticket }), send)
+    const home = (await client.sync(signal)).cities[0]!.id
+    const roster = (await client.prepare(home,{ kind: 'state' })(signal)).command.roster!
+    expect(roster.slots[0]?.gold).toBe(8000)
+    const submit = client.prepare(home,{ kind: 'recruit', snapshotId: roster.snapshotId, slotIndex: 0 })
+    await expect(submit(signal)).rejects.toThrow('Connection interrupted')
+    const paid = await submit(signal)
+    expect(requests).toHaveLength(2)
+    expect(requests[0]).toBe(requests[1])
+    expect(paid.wallet.gold).toBe(1000)
+    expect(paid.command.heroes).toHaveLength(1)
+    expect(paid.command.roster!.slots[0]).toBeNull()
+    expect((await client.sync(signal)).command).toEqual(paid.command)
   } finally {
     await admissions.revoke(ticket)
   }

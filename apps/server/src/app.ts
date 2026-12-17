@@ -23,13 +23,14 @@ export function createApp(
   },
   timezone = DEFAULT_WORLD_TIMEZONE,
   policy = worldPolicy(),
+  draw?: (max: number) => number,
 ) {
   new Intl.DateTimeFormat('en', { timeZone: timezone })
   const app = Fastify({ genReqId: createUuidV7(clock), requestIdHeader: false,
     ajv: { customOptions: { coerceTypes: false, removeAdditional: false } } })
   app.addHook('onClose', connections.close)
   const game = connections.game
-  if (game) app.register(async api => registerGameApi(api, game, clock, policy), { prefix: '/api' })
+  if (game) app.register(async api => registerGameApi(api, game, clock, policy, draw), { prefix: '/api' })
   app.get<{ Querystring: { since: string } }>('/health/time', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')
     const since = request.query.since

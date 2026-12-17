@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import type { Formation } from '@kingdom/shared'
 import { computed, ref } from 'vue'
 import manifest from '@kingdom/shared/asset-manifest.json'
-import { nextPreviewReset } from '../designer-panel'
+import { nextPreviewReset, type LocalStep } from '../designer-panel'
 import { interpolate } from '../i18n/interpolate'
 import { designerCopy as t } from '../i18n/zh-TW'
 import KsButton from './ui/KsButton.vue'
@@ -9,18 +10,20 @@ import { activeCityTextures, activeWorldTextures } from '../pixi/asset-loader'
 import type { WorldData } from '../pixi/world-map-model'
 
 const props = defineProps<{
-  lastSync: string, now: number, inHud?: boolean, training?: boolean, cityCount?: number, world?: WorldData, live?: boolean, connection?: string
+  teams?: Formation[], lastSync: string, now: number, inHud?: boolean, training?: boolean, cityCount?: number, world?: WorldData, live?: boolean, connection?: string
 }>()
 const emit = defineEmits<{
   cityCount: [count: number]
   grant: [amount: number]
   clearQueues: []
-  advance: [milliseconds: number | 'weekly' | 'training']
+  advance: [milliseconds: LocalStep]
   disconnect: []
   wake: []
 }>()
 
 const open = ref(false)
+const testTeam = ref('')
+const target = computed(() => props.teams?.find(f => f.formationId === testTeam.value) ?? props.teams?.[0])
 const localWorld = import.meta.env.DEV && import.meta.env.VITE_LOCAL_WORLD === 'true'
 const clock = new Intl.DateTimeFormat('zh-TW', {
   timeZone: 'Asia/Taipei', dateStyle: 'short', timeStyle: 'medium', hourCycle: 'h23',
@@ -83,10 +86,19 @@ function spawn() {
           <KsButton v-if="!live" size="sm" @click="shift('daily', t.nextDay)">{{ t.nextDay }}</KsButton>
           <KsButton v-if="!live" size="sm" @click="shift('recruitment', t.nextRecruitment)">{{ t.nextRecruitment }}</KsButton>
           <template v-if="live && localWorld">
+            <KsButton size="sm" @click="emit('advance', 'daily')">{{ t.nextDay }}</KsButton>
             <KsButton size="sm" @click="emit('advance', 'weekly')">{{ t.nextRecruitment }}</KsButton>
             <KsButton size="sm" :disabled="!training" @click="emit('advance', 'training')">{{ t.finishTraining }}</KsButton>
           </template>
         </div>
+      </section>
+      <section v-if="live && localWorld && target">
+        <label>{{ t.simulateTeam }}
+          <select :value="target.formationId" @change="testTeam = ($event.target as globalThis.HTMLSelectElement).value">
+            <option v-for="(f,i) in teams" :key="f.formationId" :value="f.formationId">{{ i+1 }} · {{ f.formationId.slice(-5) }}</option>
+          </select>
+        </label>
+        <KsButton size="sm" @click="emit('advance', { formationId: target.formationId })">{{ t.simulateMarch }}</KsButton>
       </section>
       <section v-if="!live || localWorld">
         <h2>{{ t.resources }}</h2>

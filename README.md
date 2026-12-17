@@ -31,13 +31,19 @@ npm run dev:client
 - [變數範本](.env.example) 列出本機非機密預設。PORT 預設 3000，前後端須一致。WORLD_TIMEZONE 預設 Asia/Taipei。世界時間以 UTC 傳輸，日切與週五 15:00 取下一個嚴格晚於當下的重置時點。
 - 在前端啟動前以環境變數 `VITE_ENABLE_DESIGNER_DEBUG=true` 開啟本機企劃面板。發資源與清佇列作用於當前預覽城池，金幣發放更新共用錢包，快轉更新預覽倒數，復線／喚醒重新查詢伺服器時間。正式編譯固定剔除企劃面板。VITE_ 變數一律視為公開資訊。
 
+## WO-012 英雄與部隊
+
+執行 `npm run db:migrate` 後，以正式配置開啟下方隔離世界。底部「英雄」預設名冊，「普通招募」讀取當日十人。手動刷新消耗一張有效英雄邀請函，開局不贈送。底部「部隊」以當前城池建立、整編及解散隊伍。只有閒置隊伍可操作，換將須先解散再組。隔離世界齒輪可選定編隊切換行軍與收隊，亦可前進到下一次台北日切。頭像和英雄屬性的暫定對照見[決策紀錄](docs/governance/DECISION_LOG.md)。
+
+`npm run verify:hud` 在隔離世界注入種子 42，使用正式權重重現 8,000 金幣首招、訓練交付、兩隊編組、唯讀、解散與日切。一般服務由伺服器抽樣，玩家不能指定種子。套用 0007 前需確認 0001 預留的英雄和隊伍表為空，非空環境須先依核准的資料對照規劃回填。
+
 ## WO-011 正式平衡配置與本機驗收
 
 [15 頁交付契約](docs/governance/WO-009_BALANCE.md)已完成轉檔。開發、隔離世界及正式入口均使用 [release 清單](packages/shared/src/config/generated/release/config-manifest.json) 的 `p3-release-d0a21cb995b19298`。啟動時驗證版本、結構與雜湊，缺失或竄改皆在監聽前失敗。測試與建置不需來源工作簿。
 
 ## WO-010 建築實機驗收
 
-在本機 PostgreSQL 16、Redis 7 和 Chrome 就緒後執行 `npm run verify:hud`。手動操作可執行 `node --env-file-if-exists=.env tests/local-world.ts` 並開啟終端所列的單次准入網址。開始施工無須加載分城測資。廣場 Lv.1 的初始兵源已滿，可升至 Lv.2 後試買 2 份再買 4 份。政務廳 Lv.3 及廣場 Lv.1 可建步兵營地，從城內設施或右側軍營徵兵。左下齒輪可在此隔離世界快轉或補給。點施工列可檢視或二次確認取消。隔離世界另可跳至週五 15:00 或選定城池的下一次訓練交付，驗收截圖存於 `.cache/wo-011/`。結束時按 Ctrl+C 清除隔離世界。正式伺服器沒有這組調試路由。
+在本機 PostgreSQL 16、Redis 7 和 Chrome 就緒後執行 `npm run verify:hud`。手動操作可執行 `node --env-file-if-exists=.env tests/local-world.ts` 並開啟終端所列的單次准入網址。開始施工無須加載分城測資。廣場 Lv.1 的初始兵源已滿，可升至 Lv.2 後試買 2 份再買 4 份。政務廳 Lv.3 及廣場 Lv.1 可建步兵營地，從城內設施或右側軍營徵兵。左下齒輪可在此隔離世界快轉或補給。點施工列可檢視或二次確認取消。隔離世界另可跳至週五 15:00 或選定城池的下一次訓練交付，驗收截圖存於 `.cache/wo-012/`。結束時按 Ctrl+C 清除隔離世界。正式伺服器沒有這組調試路由。
 
 ## 資料庫與核心交易
 
@@ -75,6 +81,12 @@ npm run dev:client
 | `/api/cities/:cityId/buildings/upgrade` | 玩家、buildingId | 依完成等級決定下一級，扣費並鎖定 job.finishesAt。 |
 | `/api/cities/:cityId/buildings/cancel` | 玩家、jobId | 到期前取消，四項原實扣各退一半並無條件捨去，施工人口全退。 |
 | `/api/cities/:cityId/plaza/purchase-manpower` | 玩家、quantity | 按分城本週購買量跨階計價。扣共用金幣、增加本城兵源，回傳 gold、quantity 與快照。 |
+| `/api/heroes/state` | 玩家 | 依世界日鍵惰性建立十槽，回傳 `snapshot.command` 內的名冊、候選、邀請函數量及各城編隊。 |
+| `/api/heroes/recruit` | 玩家、snapshotId、slotIndex（0～9） | 依鎖定報價入冊。過期回 `HERO_SNAPSHOT_EXPIRED`，須重新取得當期名單。已成立的重送保留原收據。 |
+| `/api/heroes/refresh` | 玩家、snapshotId | 扣 1 張未過期的 `hero_invitation`，汰換整份名單。 |
+| `/api/cities/:cityId/formations/create` | 玩家、heroId 或 null、troops | 以兵種 ID 對應非負整數人數，按兵種人口計容量。 |
+| `/api/cities/:cityId/formations/:formationId/update` | 玩家、troops | 閒置隊整批新配置，缺省兵種為 0。帶隊異動回 `DISBAND_BEFORE_HERO_CHANGE`。 |
+| `/api/cities/:cityId/formations/:formationId/disband` | 玩家 | 閒置隊全數退回原城，釋放英雄。異動以回傳的 `revision` 銜接下一單。 |
 | `/api/cities/:cityId/training/enqueue` | 玩家、unitId、quantity | 扣本城四資源與兵源，回傳 batch 與快照。每設施 1 訓練＋4 等候。 |
 | `/api/offline/delta` | 玩家、sinceRevision | 回傳目前快照、至多 50 筆事件、到期提示與 productionDue。以 nextRevision 續頁。 |
 | `/api/offline/catch-up` | 玩家 | 依完成建築、駐軍糧耗及 GameClock 結算完整分鐘，回傳分錄、餘數及最新快照。 |

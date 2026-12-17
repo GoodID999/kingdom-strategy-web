@@ -23,6 +23,34 @@ export type UnitId = Unit['id']
 export type MilitaryAction = { kind: 'purchase-manpower', quantity: number }
   | { kind: 'enqueue', quantity: number, unitId: UnitId }
 
+export type HeroAction = { kind: 'state' } | { kind: 'refresh', snapshotId: string }
+  | { kind: 'recruit', snapshotId: string, slotIndex: number }
+export type Troops = Partial<Record<UnitId, number>>
+export type FormationAction =
+  | { kind: 'create', heroId: string | null, troops: Troops }
+  | { kind: 'update', formationId: string, troops: Troops, heroId?: string | null }
+  | { kind: 'disband', formationId: string }
+
+export interface HeroProfile {
+  template: string, name: string, role: 'vanguard' | 'guard' | 'admin'
+  attack: number, defense: number, administration: number, command: number, capacity: number
+  skills: (null | (Rules['skills'][number] & { source: 'innate' | 'learned' }))[]
+}
+export interface Hero extends HeroProfile {
+  heroId: string, level: number, xp: number, equipment: (string | null)[]
+}
+export interface Formation {
+  formationId: string, heroId: string | null, cityId: string, troops: Troops, capacity: number
+  status: 'idle' | 'marching' | 'returning' | 'garrisoned' | 'battling'
+}
+export interface HeroState {
+  heroes: Hero[], maxLevel: number, invitations: number, leaderlessCapacity: number, formations: Formation[]
+  roster?: {
+    snapshotId: string, dayKey: string, bracketId: string, nextReset: string
+    slots: (null | (HeroProfile & { candidateId: string, gold: number, qualified: boolean }))[]
+  }
+}
+
 export interface TrainingBatch {
   jobId: string, cityId: string, facility: Unit['facility'], unitId: UnitId, quantity: number
   startsAt: string, finishesAt: string, durationMs: number, status: 'training' | 'queued'
@@ -76,6 +104,7 @@ export interface WorldCell {
 }
 
 export interface PlayerSnapshot {
+  command: HeroState
   configVersion: string
   nextRenown?: number
   constructionSlots: number

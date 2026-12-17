@@ -138,6 +138,37 @@ export const militaryCopy = {
   },
 }
 
+export const commandCopy = {
+  mine: '我的英雄', recruit: '普通招募', ordinary: '普通英雄', candidates: '候選名單', hire: '確認招募',
+  recruited: '英雄已入冊', empty: '尚未招募英雄', vacant: '空缺 · 已招募', qualified: '合格', price: '招募費用',
+  available: '可招募', invitation: '使用英雄邀請函 ×1', tickets: '持有 {count} 張', refreshed: '候選名單已刷新',
+  tomorrow: '每日 00:00 更新候選名單', noMore: '今日候選已全數招募', loading: '正在取得名單…',
+  level: 'Lv.{level} / {max}', xp: 'XP {xp}', idle: '閒置', assigned: '已編隊', team: '第 {n} 隊',
+  roles: { vanguard: '攻擊型', guard: '防守型', admin: '內政型' },
+  stats: { attack: '有效攻擊', defense: '有效防禦', administration: '有效內政', command: '統帥', capacity: '帶兵容量' },
+  gear: '英雄裝備', parts: ['武器','頭盔','胸甲','披風','鞋','項鍊','戒指','徽章'],
+  skills: '技能', innate: '先天', learned: '後天', tier: ['初級','中級','高級'],
+  families: { formation: '戰陣', precision: '精準術', charge: '衝鋒術', defense: '防禦術', dodge: '閃避術',
+    trap: '陷阱術', attack: '攻擊術', guard: '防守術', administration: '內政術', command: '指揮術',
+    infantry: '步兵術', archery: '弓兵術', cavalry: '騎兵術' },
+  scale: '英雄等級 × {rate}', effect: '效果 +{value}%', bonus: '{stat} +{value}',
+  formation: '部隊編組', teams: '本城編隊', add: '新增部隊', leader: '帶隊英雄', none: '無英雄',
+  create: '確認編隊', save: '儲存變更', saved: '編隊已儲存', disband: '解散編隊', disbanded: '編隊已解散',
+  confirm: '確認解散', cancel: '取消', release: '解散後，帶隊英雄將恢復閒置。', returned: '歸回本城待命兵池',
+  unsaved: '編隊尚未儲存', leave: '離開前要儲存變更嗎？', discard: '放棄變更', stay: '繼續編輯',
+  fixed: '不可直接替換英雄，如需換將請先解散編隊', readOnly: '部隊收隊後才可整編或解散',
+  status: { idle: '在城', marching: '行軍中', returning: '返程中', garrisoned: '駐守中', battling: '交戰中' },
+  pool: '本城待命兵池', members: '部隊成員', cost: '每名 {cost} 人口', remaining: '編組後待命 {count}',
+  errors: {
+    INVITATION_REQUIRED: '需要英雄邀請函', HERO_SNAPSHOT_EXPIRED: '名單已過期，請重新選擇候選人。',
+    CANDIDATE_UNAVAILABLE: '候選已被招募。', HERO_ASSIGNED: '英雄已編入其他部隊。', HERO_OWNERSHIP: '無法指派此英雄。',
+    FORMATION_READ_ONLY: '部隊目前無法編輯或解散。', FORMATION_NOT_FOUND: '找不到此編隊。',
+    DISBAND_BEFORE_HERO_CHANGE: '既有編隊不可直接替換英雄，請先解散編隊。',
+    FORMATION_EMPTY: '請至少編入一名士兵', FORMATION_CAPACITY: '超過帶兵容量', INVALID_TROOPS: '請輸入非負整數',
+    INSUFFICIENT_STANDBY: '待命兵力不足', FORMATION_UNCHANGED: '編隊尚無變更',
+  },
+} as const
+
 export const hudCopy = {
   previewRuler: { name: '晨星守望者艾琳娜', guildName: '曙光公會' },
   level: 'Lv.{level}',
@@ -292,7 +323,9 @@ export const designerCopy = {
   time: '調試時間控制',
   forwardFive: '快轉 5 分鐘',
   forwardHour: '快轉 1 小時',
-  nextDay: '跳至下次日切',
+  nextDay: '快轉至次日 00:00（台北時間）',
+  simulateMarch: '切換行軍模擬',
+  simulateTeam: '指定測試編隊',
   finishTraining: '快轉至下一批訓練完成',
   nextRecruitment: '跳至週五 15:00 兵源重置',
   resources: '調試資源發放',

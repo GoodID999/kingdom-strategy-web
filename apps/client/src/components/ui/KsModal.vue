@@ -4,7 +4,7 @@ import { zhTW as t } from '../../i18n/zh-TW'
 import HudIcon from '../hud/HudIcon.vue'
 import KsButton from './KsButton.vue'
 
-defineProps<{ title: string, size?: 'plaza' | 'barracks' }>()
+defineProps<{ title: string, size?: 'plaza' | 'barracks' | 'command' }>()
 const open = defineModel<boolean>({ required: true })
 const titleId = useId()
 const dialog = useTemplateRef<HTMLElement>('dialog')
@@ -105,7 +105,7 @@ function onKey(event: KeyboardEvent) {
   box-shadow: var(--ks-hud-shadow);
 }
 .ks-modal[data-size="plaza"] { inline-size: min(100%, 654px) }
-.ks-modal[data-size="barracks"] { inline-size: min(100%, 976px) }
+.ks-modal:is([data-size="command"], [data-size="barracks"]) { inline-size: min(100%, 976px) }
 .ks-modal[data-size] .ks-modal__body { padding: 0 var(--ks-space-4) var(--ks-space-5) }
 .ks-modal > .ks-framed__corners { inset: 5px }
 .ks-modal:focus { outline: none }

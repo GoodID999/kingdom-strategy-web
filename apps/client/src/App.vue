@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import type { HeroState } from '@kingdom/shared'
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, shallowRef } from 'vue'
+import type { LocalStep } from './designer-panel'
 import { createGameClient, GameError } from './api/game-client'
 import { previewWorld, type WorldData } from './pixi/world-map-model'
 import GameShell from './components/hud/GameShell.vue'
@@ -21,6 +23,7 @@ const now = ref(clock.now())
 const snapshotAt = ref<number>()
 const configVersion = ref('')
 const hud = ref(createHudPreview(now.value))
+const command = ref<HeroState>()
 const cityId = ref(hud.value.cities[0]!.id)
 const cityCount = isDevelopment ? ref<number>() : undefined
 const live = shallowRef<WorldData>()
@@ -64,6 +67,7 @@ const prepareBuilding: PrepareCityAction = (id, action) => {
     request = current
     try {
       const result = await submit(current.signal)
+      command.value = result.command
       hud.value = { cities: result.cities, wallet: result.wallet, ruler: result.ruler }
       configVersion.value = result.configVersion
       clock.sync(result.timestamp, true)
@@ -80,7 +84,7 @@ const prepareBuilding: PrepareCityAction = (id, action) => {
   }
 }
 
-async function sync(action: 'wake' | 'resync' | 'return' = 'wake', step?: number | 'weekly' | 'training') {
+async function sync(action: 'wake' | 'resync' | 'return' = 'wake', step?: LocalStep) {
   if (simulatedOffline || request) return
   const current = new AbortController()
   request = current
@@ -97,6 +101,7 @@ async function sync(action: 'wake' | 'resync' | 'return' = 'wake', step?: number
     }
     const result = await client.sync(current.signal, action)
     if (current.signal.aborted) return
+    command.value = result.command
     hud.value = { cities: result.cities, wallet: result.wallet, ruler: result.ruler }
     if (!result.cities.some(c => c.id === cityId.value)) cityId.value = result.cities[0]!.id
     if (live.value === result.data) {
@@ -136,7 +141,7 @@ function wakePreview() {
   document.dispatchEvent(new Event('visibilitychange'))
 }
 
-function advancePreview(milliseconds: number | 'weekly' | 'training') {
+function advancePreview(milliseconds: LocalStep) {
   if (live.value) return void sync('wake', milliseconds)
   if (typeof milliseconds === 'number') clock.advance(milliseconds)
   updateTime()
@@ -180,7 +185,7 @@ onUnmounted(() => {
   <template v-else>
     <GameShell :cities="cities" :city="city" :ruler="hud.ruler" :wallet="hud.wallet" :now="now"
       :snapshot-at="status === 'online' ? snapshotAt : undefined" :config-version="configVersion"
-      :prepare-building="live ? prepareBuilding : undefined"
+      :command="command" :prepare-building="live ? prepareBuilding : undefined"
       :world="world" :refresh="refresh" :wake="wake" :live="!!live" :pending="status === 'syncing'" :message="message"
       @select="cityId = $event" @land="sync('return')" @refresh-stock="sync()" @error="report">
       <template #status>
@@ -192,7 +197,7 @@ onUnmounted(() => {
           <KsButton v-if="isDevelopment && showcaseTitle" size="sm" variant="ghost" :title="showcaseTitle"
             :aria-label="showcaseTitle" @click="showDesign = true">◫</KsButton>
           <component :is="Designer" v-if="isDevelopment && Designer" :last-sync="latestSync" :now="now" in-hud
-            :city-count="cities.length" :training="!!city.queues.training.length" :world="world" :live="!!live" :connection="t[status]" @city-count="setCityCount"
+            :teams="command?.formations.filter(f => f.cityId === city.id)" :city-count="cities.length" :training="!!city.queues.training.length" :world="world" :live="!!live" :connection="t[status]" @city-count="setCityCount"
             @grant="grantPreview" @clear-queues="clearPreviewQueues" @advance="advancePreview"
             @disconnect="disconnectPreview" @wake="wakePreview" />
         </div>
