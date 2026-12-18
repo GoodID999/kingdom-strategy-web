@@ -1,7 +1,8 @@
 import { Sprite, type Texture } from 'pixi.js'
 import { paintSite } from './site-art'
 import { interpolate } from '../i18n/interpolate'
-import type { HudCity } from '../components/hud/hud-model'
+import { formatDuration } from '../display-format'
+import { remainingSeconds, type HudCity } from '../components/hud/hud-model'
 import type { Building as Plot } from './camera'
 import { buildingCopy, hudCopy, zhTW } from '../i18n/zh-TW'
 import type { Building, SceneTextures, Rect } from './asset-loader'
@@ -67,18 +68,20 @@ export function buildCitySprites(layers: Layers, textures: SceneTextures,
     seminary: [698, 556], arena: [862, 550],
   }
   const marks: Sprite[] = []
+  const countdowns: ((at: number) => void)[] = []
   let signature = ''
   function sync(city: HudCity) {
     const sites = city.sites ?? []
-    const busy = new Set(city.queues.construction.map(j => j.slotId))
-    const key = sites.map(s => [s.slotId, s.current?.level, busy.has(s.slotId)].join(':')).join()
+    const busy = new Map(city.queues.construction.map(j => [j.slotId, j]))
+    const key = sites.map(s => [s.slotId, s.current?.level, busy.get(s.slotId)?.id].join(':')).join()
     if (signature === key) return
     signature = key
+    countdowns.length = 0
     targets.splice(parts.length)
     for (const mark of marks.splice(0)) mark.destroy({ texture: true, textureSource: true })
     for (const part of targets) part.plaque!.visible = true
     for (const site of sites) {
-      const working = busy.has(site.slotId)
+      const working = busy.get(site.slotId)
       const built = site.current?.level
       const base = targets.find(t => t.building.slotId === site.slotId)
       const vacant = !built && !working
@@ -86,7 +89,7 @@ export function buildCitySprites(layers: Layers, textures: SceneTextures,
         && (site.target?.plazaRequired ?? 0) <= (sites.find(s => s.type === 'plaza')?.current?.level ?? 0)
       const labelText = buildingCopy.names[site.type] + ' ' + (working ? buildingCopy.working :
         built ? interpolate(hudCopy.level, { level: built }) : site.type === 'house' ? site.slotId.slice(-2) : buildingCopy.site)
-      const w = Math.max(82, labelText.length * 12 + 14)
+      const w = Math.max(82, labelText.length * 12 + (working ? 86 : 14))
       let x: number, y: number
       if (base) {
         if (!working && built === 1) continue
@@ -133,8 +136,9 @@ export function buildCitySprites(layers: Layers, textures: SceneTextures,
         targets.push({ building: { slotId: site.slotId, body: { rect } },
           label: { x: x - w / 2, y: y + 2, width: w, height: 22 } })
       }
-      const plate = textures.paint(1, w * 2, 44, ctx => {
-        ctx.scale(2, 2)
+      // Repaint the same small canvas once per displayed second. Keep the hit area and texture stable.
+      const paint = (ctx: CanvasRenderingContext2D, seconds?: number) => {
+        ctx.clearRect(0, 0, w, 22)
         ctx.fillStyle = token('bg-hud-glass')
         ctx.fillRect(0, 0, w, 22)
         ctx.strokeStyle = token(working ? 'gold-primary' : 'gold-muted')
@@ -143,7 +147,31 @@ export function buildCitySprites(layers: Layers, textures: SceneTextures,
         ctx.textAlign = 'center'
         ctx.textBaseline = 'middle'
         ctx.fillStyle = working ? gold : token(vacant && ready ? 'success-text' : 'text-primary')
-        ctx.fillText(labelText, w / 2, 11)
+        ctx.fillText(labelText, working ? (w - 70) / 2 : w / 2, working ? 9 : 11)
+        if (working && seconds !== undefined) {
+          const text = formatDuration(seconds, (days, time) => interpolate(zhTW.ui.durationDays, { days, time }))
+          ctx.fillText(text, w - 37, 9)
+          const duration = working.endsAt - working.startedAt
+          const fraction = Math.max(0, 1 - seconds * 1000 / Math.max(1, duration))
+          ctx.fillStyle = token('bg-obsidian')
+          ctx.fillRect(4, 16, w - 8, 4)
+          ctx.fillStyle = gold
+          ctx.fillRect(4, 16, (w - 8) * fraction, 4)
+        }
+      }
+      const plate = textures.paint(1, w * 2, 44, ctx => {
+        ctx.scale(2, 2)
+        paint(ctx)
+        if (working) {
+          let last = -1
+          countdowns.push(at => {
+            const seconds = remainingSeconds(working.endsAt, at)
+            if (seconds === last) return
+            last = seconds
+            paint(ctx, seconds)
+            plate.source.update()
+          })
+        }
       })
       const label = { x: x - w / 2, y: y + 2, width: w, height: 22 }
       if (base) base.label = label
@@ -191,7 +219,8 @@ export function buildCitySprites(layers: Layers, textures: SceneTextures,
   const y = forge.y - flame.height * 0.28
   let ember: Sprite | undefined
   let start: number | undefined
-  function animate(now: number, width: number, height: number) {
+  function animate(now: number, width: number, height: number, gameTime: number) {
+    for (const update of countdowns) update(gameTime)
     const { stage } = layers
     const px = stage.x + x * stage.scale.x
     const py = stage.y + y * stage.scale.y

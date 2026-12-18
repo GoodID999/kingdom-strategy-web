@@ -31,6 +31,10 @@ npm run dev:client
 - [變數範本](.env.example) 列出本機非機密預設。PORT 預設 3000，前後端須一致。WORLD_TIMEZONE 預設 Asia/Taipei。世界時間以 UTC 傳輸，日切與週五 15:00 取下一個嚴格晚於當下的重置時點。
 - 在前端啟動前以環境變數 `VITE_ENABLE_DESIGNER_DEBUG=true` 開啟本機企劃面板。發資源與清佇列作用於當前預覽城池，金幣發放更新共用錢包，快轉更新預覽倒數，復線／喚醒重新查詢伺服器時間。正式編譯固定剔除企劃面板。VITE_ 變數一律視為公開資訊。
 
+## WO-014 Phase 3 總稽核
+
+本機 PostgreSQL 16、Redis 7 與 Chrome 就緒後，依序執行 `npm run db:migrate`、`npm run test`、`npm run build`、`npm run audit:performance`、`npm run audit:play`。兩個 audit 指令使用正式前端與隔離 Fastify 世界，將實機證據寫到 `.cache/wo-014/`。可用 `npm run audit:play -- T1 T2` 單跑步、弓開局。條件、案例、補件與逐項判定見[總稽核報告](docs/governance/PHASE_3_AUDIT_REPORT.md)。
+
 ## WO-013 避難所與主線
 
 套用 0008 後以 `npm run verify:hud -- --progression` 重現隔離世界的 1440×810 主線 B01–B12、治療令、並行治療與空槽重用。指令使用本機 PG 16、Redis 7、Chrome、正式 release 數值和可快轉時鐘，結束即回收測試 schema。隔離測試提供野地範例及傷兵與治療令，沒有戰鬥結算。正式服務只接受玩家意圖，治療令由領主背包支付。
@@ -78,7 +82,7 @@ npm run dev:client
 | `/api/guests/bind` | 玩家及轉綁 X-Admission | 依已驗證的服務商與主體雜湊綁定，撤銷訪客憑證。 |
 | `/api/session/check` | 玩家 | 工作階段到期點、領主版號、伺服器時間及含 configVersion、共用餘額、城別資源、人口、佇列與徽章的快照。 |
 | `/api/world` | 玩家 | 世界配置、區塊大小、開放區域與重置時間。 |
-| `/api/world/aoi` | 玩家、x、y、width、height | 半開視窗，單次查詢寬高各 1～1024，地圖邊界依世界配置裁切。 |
+| `/api/world/aoi` | 玩家、x、y、width、height | 半開視窗，單次查詢寬高各 1～1024，裁切前面積上限 256 格，超過須分頁。地圖邊界依世界配置裁切。 |
 | `/api/internal/cities/hibernate` | 離線工作 X-Admission | 核對離線期限與資格後整批釋地。玩家工作階段無此權限。 |
 | `/api/cities/return` | 玩家、region | 將休眠城池整批落回所選開放區。 |
 | `/api/cities/:cityId/buildings/construct` | 玩家、slotId、buildingType | 依城市快照的 sites 固定地塊開工，回傳 job、revision 及最新快照。 |

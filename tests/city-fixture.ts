@@ -20,7 +20,7 @@ export async function start(worldId?: string) {
   const upgrade = (type: string) => ({ buildingId: result.opening!.buildings.find(b => b.type === type)!.id })
   const asset = (key: string) => result.opening!.assets.find(a => a.key === key)!.id
   async function send(kind: string, expectedRevision: number, body = {}, requestId = uuid(), city = cityId) {
-    const path = kind.includes('/') ? kind : 'cities/' + city + '/buildings/' + kind
+    const path = kind === 'world' || kind.includes('/') ? kind : 'cities/' + city + '/buildings/' + kind
     const response = await app.inject({ method: 'POST', url: '/api/' + path,
       headers: { authorization: 'Bearer ' + sessionId }, payload: { ...owner, expectedRevision, requestId, ...body } })
     const value = response.json()

@@ -6,6 +6,7 @@ import { buildCitySprites } from './city-art'
 import { createCityStage, createRenderLoop } from './render-lifecycle'
 
 interface CityEvents {
+  now: () => number
   ready: () => void
   select: (slotId: string, building?: Building) => void
   fail: (reason: 'webgl' | 'assets') => void
@@ -61,7 +62,7 @@ export function mountCity(canvas: HTMLCanvasElement, events: CityEvents, covered
       loop = createRenderLoop(time => {
         try {
           camera?.update()
-          art?.animate(time, width, height)
+          art?.animate(time, width, height, events.now())
           gl.render(layers.stage)
         } catch {
           fail('webgl')

@@ -23,6 +23,7 @@ const common = { worldId: id, requestId: { type: 'string', pattern: '^[a-zA-Z0-9
 const owner = { ...common, playerId: id }
 const coordinate = { type: 'integer', minimum: -2147483648, maximum: 2147483647 }
 const extent = { type: 'integer', minimum: 1, maximum: 1024 }
+const maxPageCells = 16 * 16
 
 function schema(properties: Record<string, unknown>, required = Object.keys(properties)) {
   return { schema: { body: { type: 'object', additionalProperties: false, required,
@@ -198,5 +199,11 @@ export function registerGameApi(
   api.post<{ Body: Owner }>('/world', schema(owner), async req => query(player(req)))
   api.post<{ Body: Owner & Area }>('/world/aoi',
     schema({ ...owner, x: coordinate, y: coordinate, width: extent, height: extent }),
-    async req => query(player(req), req.body))
+    async (req,reply) => {
+      const viewer = player(req)
+      if (req.body.width * req.body.height > maxPageCells) {
+        return reply.code(400).send({ error: 'INVALID_REQUEST' })
+      }
+      return query(viewer, req.body)
+    })
 }

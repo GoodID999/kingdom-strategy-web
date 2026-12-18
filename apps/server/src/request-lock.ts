@@ -34,13 +34,13 @@ export async function guarded<T>(
   }
 }
 
-export async function readReceipt(db: PoolClient, request: OwnerRequest, hash: string) {
+export async function readReceipt(db: PoolClient, request: OwnerRequest, hash: string, legacyHash?: string) {
   const { rows: [previous] } = await db.query<{ payload_hash: string, result_snapshot: Result }>(
     `SELECT r.payload_hash, e.result_snapshot FROM operation_receipts r
        JOIN domain_events e USING (world_id, player_id, event_id)
       WHERE r.world_id = $1 AND r.player_id = $2 AND r.request_id = $3`,
     [request.worldId, request.playerId, request.requestId])
-  if (previous && previous.payload_hash !== hash) throw new Error('Request payload mismatch')
+  if (previous && previous.payload_hash !== hash && previous.payload_hash !== legacyHash) throw new Error('Request payload mismatch')
   return previous?.result_snapshot
 }
 

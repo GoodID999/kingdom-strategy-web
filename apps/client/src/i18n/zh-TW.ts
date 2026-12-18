@@ -106,7 +106,7 @@ export const buildingCopy = {
   empty: '空地施工', site: '地塊', level: 'Lv.{level}', job: '{name} Lv.{level}', build: '建造', upgrade: '升級',
   target: '建成 Lv.{level}', atMax: '已達目前最高等級', cost: '施工費用',
   hourly: '每小時{resource}產量', capacity: '{resource}上限', manpower: '兵源容量', duration: '工時',
-  minutes: '{count} 分鐘', population: '施工人口', threshold: '人口門檻', free: '剩餘容量', slots: '施工名額',
+  minutes: '{count} 分鐘', population: '城市人口', threshold: '人口門檻', free: '剩餘容量', slots: '施工名額',
   requirement: '{label} {actual}（需要 {required}）',
   need: '需要{name} Lv.{level}（目前 Lv.{current}）', meets: '{name} Lv.{level} 已達成',
   shortage: '缺 {value}', full: '施工名額已滿', ready: '已符合施工條件', working: '施工中',
@@ -129,7 +129,7 @@ export const militaryCopy = {
   vacant: '空位', left: '剩餘時間', duration: '所需時間', required: '所需兵源', available: '可用兵源',
   unitCost: '每名兵源', standby: '待命', unitTime: '每名工時', train: '招募 {count} 名', count: '{count} 名',
   amount: '招募數量', material: '所需資源', order: '本批招募需求',
-  tabs: { infantry: '步兵', archer: '弓兵', cavalry: '騎兵', scout: '斥候' },
+  tabs: { infantry: '步兵', archer: '弓兵', cavalry: '騎兵', scout: '偵察兵' },
   names: { infantry: '侍從步兵', archer: '魔龍弓箭兵', cavalry: '風翼騎兵', scout: '斥候' },
   errors: {
     WEEKLY_LIMIT: '本週購買額度已用完', STOCK_FULL: '本城兵源已滿', INSUFFICIENT_GOLD: '金幣不足',

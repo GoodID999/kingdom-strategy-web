@@ -81,9 +81,15 @@ it.each([true,false])('C1/C4, D4 and C11: fifteen grants, panel first %s, with g
     }
     if (n===14) await publish('MAIN_TEAM_DISPATCHED',field)
     const id = uuid()
-    const [a,b] = await Promise.all([claim(f,n,rev,panel,id),claim(f,n,rev,!panel)])
+    const [a,b,...others] = await Promise.all([claim(f,n,rev,panel,id),claim(f,n,rev,!panel),
+      ...Array.from({length: 14}, (_,i) => claim(f,n,rev,i%2 === 0, i%4 === 0 ? id : uuid()))])
     expect(a.status).toBe(200)
     expect(b.eventId).toBe(a.eventId)
+    for (const response of others) {
+      expect(response.status).toBe(200)
+      expect(response.rewardSnapshot).toEqual(a.rewardSnapshot)
+      expect(response.eventId).toBe(a.eventId)
+    }
     expect((await claim(f,n,rev,panel,id)).rewardSnapshot).toEqual(a.rewardSnapshot)
     expect((await claim(f,n,a.revision,!panel)).eventId).toBe(a.eventId)
     expect(a.snapshot.quests[n-1].status).toBe('claimed')

@@ -1,14 +1,14 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { latestWeeklyReset, ManualGameClock, resetSchedule, settleProduction, startJob } from '../apps/server/src/game-time.ts'
 import { SystemGameClock } from '../apps/server/src/system-game-clock.ts'
 import { createUuidV7 } from '../apps/server/src/uuid.ts'
 import type { WorldConfig } from '@kingdom/shared'
 
 it('reads a live UTC instant through the system clock', () => {
-  const before = Date.now()
+  const before = vi.getRealSystemTime()
   const now = new SystemGameClock().now()
   expect(now.getTime()).toBeGreaterThanOrEqual(before)
-  expect(now.getTime()).toBeLessThanOrEqual(Date.now())
+  expect(now.getTime()).toBeLessThanOrEqual(vi.getRealSystemTime())
   expect(now.toISOString()).toMatch(/Z$/)
 })
 

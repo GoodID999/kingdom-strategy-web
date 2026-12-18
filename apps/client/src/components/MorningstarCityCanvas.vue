@@ -11,7 +11,7 @@ import KsButton from './ui/KsButton.vue'
 import KsModal from './ui/KsModal.vue'
 import KsPanel from './ui/KsPanel.vue'
 
-const props = defineProps<{ city: HudCity, covered: boolean, live?: boolean, pending?: boolean }>()
+const props = defineProps<{ city: HudCity, now: number, covered: boolean, live?: boolean, pending?: boolean }>()
 const emit = defineEmits<{ land: [], inspect: [slotId: string] }>()
 const t = zhTW.innerCity
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
@@ -32,6 +32,7 @@ watch(canvas, async element => {
     const { mountCity } = await import('../pixi/city-scene')
     if (element !== canvas.value) return
     scene = mountCity(element, {
+      now: () => props.now,
       ready: () => { state.value = 'ready' },
       select: (slotId, building) => {
         if (props.city.sites?.some(s => s.slotId === slotId)) emit('inspect', slotId)

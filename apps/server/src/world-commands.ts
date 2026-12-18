@@ -111,13 +111,18 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
     if (!requestId?.trim() || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0) {
       throw new Error('Invalid request')
     }
-    const hash = digest([expectedRevision, intent.kind === 'claim' ? { kind: intent.kind, questId: intent.questId } : intent])
+    // JSON object order is immaterial. Keep exact retries of pre-normalization receipts readable.
+    const normalized = intent.kind === 'claim' ? { kind: intent.kind, questId: intent.questId }
+      : 'troops' in intent ? { ...intent, troops: Object.fromEntries(Object.entries(intent.troops).sort(([a],[b]) =>
+        a < b ? -1 : a > b ? 1 : 0)) } : intent
+    const hash = digest([expectedRevision, normalized])
+    const legacyHash = 'troops' in intent ? digest([expectedRevision, intent]) : undefined
     const key = 'kingdom:request:' + digest([worldId, playerId, requestId])
     const outcome = await guarded(pool, redis, key, uuid(), options.connectRedis, async (db, acquire) => {
       const player = 'policy' in op
         ? await lockOfflinePlayer(db, request)
         : await lockSession(db, op.request, clock)
-      let previous = await readReceipt(db, request, hash)
+      let previous = await readReceipt(db, request, hash, legacyHash)
       const quest = intent.kind === 'claim' || intent.kind === 'view-gold-field'
       if (!previous && intent.kind === 'claim') {
         previous = await priorGrant(db, request, intent.questId)

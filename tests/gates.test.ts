@@ -219,3 +219,22 @@ it('physically removes showcase and debug code and exclusive copy from client di
     vi.unstubAllEnvs()
   }
 }, 30000)
+
+it('WO-014 checks runtime sources for obsolete gameplay and clock access and pins release UI labels', async () => {
+  for (const base of ['apps/server/src','apps/client/src','packages/shared/src']) {
+    for (const file of await readdir(base,{recursive:true})) {
+      if (!/\.(ts|vue|css)$/.test(file)) continue
+      const path = join(base,file).replaceAll('\\','/')
+      const source = await readFile(path,'utf8')
+      if (path !== 'apps/server/src/system-game-clock.ts') {
+        expect(source,path).not.toMatch(/\bDate\s*(?:\.\s*now|\[\s*['"]now['"]\s*\])\s*\(|\bnew\s+Date\s*\(\s*\)/)
+      }
+      expect(source,path).not.toMatch(/聯盟|強制偵[察查]|升級未開放|indexedDB|Lv\.1[–~-]5|(?:maxLevel|level_cap)\s*[:=]\s*5\b/i)
+      if (!path.endsWith('i18n/zh-TW.ts')) expect(source,path).not.toMatch(/\p{Script=Han}/u)
+    }
+  }
+  const { militaryCopy } = await import('../apps/client/src/i18n/zh-TW.ts')
+  expect(buildingCopy.population).toBe(hudCopy.population)
+  expect(militaryCopy.tabs.scout).toBe('偵察兵')
+  expect(militaryCopy.names.scout).toBe('斥候')
+})

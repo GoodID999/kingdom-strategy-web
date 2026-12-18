@@ -281,7 +281,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
         </KsPanel>
       </div>
       <slot v-else name="scene" :mode="scene" :city="city">
-        <MorningstarCityCanvas v-if="scene === 'castle'" :key="city.status" :city="city" :covered="covered"
+        <MorningstarCityCanvas v-if="scene === 'castle'" :now="now" :key="city.status" :city="city" :covered="covered"
           :live="live" :pending="pending" @inspect="inspect" @land="emit('land')" />
         <WorldMapCanvas v-else ref="mapCanvas" :key="sceneKey" :data="data" :cities="cities" :home="home"
           :targets="targets" @inspect-gold="inspectGold" :ruler="ruler.name" :now="now" :covered="covered" :refresh="refresh" :wake="wake"
