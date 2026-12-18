@@ -2,13 +2,13 @@ import { z } from 'zod'
 
 const quantity = z.int().nonnegative()
 const positive = z.int().positive()
-const id = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/)
+const id = z.string().regex(/^(?!(?:NaN|Infinity)$)[a-zA-Z0-9][a-zA-Z0-9._-]*$/)
 export const resources = ['wood', 'stone', 'iron', 'food'] as const
 const amounts = z.strictObject({ wood: quantity, stone: quantity, iron: quantity, food: quantity })
 const openingTypes = ['town-hall', 'house', 'warehouse', 'granary', 'quarry', 'forge', 'lumberyard', 'farm'] as const
 const facilities = ['barracks', 'range', 'stable', 'tower'] as const
 const types = [...openingTypes, ...facilities, 'plaza', 'shelter', 'seminary', 'arena'] as const
-const units = ['infantry', 'archer', 'cavalry', 'scout'] as const
+export const baseUnits = ['infantry', 'archer', 'cavalry', 'scout'] as const
 const objectives = ['buildPlaza', 'secondHouse', 'hall2', 'recruit', 'resource2', 'hall3', 'buildBarracks',
   'deliverMain', 'buildTower', 'deliverScout', 'formTeam', 'viewGold', 'clearGold', 'garrison', 'dispatchAgain'] as const
 const families = ['formation', 'precision', 'charge', 'defense', 'dodge', 'trap', 'attack', 'guard',
@@ -24,7 +24,7 @@ const building = z.strictObject({
   hallRequired: quantity, plazaRequired: quantity,
 })
 const unit = z.strictObject({
-  id: z.enum(units), facility: z.enum(facilities), populationCost: positive,
+  id: z.enum(baseUnits), facility: z.enum(facilities), populationCost: positive,
   trainCost: amounts, trainMinutes: positive, healCost: amounts, healMinutes: positive,
 })
 const skill = z.strictObject({ family: z.enum(families), tier: z.int().min(1).max(3),
@@ -57,6 +57,98 @@ export const requiredSheets = rules.keyof().options.filter(key => key !== 'confi
 export type Rules = z.infer<typeof rules>
 export type BuildingType = Rules['buildings'][number]['type']
 
+const heroExtensions = {
+  rarity: id.optional(), exclusiveSkillId: id.optional(), equipmentSlots: quantity.max(8).optional(),
+}
+const combatUnit = unit.extend({
+  id, attack: quantity, defInfantry: quantity, defArcher: quantity, defCavalry: quantity, defMagic: quantity,
+  speed: z.number().positive(), carry: quantity, siegeDamage: quantity,
+  unitCategory: z.enum([...baseUnits, 'magic', 'siege']), tier: positive, unlockFacilityLevel: positive,
+})
+const ratio = z.number().min(0).max(1)
+const factor = z.number().positive()
+const weights = z.strictObject({ infantry: factor, archer: factor, cavalry: factor, magic: factor })
+const combatRules = z.strictObject({
+  maxRounds: positive, segmentSeconds: positive.max(480 * 60), deadlineOrder: z.enum(['segmentFirst','deadlineFirst']),
+  theta: ratio.gt(0), q: factor.gt(1),
+  durationC: factor, durationBeta: ratio.gt(0).lt(1), attackerSlots: positive, defenderSlots: positive,
+  variancePercent: quantity.max(99), shortagePercent: positive, woundPercent: quantity.max(100),
+  woundReturn: z.literal('onExit'), woundRounding: z.literal('lordUnitFloor'),
+  attackerMin: ratio, attackerMax: ratio, defenderMin: ratio, defenderMax: ratio,
+  defenseWeight: weights, infantry: weights, archer: weights, cavalry: weights, magic: weights,
+})
+const fieldTemplate = z.strictObject({
+  id, kind: z.enum(['gold', ...resources]), level: positive, variant: z.enum(['first', 'refill', 'standard']),
+  guardStyle: z.enum(['attack', 'defense']), unitId: id, count: positive, gold: quantity, resources: amounts,
+  primaryPercent: quantity.max(40), secondaryResource: z.enum(['none', ...resources]),
+  secondaryPercent: quantity.max(40), lifetimeMinutes: positive, refillMinutes: z.literal(5),
+})
+const v2 = rules.extend({
+  configProfile: z.literal('release'), units: z.array(combatUnit).min(4),
+  heroes: rules.shape.heroes.extend(heroExtensions), candidates: z.array(candidate.extend(heroExtensions)),
+  combatRules, fieldTemplates: z.array(fieldTemplate).min(6),
+})
+export type CombatBalance = z.infer<typeof v2>
+export type CombatUnit = CombatBalance['units'][number]
+export type FieldTemplate = CombatBalance['fieldTemplates'][number]
+
+function verifyCombat(r: CombatBalance) {
+  const c = r.combatRules
+  requireRule(c.shortagePercent === r.food.shortagePercent, 'food shortage reference')
+  requireRule(c.attackerMin <= c.attackerMax && c.defenderMin <= c.defenderMax, 'casualty limits')
+  for (const id of baseUnits) {
+    const row = r.units.find(u => u.id === id)
+    requireRule(row?.unitCategory === id && row.tier === 1 && row.unlockFacilityLevel === 1, 'base unit ' + id)
+  }
+  for (const u of r.units) {
+    const index = baseUnits.findIndex(key => key === u.unitCategory)
+    requireRule((index < 0 || u.facility === facilities[index]) &&
+      r.buildings.some(b => b.type === u.facility && b.level === u.unlockFacilityLevel), 'unit facility ' + u.id)
+    requireRule(u.unitCategory === 'scout' || u.attack > 0, 'combat attack ' + u.id)
+  }
+  for (const s of r.skills) {
+    const flat = ['attack','guard','administration'].includes(s.family)
+    requireRule(flat ? s.percent === 0 && s.perLevel > 0 : s.perLevel === 0 && s.percent > 0, 'skill effect ' + s.family)
+  }
+  const groups = new Map<string, FieldTemplate[]>()
+  for (const row of r.fieldTemplates) {
+    const rows = groups.get(row.id) ?? []
+    rows.push(row)
+    groups.set(row.id, rows)
+  }
+  for (const [key, rows] of groups) {
+    const metadata = (row: FieldTemplate) => JSON.stringify({ ...row, unitId: null, count: null })
+    unique(rows.map(row => row.unitId))
+    const first = rows[0]!
+    requireRule(rows.every(row => metadata(row) === metadata(first) &&
+      r.units.some(u => u.id === row.unitId)), 'field guards ' + key)
+    const total = rows.reduce((sum, row) => sum + row.count, 0)
+    requireRule(Number.isSafeInteger(total), 'guard total')
+    if (first.kind === 'gold') {
+      requireRule(first.gold > 0 && !first.primaryPercent && !first.secondaryPercent &&
+        first.secondaryResource === 'none', 'gold rewards')
+      if (first.variant !== 'standard') {
+        requireRule(first.level === 1 && total === (first.variant === 'first' ? 9 : 8) &&
+          !rows.some(row => r.units.some(u => u.id === row.unitId && u.unitCategory === 'scout')), 'opening guards')
+      }
+    } else {
+      requireRule(first.variant === 'standard' && first.primaryPercent > 0 && first.secondaryPercent > 0 &&
+        first.secondaryResource !== 'none' && first.secondaryResource !== first.kind, 'field boost pair')
+    }
+  }
+  for (const variant of ['first','refill']) {
+    requireRule(r.fieldTemplates.some(row => row.variant === variant), 'missing ' + variant)
+  }
+  for (const kind of ['gold', ...resources]) {
+    const tiers = new Set(r.fieldTemplates.filter(row => row.kind === kind).map(row => row.level))
+    requireRule(tiers.size > 0 && [...tiers].every(level => level <= tiers.size), 'field levels ' + kind)
+  }
+  for (const style of ['attack','defense']) {
+    requireRule(r.fieldTemplates.some(row => row.kind !== 'gold' && row.level === 1 && row.guardStyle === style),
+      'missing resource guards ' + style)
+  }
+}
+
 function requireRule(ok: boolean, message: string) {
   if (!ok) throw new Error('Invalid balance: ' + message)
 }
@@ -70,8 +162,9 @@ function unique(keys: string[]) {
   requireRule(new Set(keys).size === keys.length, 'duplicate key')
 }
 
-export function parseRules(input: unknown): Rules {
-  const r = rules.parse(input)
+export function parseRules(input: unknown): Rules | CombatBalance {
+  const r = input && typeof input === 'object' && ('combatRules' in input || 'fieldTemplates' in input)
+    ? v2.parse(input) : rules.parse(input)
   const { slots, buildings, lordLevels, heroes, opening } = r
   levels(lordLevels, lordLevels.map(row => row.renown))
   levels(r.growth, r.growth.map(row => row.xp))
@@ -126,7 +219,8 @@ export function parseRules(input: unknown): Rules {
   requireRule(r.plaza.length === buildings.filter(row => row.type === 'plaza').length &&
     r.plaza[0]!.capacity === 32, 'plaza levels')
   unique(r.units.map(row => row.id))
-  for (const row of r.units) requireRule(row.facility === facilities[units.indexOf(row.id)], 'training facility')
+  if ('combatRules' in r) verifyCombat(r)
+  else for (const row of r.units) requireRule(row.facility === facilities[baseUnits.indexOf(row.id)], 'training facility')
   unique(r.skills.map(row => row.family + row.tier))
   unique(r.brackets.map(row => row.id))
   unique(r.candidates.map(row => row.id))
@@ -149,7 +243,10 @@ export function parseRules(input: unknown): Rules {
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/)
 export const manifestSchema = z.strictObject({
-  configVersion: z.string().regex(/^p3-(local|release)-[a-f0-9]{16}$/), sha256: hash, supplementSha256: hash,
+  configVersion: z.string().regex(/^(p3-local|p[34]-release)-[a-f0-9]{16}$/), sha256: hash, supplementSha256: hash,
+  status: z.strictObject({ areaPending: quantity.max(29), heroPending: quantity.max(16),
+    areaReady: z.boolean(), ready: z.boolean() }).refine(s => s.areaReady === (s.areaPending === 0) &&
+      s.ready === (s.areaReady && s.heroPending === 0)).optional(),
   sources: z.array(z.strictObject({ name: z.string().regex(/^[^/\\]+\.xlsx$/i), sha256: hash,
     sheets: z.array(z.strictObject({ name: z.string().min(1), records: quantity, pending: quantity })).min(1) })).min(1),
 })

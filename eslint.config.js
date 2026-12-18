@@ -31,7 +31,7 @@ export default [
     },
   },
   {
-    files: ['apps/server/src/**/*.{ts,js,mts,mjs,cts,cjs,tsx}'],
+    files: ['apps/server/src/**/*.{ts,js,mts,mjs,cts,cjs,tsx}', 'packages/shared/src/combat/**/*.ts'],
     ignores: ['apps/server/src/system-game-clock.ts'],
     rules: {
       'no-restricted-syntax': [
@@ -43,6 +43,10 @@ export default [
         {
           selector: "NewExpression[callee.name='Date'][arguments.length=0]",
           message: 'Use GameClock.now() for the current time.',
+        },
+        {
+          selector: "CallExpression[callee.object.name='Math']:matches([callee.property.name='random'],[callee.property.value='random'])",
+          message: 'Use a seeded generator for combat or server entropy for identities.',
         },
       ],
     },

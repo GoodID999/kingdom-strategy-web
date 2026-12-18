@@ -36,13 +36,13 @@ export function readExcel(bytes: Uint8Array): Sheet[] {
       if (!match || c.getElementsByTagNameNS('*', 'f').length) throw error()
       const type = c.getAttribute('t') ?? 'n'
       const raw = c.getElementsByTagNameNS('*', 'v')[0]?.textContent
-      if (type === 'e') throw error()
+      if (!['n','s','str','inlineStr'].includes(type)) throw error()
       if (raw == null && type !== 'inlineStr') continue
       if (type === 's' && !/^\d+$/.test(raw ?? '')) throw error()
       const value = type === 'str' ? raw : type === 'inlineStr' ? c.textContent : type === 's' ? strings[Number(raw)] :
         type === 'n' && raw && /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(raw) ? Number(raw) : undefined
       if (value == null || (typeof value === 'number' && !Number.isFinite(value))) throw error()
-      if (typeof value === 'string' && /聯盟|(?:成功|強制|完成一次).*偵[察查]|偵[察查]任務|英雄.*(?:上限.{0,5}5\b|Lv\.?1[–~～-]5)|^#(?:REF!|DIV\/0!|VALUE!|N\/A|NUM!|NAME\?)/i.test(value)) throw error()
+      if (typeof value === 'string' && /未取得|^\s*(?:NaN|[+-]?Infinity)\s*$|聯盟|(?:成功|強制|完成一次).*偵[察查]|偵[察查]任務|英雄.*(?:上限.{0,5}5\b|Lv\.?1[–~～-]5)|^#(?:REF!|DIV\/0!|VALUE!|N\/A|NUM!|NAME\?)/i.test(value)) throw error()
       const col = [...match[1]!].reduce((n, s) => n * 26 + s.charCodeAt(0) - 64, 0) - 1
       const row = rows[Number(match[2]) - 1] ??= []
       if (row[col] !== undefined) throw error()
@@ -52,7 +52,7 @@ export function readExcel(bytes: Uint8Array): Sheet[] {
   })
 }
 
-// Phase 3 delivery uses one table per sheet. A dotted header denotes a nested object.
+// A dotted header denotes a nested object.
 export function table({ name, rows }: Sheet) {
   const header = rows[0]
   if (!header?.length || new Set(header).size !== header.length ||
@@ -60,10 +60,12 @@ export function table({ name, rows }: Sheet) {
     throw new Error('Invalid header ' + name)
   }
   return rows.slice(1).filter(Boolean).map((row, i) => {
-    if (row.length !== header.length) throw new Error('Missing column ' + name + ' row ' + (i + 2))
+    if (row.length > header.length) throw new Error('Extra column ' + name + ' row ' + (i + 2))
     const record: Record<string, unknown> = Object.create(null)
     header.forEach((key, j) => {
       const [parent, child] = String(key).split('.') as [string, string?]
+      if (row[j] == null && (name === 'heroes' || name === 'candidates') &&
+          ['rarity', 'exclusiveSkillId', 'equipmentSlots'].includes(String(key))) return
       if (row[j] == null || row[j] === '') throw new Error('Missing value ' + name + '.' + key)
       if (child) {
         const nested = record[parent] ??= Object.create(null)

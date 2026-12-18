@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { manifestSchema, parseRules, requiredSheets } from '../packages/shared/src/config/schema.ts'
 import { readExcel, table } from './excel.ts'
-import { supplement, verifySupplements } from './supplements.ts'
+import { readiness, supplement, verifySupplements } from './supplements.ts'
 
 const sha = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex')
 const project = fileURLToPath(new URL('../', import.meta.url))
@@ -29,8 +29,8 @@ async function sync(source: string, local: boolean) {
     if (!file.isFile() || file.name.startsWith('~')) throw new Error('Unexpected Excel file')
     return { name: file.name, bytes: readFileSync(join(source, file.name)) }
   })
-  const { rules, supplemental, sources } = await compileBalance(workbooks, local)
-  publish(rules, supplemental, sources)
+  const delivery = await compileBalance(workbooks, local)
+  publish(delivery)
 }
 
 export async function compileBalance(workbooks: { name: string, bytes: Buffer }[], local: boolean) {
@@ -48,8 +48,9 @@ export async function compileBalance(workbooks: { name: string, bytes: Buffer }[
         return { name, records: extra.verified.length, pending: extra.pending }
       }
       if (local) throw new Error('Additional balance sheet found. Validate as release: ' + name)
+      if (![...requiredSheets, 'combatRules', 'fieldTemplates'].includes(name)) throw new Error('Unknown sheet ' + name)
       const records = table(sheet)
-      if (['opening','food','manpower','heroes','shelter'].includes(name)) {
+      if (['opening','food','manpower','heroes','shelter','combatRules'].includes(name)) {
         if (records.length !== 1) throw new Error('Expected singleton ' + name)
         const row = records[0]!
         if (name === 'food') {
@@ -67,7 +68,9 @@ export async function compileBalance(workbooks: { name: string, bytes: Buffer }[
     return { name: filename, sha256: sha(bytes), sheets }
   })
   const { gold, heroes } = verifySupplements(supplemental)
-  const missing = requiredSheets.filter(name => !seen.has(name))
+  const v2 = seen.has('combatRules') || seen.has('fieldTemplates') ||
+    workbooks.some(w => /^KS_Balance_Master_v2\.0\.xlsx$/i.test(w.name))
+  const missing = [...requiredSheets, ...(v2 ? ['combatRules','fieldTemplates'] : [])].filter(name => !seen.has(name))
   if (!local && missing.length) throw new Error('Missing release sheets: ' + missing.join(', '))
   const rules = parseRules(local
     ? (await import('./local-balance.ts')).localBalance(gold, heroes)
@@ -81,22 +84,32 @@ export async function compileBalance(workbooks: { name: string, bytes: Buffer }[
       throw new Error('Unmatched candidate ' + id)
     }
   }
-  return { rules, supplemental, sources }
+  const status = readiness(supplemental, sources.flatMap(file => file.sheets), rules)
+  return { rules, supplemental, sources, status }
 }
 
 type Delivery = Awaited<ReturnType<typeof compileBalance>>
 
-function publish(rules: Delivery['rules'], supplemental: Delivery['supplemental'], sources: Delivery['sources']) {
-  const digest = sha(JSON.stringify({ rules, sources, supplemental }))
-  const configVersion = 'p3-' + (rules.configProfile === 'release' ? 'release' : 'local') + '-' + digest.slice(0, 16)
+export function serializeDelivery(delivery: Delivery) {
+  const { rules, supplemental, sources } = delivery
+  const status = 'combatRules' in rules ? delivery.status : undefined
+  const digest = sha(JSON.stringify({ rules, sources, supplemental, status }))
+  const prefix = 'combatRules' in rules ? 'p4-release-' : rules.configProfile === 'release' ? 'p3-release-' : 'p3-local-'
+  const configVersion = prefix + digest.slice(0, 16)
   const data = JSON.stringify({ configVersion, rules }, null, 2) + '\n'
-  const manifest = manifestSchema.parse({ configVersion, sha256: sha(data), sources, supplementSha256:
-    sha(JSON.stringify(supplemental, null, 2) + '\n') })
-  const directory = join(generated, rules.configProfile)
+  const extra = JSON.stringify(supplemental, null, 2) + '\n'
+  const manifest = manifestSchema.parse({ configVersion, sha256: sha(data), sources, supplementSha256: sha(extra), status })
+  return { data, extra, manifest }
+}
+
+function publish(delivery: Delivery) {
+  const { data, extra, manifest } = serializeDelivery(delivery)
+  const { configVersion } = manifest
+  const directory = join(generated, delivery.rules.configProfile)
   mkdirSync(directory, { recursive: true })
   const supplements = join(generated, 'supplements')
   mkdirSync(supplements, { recursive: true })
-  immutable(join(supplements, manifest.supplementSha256 + '.json'), JSON.stringify(supplemental, null, 2) + '\n')
+  immutable(join(supplements, manifest.supplementSha256 + '.json'), extra)
   immutable(join(directory, configVersion + '.json'), data)
   const path = join(directory, 'config-manifest.json')
   const index = JSON.stringify(manifest, null, 2) + '\n'

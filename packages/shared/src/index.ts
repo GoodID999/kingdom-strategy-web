@@ -1,4 +1,4 @@
-import type { BuildingType, Rules } from './config/schema.ts'
+import type { BuildingType, CombatBalance, Rules } from './config/schema.ts'
 
 type BuildingLevel = Rules['buildings'][number]
 export interface BuildingSite {
@@ -49,7 +49,7 @@ export type FormationAction =
   | { kind: 'update', formationId: string, troops: Troops, heroId?: string | null }
   | { kind: 'disband', formationId: string }
 
-export interface HeroProfile {
+export interface HeroProfile extends Pick<CombatBalance['heroes'], 'rarity' | 'exclusiveSkillId' | 'equipmentSlots'> {
   template: string, name: string, role: 'vanguard' | 'guard' | 'admin'
   attack: number, defense: number, administration: number, command: number, capacity: number
   skills: (null | (Rules['skills'][number] & { source: 'innate' | 'learned' }))[]

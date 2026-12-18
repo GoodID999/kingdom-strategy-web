@@ -1,4 +1,6 @@
 import type { Sheet } from './excel.ts'
+import type { CombatBalance, Rules } from '../packages/shared/src/config/schema.ts'
+import { verifyArea } from './area-a.ts'
 
 export const layouts: Record<string, string[]> = {
   地圖與來源: ['地圖欄位|正式值或同版資料參照|正式資料來源／版本|補件狀態', '項目|已核對的內容|來源|狀態'],
@@ -10,7 +12,7 @@ export const layouts: Record<string, string[]> = {
 
 type Row = (string | number | null)[]
 export function supplement(sheet: Sheet) {
-  const headers = layouts[sheet.name]
+  const headers = Object.hasOwn(layouts, sheet.name) ? layouts[sheet.name] : undefined
   if (!headers) return
   const verified: Row[] = []
   let pending = 0
@@ -23,7 +25,9 @@ export function supplement(sheet: Sheet) {
       if (row.length !== width) throw new Error('Missing status: ' + sheet.name)
       const numericColumns = sheet.name === '普通英雄候選' ? [3,4,5,6] :
         sheet.name === '出生與野地落點' ? [3,4] : sheet.name === '占用資料' ? [2,3] : []
-      if (numericColumns.some(j => row[j] != null && !Number.isSafeInteger(row[j]))) throw new Error('Invalid numeric cell')
+      if (numericColumns.some(j => row[j] != null && (!Number.isSafeInteger(row[j]) || Number(row[j]) < 0))) {
+        throw new Error('Invalid numeric cell')
+      }
       if (row.at(-1) === '待補') {
         pending++
         continue
@@ -66,7 +70,7 @@ export function verifySupplements(data: Record<string, Row[]>) {
   const points = data['出生與野地落點']!
   const keys = new Set()
   for (const row of points) {
-    if (!['出生點','野地候選'].includes(String(row[0])) || !row.slice(3,5).every(numeric) ||
+    if (!['出生點','野地候選'].includes(String(row[0])) || !numeric(row[3]) || !numeric(row[4]) ||
         row[2] !== map.find(m => m[0] === '地圖 ID')?.[1] || keys.has(row[1]) ||
         keys.has(JSON.stringify(row.slice(3,5)))) throw new Error('Invalid point')
     keys.add(row[1])
@@ -89,4 +93,31 @@ export function verifySupplements(data: Record<string, Row[]>) {
   }
   return { gold: values[6]!, heroes: { roster: values[0] as 10, minimumQualified: values[1] as 1,
     maxGold: values[2]!, minAttack: values[3]!, minDefense: values[4]!, minCapacity: values[5]! } }
+}
+
+export function readiness(data: Record<string, Row[]>, sheets: { name: string, pending: number }[],
+  rules: Rules | CombatBalance) {
+  const missing = (name: string, required: number) => {
+    const count = data[name]!.length
+    const pending = sheets.find(s => s.name === name)!.pending
+    if (count + pending > required) throw new Error('Excess supplement rows ' + name)
+    return required - count
+  }
+  const areaPending = missing('地圖與來源', 13) + missing('出生與野地落點', 12) + missing('占用資料', 10)
+  const heroPending = missing('普通英雄候選', 10) + missing('級距與來源', 14)
+  const combat = 'combatRules' in rules
+  if (combat) {
+    verifyArea(data, rules.fieldTemplates, !areaPending)
+    const scenarios = new Set()
+    for (const [scenario, id, level] of data['級距與來源']!.filter(row => row.length === 4 &&
+      !['名單人數','最低合格數','合格報價上限','有效攻擊下限','有效防禦下限','帶兵容量下限','起始金幣','普通模板']
+        .includes(String(row[0])))) {
+      if (scenarios.has(scenario) || !rules.brackets.some(b => b.id === id &&
+        (level === id || typeof level === 'number' && Number.isSafeInteger(level) &&
+          b.fromLevel <= level && level <= b.toLevel))) throw new Error('Invalid supplement bracket')
+      scenarios.add(scenario)
+    }
+    if (!heroPending && scenarios.size !== 6) throw new Error('Incomplete hero scenarios')
+  }
+  return { areaPending, heroPending, areaReady: combat && !areaPending, ready: combat && !areaPending && !heroPending }
 }
