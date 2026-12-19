@@ -53,8 +53,12 @@ function lines(state: BattleSession, side: Side) {
 type Line = ReturnType<typeof lines>[number]
 
 // Mulberry32. Only the new segment's private copy advances.
+export function nextRandomState(seed: number) {
+  return (seed + 0x6d2b79f5) >>> 0
+}
+
 function variation(state: BattleSession) {
-  let t = state.randomState = (state.randomState + 0x6d2b79f5) >>> 0
+  let t = state.randomState = nextRandomState(state.randomState)
   t = Math.imul(t ^ t >>> 15, t | 1)
   t ^= t + Math.imul(t ^ t >>> 7, t | 61)
   const u = ((t ^ t >>> 14) >>> 0) / 4294967296

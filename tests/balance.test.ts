@@ -15,7 +15,7 @@ import { createHudClock } from '../apps/client/src/hud-clock.ts'
 it('checks the immutable delivery, queries only the registered version and matches all eight scene slots', () => {
   const config = configFor(activeConfig.configVersion)
   expect(config.rules.configProfile).toBe('release')
-  expect(config.configVersion).toBe('p3-release-d0a21cb995b19298')
+  expect(config.configVersion).toBe('p4-release-8f52778d4ed2ed4e')
   for (const type of ['house','town-hall'] as const) expect(config.building(type, 30).level).toBe(30)
   expect(config.rules.opening.resources).toEqual({ wood: 620, stone: 500, iron: 380, food: 720 })
   expect(config.rules.opening.gold).toBe(9000)
@@ -37,17 +37,21 @@ it('checks the immutable delivery, queries only the registered version and match
   expect(() => config.unit('missing')).toThrow()
 })
 
-it.each(['missing', 'tampered'])('fails before binding HTTP with a %s production release', fault => {
+const releaseFile = 'release/' + activeConfig.configVersion + '.json'
+it.each([
+  ['missing', 'release/config-manifest.json'],
+  ['missing', releaseFile],
+  ['tampered', releaseFile],
+] as const)('fails before binding HTTP with a %s production %s', (fault, file) => {
   // Fault injection in the child only. Never alter a published file on disk.
   const boot = `
     import fs from 'node:fs'
     import { syncBuiltinESMExports } from 'node:module'
     const read = fs.readFileSync
     fs.readFileSync = (path,...args) => {
-      if (path instanceof URL && path.pathname.endsWith('/release/config-manifest.json') && '${fault}' === 'missing')
-        return read(new URL('absent/generated/release/config-manifest.json', path), ...args)
-      const data = read(path, ...args)
-      return path instanceof URL && path.pathname.endsWith('/${activeConfig.configVersion}.json') ? data + ' ' : data
+      if (!(path instanceof URL) || !path.pathname.endsWith('/${file}')) return read(path, ...args)
+      if ('${fault}' === 'missing') return read(new URL('absent/generated/${file}', path), ...args)
+      return read(path, ...args) + ' '
     }
     syncBuiltinESMExports()
     await import('./apps/server/src/main.ts')
@@ -57,14 +61,15 @@ it.each(['missing', 'tampered'])('fails before binding HTTP with a %s production
   })
   expect(result.status).toBe(1)
   if (fault === 'missing') {
-    expect(result.stderr.replaceAll('\\', '/')).toContain('generated/release/config-manifest.json')
+    expect(result.stderr.replaceAll('\\', '/')).toContain('generated/' + file)
     expect(result.stderr).toContain('ENOENT')
   } else expect(result.stderr).toContain('Balance checksum mismatch')
   expect(result.stdout).toBe('')
 }, 15000)
 
 it('rejects incomplete, negative, non-finite, non-monotonic, unlinked and retired configuration', () => {
-  const copy = () => structuredClone(activeConfig.rules)
+  const copy = () => structuredClone(activeConfig.combat!)
+  expect(parseRules(copy())).toEqual(activeConfig.combat)
   for (const change of [
     (r: ReturnType<typeof copy>) => { r.buildings[0]!.cost.wood = -1 },
     (r: ReturnType<typeof copy>) => { Reflect.deleteProperty(r.opening, 'gold') },
@@ -131,7 +136,7 @@ it('smooths signed display amounts with an injected monotonic clock and resets a
 
 function supplements(): Record<string, (number | string | null)[][]> {
   const root = 'packages/shared/src/config/generated/'
-  const index = JSON.parse(readFileSync(root + 'release/config-manifest.json', 'utf8'))
+  const index = JSON.parse(readFileSync(root + 'release/p3-release-d0a21cb995b19298.manifest.json', 'utf8'))
   return JSON.parse(readFileSync(root + 'supplements/' + index.supplementSha256 + '.json', 'utf8'))
 }
 

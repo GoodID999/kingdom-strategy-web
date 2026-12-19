@@ -25,6 +25,7 @@
 | WO-013 | COMPLETE（本機工程驗收） | 2026-12-17。16 份核准圖、0008、分城混合治療、領主主線訂閱與雙入口手領。 | 五道門禁、210/210 測試、1440×810 B01–B12 與避難所實測通過。B13–B15 以隔離事件驗證，戰鬥留 Phase 4。41/41 正式玩法維持 PENDING，待 WO-014。 |
 | WO-014 | COMPLETE（本機工程稽核） | 2026-12-18。Phase 3 安全、頻寬、顯存、41 項實機總稽核及[交接](PHASE_3_AUDIT_REPORT.md)。 | 220/220，59/59，14 PASS、27 PENDING。正式 A 區 45 筆、自然首輪與 Phase 4 待驗。 |
 | WO-015 | COMPLETE（本機工程驗收） | 2026-12-19。Phase 4 [戰鬥配置](WO-015_COMBAT_BALANCE.md)、分段純函式引擎、共用戰報及無頭模擬。限 01，無新增資料表、行軍 API、前端或素材變更。 | 310/310、59/59。6,000 場試算守恆 100%。正式玩法維持 14 PASS / 27 PENDING。待 v2 母表及補件。 |
+| WO-016 | COMPLETE（本機工程驗收） | 2026-12-19。p4-release-8f52778d4ed2ed4e、0009、戰鬥交易、併發增援、即時傷兵、糧耗及戰報收件匣。 | 330/330、59/59。104 筆併發增援，98 入場、6 額滿。正式配置模擬 6,000 場守恆 100%。41 項維持 14 PASS / 27 PENDING。 |
 
 ## WO-001 追溯
 
@@ -635,6 +636,49 @@ Chrome 158.0.8127.108，WebGL 2，ANGLE D3D11，NVIDIA GeForce RTX 3080 Ti。視
 | 缺糧對照 | 23.10% | 5.595 | 6.23／72.02／21.74 | 56.63／32.77／10.60 | 100% | 290.11 |
 
 四防步／弓／騎／法各 250 場，攻勝率 44.40／100／24.80／100%。空技能與十格各 500 場為 95.40／100%，正常供糧與缺糧各 500 場為 46.20／0%。木材樣本僅 38 勝，增援樣本全勝，作後續平衡檢視。正式參數、期限同刻順序及 A 區資料待交付。[決策](DECISION_LOG.md)保留後續世界交易、真實傷兵入帳、行軍與駐守流程及 UI 白名單邊界。41 項維持 **14 PASS / 27 PENDING**。
+
+## WO-016 · 正式配置、戰鬥交易與統一戰報（2026-12-19）
+
+### 轉檔與範圍
+
+製作人另外確認 F03 一次性例外後，僅有一次 config:sync 程序讀取核准的三份來源。01 發布 [p4-release-8f52778d4ed2ed4e](../../packages/shared/src/config/generated/release/p4-release-8f52778d4ed2ed4e.json)，配置檔 SHA-256 為 `ce1a1cc23e95823c8e01ca82992c428b766edd7bf42d4ca7f686e40adc28b7d6`。17 頁、聖殿 11 兵種、五類 16 模板共 44 筆守軍。補件 `areaPending=0`、`heroPending=0`、`areaReady=true`、`ready=true`。期限同刻先分段、初級戰陣 10%、攻城及斥候使用步兵防禦通道、純斥候禁攻打及增援，詳[決策](DECISION_LOG.md)。
+
+| 來源 | SHA-256 |
+|---|---|
+| KS_Balance_Master_v2.0.xlsx | `3d1e97cd34d58eda1f804e1b27303e4f344a390c61583dd4f6315e0631fca975` |
+| OI-PROGRESSION-001_普通英雄候選_補件表.xlsx | `66ac92490366c6839f49c002be10990c12f74dde11f9dda1d6269a19e6079ce9` |
+| OI-PROGRESSION-001_正式A區落點_補件表.xlsx | `dc949f6455a321c1fcb37742ff486bc1389f4141d9ebdddcc9a3aa74412efc6b` |
+
+### 工程實測
+
+- PostgreSQL 16.16、Redis 7.4.12。本機 public 首次新增 [0009](../../apps/server/migrations/0009_combat_and_reports.sql) 一版，重跑新增 0 版。戰鬥先鎖場次再依城 ID 升冪鎖城。首輪壓測曾因連線池逾時使清場和未完成交易互鎖，已清除該隔離 schema。修正為同實例同場增援在連線前排隊，壓測等全部請求完成才清場。
+- [交易與壓測](../../tests/combat.database.test.ts) 使用 4 個服務實例、2 領主、4 城，兩側按相反城序在同一 GameClock 毫秒提交 104 次增援並競爭 2 次推進。98 隊入場，6 次 SIDE_FULL，兩側各 50 隊（含開戰玩家及 NPC）。98 隊均自第 2 段生效，最終 99 筆玩家退出戳記。修正後戰鬥交易死鎖、重複入場、超額均 0，戰報 100 隊逐兵種守恆 100%。另驗同城雙場錯開 5 秒補算、舊令、目標、偽造數值、實際招募與天生技。
+- [避難所與糧耗](../../tests/combat-supply.database.test.ts) 兩城共 10 步兵。第 3 段分城 2 人全滅，1 傷 1 亡，當場可送治，糧耗 3 → 1.5 → 0。第 4 段主城 7 傷 1 亡，8 次同時結算僅一份戰報，治療後分城待命 1 人。驗證投遞故障整筆回滾及倖存者保留編組。流水原因 BATTLE_SURVIVOR_UPDATED、BATTLE_WOUNDED_RETURNED、BATTLE_CASUALTY_DEAD 與 Outbox 同交易。
+- [戰報與禁撤退](../../tests/reports.database.test.ts) 開戰後撤退、編輯、解散均為 409。僅本人可列收件匣及讀詳情，NPC 與多人共用同一格式，單筆摘要頁小於 1 KiB。已讀 Redis 競爭、跨服、其他領主、撤銷工作階段及重送皆已驗證。快照未讀數 2 → 1 → 0。
+- `npm run typecheck` 0 錯誤，`npm run lint` 0 錯誤 0 警告，`npm run deadcode` 未用檔案／匯出／相依／未列相依均 0。HTTP 稽核涵蓋 26 條 POST。並行執行其他檢查時既有任務案曾逾時，未調高時限或跳過案例。獨立重跑 `npm run test` 27 檔 330/330，0 失敗 0 跳過，82.05 秒。原 310 項加配置與 Fail-Fast 3、快照 4、糧耗 1、戰鬥與併發 5、避難所 3、戰報及守門 4。缺清單、缺正式 JSON、竄改 JSON 啟動均退出 1。59/59 核准圖 SHA-256 相符。
+- `npm run build` 前後端 0 錯誤 0 警告，後端 35 檔與前端 37 檔各掃 27 個排除標記，0 命中。正式編譯物以本機回環埠啟動，/health HTTP 200，PostgreSQL、Redis 均 ok，測後關閉。
+- 測後 public 27 張業務表合計 0 列，schema_migrations 9 版，Redis 鍵 0。本單隔離 schema 殘留 0，保留 WO-015 已記錄的既有 0003 地圖 schema。01 全區 .xlsx、.old、.bak 均 0。僅轉檔工具含外部來源路徑，啟動、測試、建置與模擬均僅用 01。未讀寫 02、99 及未授權的 03 路徑。
+
+### 正式配置模擬
+
+使用 `npm run combat:sim -- --config packages/shared/src/config/generated/release/p4-release-8f52778d4ed2ed4e.json --json .cache/wo-016/p4-release-sim.json`。輸出 SHA-256 為 `574d1042fa33a0f396adf94d7cdf542aee8c5e8f2b0fc863eb30bb4622f584ec`。起始種子 15。各情境 1,000 場，合計 6,000 場，結果與實機驗收分列。
+
+| 情境 | 攻方勝場 | 攻勝率 | 平均段數 | 守恆率 | 毫秒 |
+|---|---:|---:|---:|---:|---:|
+| 首金 | 1,000 | 100% | 5.384 | 100% | 294.78 |
+| 木材 | 1,000 | 100% | 5.004 | 100% | 245.85 |
+| 多波增援 | 1,000 | 100% | 5.877 | 100% | 522.92 |
+| 四防 | 1,000 | 100% | 4.479 | 100% | 179.31 |
+| 英雄技能 | 1,000 | 100% | 4.678 | 100% | 339.07 |
+| 供糧對照 | 500 | 50% | 4.535 | 100% | 177.55 |
+
+前五組攻方全勝。供糧對照為正常 500 勝、缺糧 0 勝。記錄供平衡檢視，未更改母表參數。
+
+### WO-017 接口與未決事項
+
+[createBattleService](../../apps/server/src/combat/service.ts) 的 startFieldBattle 接收 targetId 與 fieldTemplateId，reinforceBattle 接收 battleId 與 side。兩者皆需 worldId、playerId、cityId、formationId、requestId、expectedRevision。工作階段附 sessionId，伺服器抵達排程使用 `source: 'arrival'` 及派出時的編隊修訂。advanceBattleSegments 與 resolveBattleByClock 接收 worldId、battleId，按 GameClock 到期補算，advanceBattleByClock 可指定世界掃描。收件匣 GET /api/reports 接受 limit 1–50、cursor，詳情 GET /api/reports/:reportId，已讀 POST /api/reports/:reportId/read。POST /api/battles/:battleId/retreat 僅作守門。
+
+41 項正式玩法維持 **14 PASS / 27 PENDING**。WO-017 再接行軍、折返、收隊、野地歸屬、獎勵、雙增產及補位，WO-018／019 處理前端，WO-020 統一實機驗收。本單不導入參考圖或彈窗。
 
 ## 41 項自動化防作弊／實機驗收總表
 

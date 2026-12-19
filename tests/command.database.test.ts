@@ -176,9 +176,10 @@ it.each(['marching','returning','garrisoned','battling'])('blocks edits and disb
   const team = await f.create(4,null,4)
   await pool.query('UPDATE teams SET status=$1 WHERE team_id=$2', [status,team.formationId])
   const path = f.path + team.formationId
-  expect((await f.send(path + '/update',team.revision,{ troops: { infantry: 1 } })).error).toBe('FORMATION_READ_ONLY')
-  expect((await f.send(path + '/disband',team.revision)).error).toBe('FORMATION_READ_ONLY')
-  expect((await f.delta(team.revision)).snapshot.cities[0].consumptionPerMinute).toBe('16')
+  const error = status === 'battling' ? 'RETREAT_FORBIDDEN_IN_COMBAT' : 'FORMATION_READ_ONLY'
+  expect((await f.send(path + '/update',team.revision,{ troops: { infantry: 1 } })).error).toBe(error)
+  expect((await f.send(path + '/disband',team.revision)).error).toBe(error)
+  expect((await f.delta(team.revision)).snapshot.cities[0].consumptionPerMinute).toBe(status === 'returning' ? '22' : '16')
 })
 
 it('blocks empty, forged, expired, foreign and dormant formation intents', async () => {

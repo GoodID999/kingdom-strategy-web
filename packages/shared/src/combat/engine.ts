@@ -4,6 +4,7 @@ import { assertConservation, invariant, unitFor, type BattleSession, type Battle
 
 export type { BattleTeam, BattleSession, CombatConfig } from './model.ts'
 export { assertConservation } from './model.ts'
+export { parseBattleState } from './snapshot.ts'
 export { battleReport, type BattleReportPayload } from './report.ts'
 
 type Opening = {

@@ -27,7 +27,7 @@ const unit = z.strictObject({
   id: z.enum(baseUnits), facility: z.enum(facilities), populationCost: positive,
   trainCost: amounts, trainMinutes: positive, healCost: amounts, healMinutes: positive,
 })
-const skill = z.strictObject({ family: z.enum(families), tier: z.int().min(1).max(3),
+export const skill = z.strictObject({ family: z.enum(families), tier: z.int().min(1).max(3),
   perLevel: quantity, percent: quantity })
 const candidate = z.strictObject({ id, template: id, bracket: id, gold: positive, attack: quantity,
   defense: quantity, capacity: positive, calculationVersion: id, source: id, weight: positive })

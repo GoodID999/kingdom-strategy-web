@@ -257,6 +257,14 @@
 - [無頭 CLI](../../tools/combat-sim.ts)與正式引擎共用規則。sim-baseline 僅供工具及測試，不得發布或補入正式配置。正式係數、期限同刻順序、多線兵種、雙增產及點位仍待核定。本單未做世界交易、行軍 API、資料庫、前端彈窗或素材交付。
 - **Phase 4 UI 白名單決議**　wood-time 05／06 僅決定情報可見度，不得以偵察狀態阻擋攻打。六組流程只准總覽圖，封鎖 `frames/`。本單只記錄方針，沿用 59 份核可清冊。
 
+## WO-016 · 正式 v2.0 與伺服器分段結算（2026-12-19）
+
+- **F03 一次性例外已用畢**　製作人明確核准本單透過 config:sync 唯讀指定母表及兩份補件並在 01 切版。已發布 [p4-release-8f52778d4ed2ed4e](../../packages/shared/src/config/generated/release/p4-release-8f52778d4ed2ed4e.manifest.json)，取代 WO-015 的現行版與待補狀態。17 頁母表含 11 兵種，44 列守軍歸入 16 個五類 Lv.1–3 模板。地圖 29 列與英雄 16 列均補齊。正式 A 區的建立與配置就緒分開驗收。保留舊版封存，正式啟動只接受已登錄的最新清單與摘要。後續仍依 F03 隔離。
+- **製作人定案**　期限與段尾同刻採 `segmentFirst`，先結最後一段。初級戰陣 10%，取代總綱示例 6%。攻城與斥候走步兵防禦通道，純斥候禁止開戰或加入任一方。開戰時鎖定每方 50 隊。增援自下一段生效，按累計入場人口延長期限。交戰中禁止手動撤退、召回、改編及解散，統一回 HTTP 409 與 `RETREAT_FORBIDDEN_IN_COMBAT`。
+- **A02、A03、A06**　[0009](../../apps/server/migrations/0009_combat_and_reports.sql) 加入戰鬥、參戰隊伍、統一戰報與投遞。戰鬥鎖序固定為 `battles.battle_id ASC FOR UPDATE` → `cities.city_id ASC FOR UPDATE`。兩者之間依領主 ID 升冪取得既有玩家鎖，避免和普通城市交易反序。新戰鬥尚無列時先鎖世界與目標組成的交易鍵，再檢查既有場次。跨戰鬥共用領主的到期事件依時間及戰鬥 ID 結算。部隊的活躍場次部分唯一索引、Redis 租約、請求摘要及不可修改收據各自防重。
+- **A07、A08、F04**　[戰鬥服務](../../apps/server/src/combat/service.ts) 僅接伺服器意圖。由資料庫核實世界、領主、在圖城市、隊伍、目標及模板。維持總綱 §25–27 的個人野地限制，既有野地預設 `contested=false`，跨領主加入須世界允許敵對且野地明確標示可爭奪。工作階段命令核對領主 revision，WO-017 內部抵達命令限定 marching 並核對派出編隊 revision。戰鬥儲存種子、亂數進度、兵力、餘數及重播事件，重新載入時校驗快照。新段用結算當下世界配置，已結算段落保留原版號。GameClock 決定到期，沒有到期場次時不寫庫。
+- **§13、14、28**　每段先補算城市工作與資源至邏輯邊界。同圖健康兵戰鬥與返程倍率均為 1.5，按毫秒保留餘額。依 `onExit` 與 `lordUnitFloor` 計算，退出時先檢查各兵種守恆，在同筆交易扣減編隊、記錄所屬城傷兵及陣亡、寫一次回流戳記。編隊進入 `returning` 等待 WO-017 接手，全滅者兵力為零。戰報共用 BattleReportPayload，保留 `fortificationSummary: null`。同筆產生 BATTLE_RESOLVED、WOUNDED_RETURNED_TO_SHELTER（有傷兵時）及 BATTLE_REPORT_DELIVERED，戰利、增產、收隊與主線通關由後續工單處理。
+
 ## 交接差異與實作前確認
 
 | 來源 | 差異或未決範圍 | 現行口徑 |

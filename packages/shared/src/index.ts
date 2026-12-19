@@ -133,6 +133,7 @@ export interface QuestTarget {
   guards: Troops, gold?: number
 }
 export interface PlayerSnapshot {
+  unreadReportCount: number
   quests: QuestState[]
   targets: QuestTarget[]
   command: HeroState

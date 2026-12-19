@@ -10,10 +10,26 @@ export type FormationIntent = FormationAction & { cityId: string }
 // WO-012 interim value from formation-leaderless-team. Keep it independent of hero thresholds.
 const leaderlessCapacity = 8
 
+// Called under the player's lock. A rejected command never locks a battle after a city.
+export async function guardCombat(db: PoolClient, owner: Owner, target: {
+  formationId?: string, cityId?: string, battleId?: string
+}) {
+  const active = await db.query(
+    `SELECT 1 FROM teams t WHERE t.world_id=$1 AND t.player_id=$2 AND t.status='battling'
+       AND ($3::uuid IS NULL OR t.team_id=$3) AND ($4::uuid IS NULL OR t.city_id=$4)
+       AND ($5::uuid IS NULL OR EXISTS (
+         SELECT 1 FROM battle_participants p WHERE p.world_id=t.world_id AND p.player_id=t.player_id
+           AND p.formation_id=t.team_id AND p.battle_id=$5 AND p.exited_segment IS NULL))
+     LIMIT 1`, [owner.worldId, owner.playerId, target.formationId, target.cityId, target.battleId])
+  if (active.rowCount) throw new CityActionError('RETREAT_FORBIDDEN_IN_COMBAT')
+}
+
 export async function readFormations(db: PoolClient, owner: Owner) {
   const { rows: formations } = await db.query<Formation>(
     `SELECT team_id AS "formationId",city_id AS "cityId",hero_id AS "heroId",status,capacity,
-       coalesce((SELECT json_object_agg(unit_id,healthy_count) FROM formation_units u
+       coalesce((SELECT p.current_troops_json FROM battle_participants p
+         WHERE p.formation_id=t.team_id AND p.exited_segment IS NULL AND t.status='battling'),
+         (SELECT jsonb_object_agg(unit_id,healthy_count) FROM formation_units u
          WHERE u.team_id=t.team_id AND healthy_count>0),'{}') AS troops
        FROM teams t WHERE world_id=$1 AND player_id=$2 AND status<>'disbanded' ORDER BY city_id,team_id`,
     [owner.worldId, owner.playerId])

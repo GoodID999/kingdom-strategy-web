@@ -23,13 +23,39 @@ async function sync(source: string, local: boolean) {
   if (!source || resolve(source) !== allowed || realpathSync(source) !== allowed) {
     throw new Error('Explicit authorized excel-balance directory required')
   }
-  const files = readdirSync(source, { withFileTypes: true }).filter(f => /\.xlsx$/i.test(f.name))
-    .sort((a, b) => a.name.localeCompare(b.name, 'en'))
-  const workbooks = files.map(file => {
+  const master = 'KS_Balance_Master_v2.0.xlsx'
+  const files = readdirSync(source, { withFileTypes: true })
+  const names = local ? files.map(f => f.name).filter(name => /\.xlsx$/i.test(name))
+    .sort((a, b) => a.localeCompare(b, 'en')) : [
+    master,
+    'OI-PROGRESSION-001_普通英雄候選_補件表.xlsx',
+    'OI-PROGRESSION-001_正式A區落點_補件表.xlsx',
+  ]
+  const workbooks = names.map(name => {
+    const file = files.find(entry => entry.name === name)
+    if (!file) throw new Error('Missing workbook: ' + name)
     if (!file.isFile() || file.name.startsWith('~')) throw new Error('Unexpected Excel file')
     return { name: file.name, bytes: readFileSync(join(source, file.name)) }
   })
   const delivery = await compileBalance(workbooks, local)
+  if (!local) {
+    const sheets = delivery.sources[0]!.sheets
+    const missing = [...requiredSheets, 'combatRules', 'fieldTemplates'].filter(key => !sheets.some(s => s.name === key))
+    if (sheets.length !== 17 || missing.length) {
+      throw new Error(master + ': expected 17 sheets, got ' + sheets.length + ', missing ' + missing.join(', '))
+    }
+    const { rules } = delivery
+    if (!('combatRules' in rules)) throw new Error(master + ': missing combatRules')
+    const templates = new Set(rules.fieldTemplates.map(row => row.id))
+    const formation = rules.skills.find(s => s.family === 'formation' && s.tier === 1)
+    if (rules.units.length !== 11 || templates.size !== 16 || rules.combatRules.deadlineOrder !== 'segmentFirst' ||
+        formation?.percent !== 10) {
+      throw new Error(master + ': unexpected v2.0 values ' + JSON.stringify({
+        units: rules.units.length, templates: templates.size, deadlineOrder: rules.combatRules.deadlineOrder,
+        formationPercent: formation?.percent,
+      }))
+    }
+  }
   publish(delivery)
 }
 

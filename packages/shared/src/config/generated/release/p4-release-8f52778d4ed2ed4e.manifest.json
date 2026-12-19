@@ -1,0 +1,141 @@
+{
+  "configVersion": "p4-release-8f52778d4ed2ed4e",
+  "sha256": "ce1a1cc23e95823c8e01ca82992c428b766edd7bf42d4ca7f686e40adc28b7d6",
+  "supplementSha256": "4083be210a85c67f037649cc7fef133f7e765e8f18ddcbafe22ce34013ff8fac",
+  "status": {
+    "areaPending": 0,
+    "heroPending": 0,
+    "areaReady": true,
+    "ready": true
+  },
+  "sources": [
+    {
+      "name": "KS_Balance_Master_v2.0.xlsx",
+      "sha256": "3d1e97cd34d58eda1f804e1b27303e4f344a390c61583dd4f6315e0631fca975",
+      "sheets": [
+        {
+          "name": "opening",
+          "records": 1,
+          "pending": 0
+        },
+        {
+          "name": "slots",
+          "records": 8,
+          "pending": 0
+        },
+        {
+          "name": "lordLevels",
+          "records": 30,
+          "pending": 0
+        },
+        {
+          "name": "buildings",
+          "records": 340,
+          "pending": 0
+        },
+        {
+          "name": "units",
+          "records": 11,
+          "pending": 0
+        },
+        {
+          "name": "food",
+          "records": 1,
+          "pending": 0
+        },
+        {
+          "name": "manpower",
+          "records": 1,
+          "pending": 0
+        },
+        {
+          "name": "plaza",
+          "records": 20,
+          "pending": 0
+        },
+        {
+          "name": "heroes",
+          "records": 1,
+          "pending": 0
+        },
+        {
+          "name": "growth",
+          "records": 60,
+          "pending": 0
+        },
+        {
+          "name": "skills",
+          "records": 39,
+          "pending": 0
+        },
+        {
+          "name": "brackets",
+          "records": 3,
+          "pending": 0
+        },
+        {
+          "name": "candidates",
+          "records": 30,
+          "pending": 0
+        },
+        {
+          "name": "shelter",
+          "records": 1,
+          "pending": 0
+        },
+        {
+          "name": "quests",
+          "records": 15,
+          "pending": 0
+        },
+        {
+          "name": "combatRules",
+          "records": 1,
+          "pending": 0
+        },
+        {
+          "name": "fieldTemplates",
+          "records": 44,
+          "pending": 0
+        }
+      ]
+    },
+    {
+      "name": "OI-PROGRESSION-001_普通英雄候選_補件表.xlsx",
+      "sha256": "66ac92490366c6839f49c002be10990c12f74dde11f9dda1d6269a19e6079ce9",
+      "sheets": [
+        {
+          "name": "普通英雄候選",
+          "records": 10,
+          "pending": 0
+        },
+        {
+          "name": "級距與來源",
+          "records": 14,
+          "pending": 0
+        }
+      ]
+    },
+    {
+      "name": "OI-PROGRESSION-001_正式A區落點_補件表.xlsx",
+      "sha256": "dc949f6455a321c1fcb37742ff486bc1389f4141d9ebdddcc9a3aa74412efc6b",
+      "sheets": [
+        {
+          "name": "地圖與來源",
+          "records": 13,
+          "pending": 0
+        },
+        {
+          "name": "出生與野地落點",
+          "records": 12,
+          "pending": 0
+        },
+        {
+          "name": "占用資料",
+          "records": 10,
+          "pending": 0
+        }
+      ]
+    }
+  ]
+}

@@ -2,7 +2,7 @@ import { claimQuest, priorGrant, unlockNext, viewGoldField } from './quests.ts'
 import { changeShelter } from './shelter.ts'
 import { digest, guarded, readReceipt, saveReceipt } from './request-lock.ts'
 import { changeHeroes, checkRoster, ensureRoster } from './heroes.ts'
-import { changeFormation, type FormationIntent } from './formations.ts'
+import { changeFormation, guardCombat, type FormationIntent } from './formations.ts'
 import type { GameClock, HeroAction, QuestAction, ShelterAction } from '@kingdom/shared'
 import type { Redis } from 'ioredis'
 import type { Pool } from 'pg'
@@ -138,6 +138,7 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
       const formation = intent.kind === 'create' || intent.kind === 'update' || intent.kind === 'disband'
       const withSnapshot = quest || shelter || heroes || formation || building || military || intent.kind === 'catchUp'
       const now = clock.now()
+      if (!previous && (intent.kind === 'update' || intent.kind === 'disband')) await guardCombat(db, request, intent)
       if (!previous && heroes) await checkRoster(db, request, player, now, intent.snapshotId)
       if (!previous && player.revision !== expectedRevision) throw new StaleRevision(player.revision)
       if (previous) {

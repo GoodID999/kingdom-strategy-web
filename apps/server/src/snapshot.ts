@@ -9,6 +9,7 @@ import type { PoolClient } from 'pg'
 import { configFor } from './balance.ts'
 import { readSites } from './buildings.ts'
 import { readEconomies } from './economy.ts'
+import { unreadReportCount } from './combat/reports.ts'
 
 type City = PlayerSnapshot['cities'][number]
 type Balance = PlayerSnapshot['balances'][number]
@@ -79,12 +80,13 @@ export async function readSnapshot(db: PoolClient, owner: { worldId: string, pla
       }
       if (economy) {
         row.capacity = String(economy.capacity[key])
-        row.hourly = String(BigInt(economy.hourly[key]) - (key === 'food' ? 60n * economy.consumption : 0n))
+        row.hourly = String(BigInt(economy.hourly[key]) - (key === 'food' ? economy.consumptionHourly : 0n))
       }
     }
     return city
   })
   return { ...await questSnapshot(db, owner, config, now), configVersion: config.configVersion, level: player.level,
+    unreadReportCount: await unreadReportCount(db, owner),
     nextRenown: config.rules.lordLevels[player.level]?.renown, constructionSlots: config.rules.opening.constructionSlots,
     cities, balances, jobs, command: await readCommand(db, owner, player.world_timezone, now) }
 }

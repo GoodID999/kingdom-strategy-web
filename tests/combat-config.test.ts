@@ -2,13 +2,18 @@ import { mkdirSync, mkdtempSync, readFileSync, rmdirSync, unlinkSync, writeFileS
 import { pathToFileURL } from 'node:url'
 import { strToU8, zipSync } from 'fflate'
 import { expect, it } from 'vitest'
+import { createBattleSession, stepBattleSegment, type BattleTeam } from '@kingdom/shared/combat'
 import { loadConfig } from '@kingdom/shared/config'
-import { parseRules, type CombatBalance } from '../packages/shared/src/config/schema.ts'
+import { manifestSchema, parseRules, requiredSheets, type CombatBalance } from '../packages/shared/src/config/schema.ts'
 import { compileBalance, serializeDelivery } from '../tools/config-sync.ts'
 import { layouts } from '../tools/supplements.ts'
 import { simBaseline } from '../tools/sim-baseline.ts'
 
 type Sheets = Record<string, unknown[][]>
+const generated = 'packages/shared/src/config/generated/'
+const v1Manifest = manifestSchema.parse(JSON.parse(
+  readFileSync(generated + 'release/p3-release-d0a21cb995b19298.manifest.json', 'utf8')))
+const v1Supplement = readFileSync(generated + 'supplements/' + v1Manifest.supplementSha256 + '.json', 'utf8')
 
 function workbook(sheets: Sheets) {
   const parts: Record<string, Uint8Array> = {}
@@ -48,9 +53,7 @@ function sample() {
     const keys = Object.keys(rows[0]!)
     core[name] = [keys, ...rows.map(row => keys.map(k => row[k]))]
   }
-  const root = 'packages/shared/src/config/generated/'
-  const manifest = JSON.parse(readFileSync(root + 'release/config-manifest.json', 'utf8'))
-  const data: Sheets = JSON.parse(readFileSync(root + 'supplements/' + manifest.supplementSha256 + '.json', 'utf8'))
+  const data: Sheets = JSON.parse(v1Supplement)
   const verified = (rows: unknown[][]) => rows.map(r => [...r, '已核對'])
   const header = (name: string, index = 0) => layouts[name]![index]!.split('|')
   const map = [['地圖 ID','A'],['地圖版本','v2'],['邊界','0,0,30,20'],['禁區','none'],['座標單位','cell'],
@@ -73,9 +76,48 @@ function sample() {
 
 const compile = (sheets: Sheets) => compileBalance([workbook(sheets)], false)
 
-it('round-trips the v2 archive and protects readiness in the version hash without switching the installed registry', async () => {
-  const { data, extra, manifest } = serializeDelivery(await compile(sample()))
-  expect(manifest.configVersion).toMatch(/^p4-release-[0-9a-f]{16}$/)
+it('loads the signed 17-sheet release, both verified supplements and all 16 field templates', () => {
+  const registry = loadConfig('release')
+  const index = readFileSync(generated + 'release/config-manifest.json', 'utf8')
+  expect(index).toBe(readFileSync(generated + 'release/' + registry.configVersion + '.manifest.json', 'utf8'))
+  const { sources, status } = manifestSchema.parse(JSON.parse(index))
+  expect(sources.map(s => s.name)).toEqual(['KS_Balance_Master_v2.0.xlsx',
+    'OI-PROGRESSION-001_普通英雄候選_補件表.xlsx', 'OI-PROGRESSION-001_正式A區落點_補件表.xlsx'])
+  expect(sources[0]!.sheets.map(s => s.name).sort()).toEqual([...requiredSheets, 'combatRules', 'fieldTemplates'].sort())
+  expect(sources.flatMap(s => s.sheets).every(sheet => sheet.pending === 0)).toBe(true)
+  expect(status).toEqual({ areaReady: true, ready: true, areaPending: 0, heroPending: 0 })
+  expect(registry.supplementStatus).toEqual(status)
+  const rules = registry.combat!
+  expect(rules.units).toHaveLength(11)
+  expect(registry.rules.units.map(u => u.id)).toEqual(['infantry', 'archer', 'cavalry', 'scout'])
+  expect(new Set(rules.fieldTemplates.map(t => t.id)).size).toBe(16)
+  for (const kind of ['gold', 'wood', 'stone', 'iron', 'food']) {
+    expect(new Set(rules.fieldTemplates.filter(t => t.kind === kind).map(t => t.level))).toEqual(new Set([1, 2, 3]))
+  }
+  expect(rules.combatRules).toMatchObject({ deadlineOrder: 'segmentFirst', woundReturn: 'onExit', woundRounding: 'lordUnitFloor' })
+  expect(registry.skill('formation', 1).percent).toBe(10)
+})
+
+it('uses the infantry defense channel for scouts and siege in the release and refuses scout-only attacks', () => {
+  const { configVersion, combat } = loadConfig('release')
+  const team: BattleTeam = { teamId: 'a', cityId: 'city', lordId: 'lord', participantType: 'player',
+    shortage: false, hero: null, troops: [] }
+  const start = (troops: BattleTeam['troops']) => createBattleSession({ configVersion, rules: combat! },
+    { battleId: 'battle', targetId: 'target', battleSeed: 16, templateId: 'goldFirst', attackers: [{ ...team, troops }] })
+  expect(() => start([{ unitId: 'scout', count: 9 }])).toThrow('SCOUT_ONLY')
+  // Compare the same random draw and population split for all three incoming unit categories.
+  const defense = (unitId: string, count: number) => {
+    const state = stepBattleSegment(start([{ unitId, count }, { unitId: 'archer', count: 1 }]))
+    return state.replayEvents.find(e => e.type === 'damage')!.defensePower
+  }
+  const infantry = defense('infantry', 9)
+  expect(infantry).toBeGreaterThan(0)
+  expect(defense('scout', 9)).toBe(infantry)
+  expect(defense('siege_catapult', 1)).toBe(infantry)
+})
+
+function withRegistry({ data, extra, manifest }: ReturnType<typeof serializeDelivery>,
+  check: (url: URL, index: string) => void) {
   mkdirSync('.cache', { recursive: true })
   const root = mkdtempSync('.cache/wo-015-') + '/'
   const url = pathToFileURL(root)
@@ -88,6 +130,18 @@ it('round-trips the v2 archive and protects readiness in the version hash withou
     writeFileSync(index, JSON.stringify(manifest))
     writeFileSync(asset, data)
     writeFileSync(supplement, extra)
+    check(url, index)
+  } finally {
+    for (const file of [index, asset, supplement]) unlinkSync(file)
+    for (const dir of ['release','supplements','']) rmdirSync(root + dir)
+  }
+}
+
+it('round-trips the v2 archive and protects readiness in the version hash without switching the installed registry', async () => {
+  const delivery = serializeDelivery(await compile(sample()))
+  const { manifest } = delivery
+  expect(manifest.configVersion).toMatch(/^p4-release-[0-9a-f]{16}$/)
+  withRegistry(delivery, (url, index) => {
     const registry = loadConfig('release', url)
     expect(registry.combat).toEqual(simBaseline.rules)
     expect(registry.rules.units).toHaveLength(4)
@@ -95,16 +149,17 @@ it('round-trips the v2 archive and protects readiness in the version hash withou
     expect(Object.isFrozen(registry.combat!.combatRules)).toBe(true)
     writeFileSync(index, JSON.stringify({ ...manifest, status: { ...manifest.status, heroPending: 1, ready: false } }))
     expect(() => loadConfig('release', url)).toThrow('version mismatch')
-  } finally {
-    for (const file of [index, asset, supplement]) unlinkSync(file)
-    for (const dir of ['release','supplements','']) rmdirSync(root + dir)
-  }
+  })
 })
 
 it('preserves the v1 signed registry and compiles all 17 v2 sheets plus 45 real-shaped synthetic rows in memory', async () => {
-  const v1 = loadConfig('release')
-  expect(v1.configVersion).toBe('p3-release-d0a21cb995b19298')
-  expect(v1.combat).toBeUndefined()
+  const data = readFileSync(generated + 'release/' + v1Manifest.configVersion + '.json', 'utf8')
+  withRegistry({ data, extra: v1Supplement, manifest: v1Manifest }, url => {
+    const v1 = loadConfig('release', url)
+    expect(v1.configVersion).toBe('p3-release-d0a21cb995b19298')
+    expect(v1.combat).toBeUndefined()
+    expect(v1.supplementStatus).toBeUndefined()
+  })
   const sheets = sample()
   const document = readFileSync('docs/governance/WO-015_COMBAT_BALANCE.md','utf8')
   for (const [name, width] of Object.entries({ units: 24, combatRules: 38, fieldTemplates: 17, heroes: 8, candidates: 10 })) {

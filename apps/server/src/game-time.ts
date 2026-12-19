@@ -56,7 +56,8 @@ interface Stock {
   rateNumerator: bigint
   rateDenominator: bigint
   carry: bigint
-  consumptionPerMinute?: bigint
+  // Consumption and production share the same rate denominator.
+  consumptionNumerator?: bigint
   debt?: bigint
 }
 
@@ -66,18 +67,19 @@ export function settleProduction(clock: GameClock, stock: Stock): Stock {
   const elapsed = clock.now().getTime() - settledThrough.getTime()
   if (!Number.isSafeInteger(elapsed) || elapsed < 0 || balance < 0n || capacity < 0n ||
       rateNumerator < 0n || rateDenominator <= 0n || carry <= -rateDenominator || carry >= rateDenominator ||
-      (stock.consumptionPerMinute ?? 0n) < 0n || (stock.debt ?? 0n) < 0n) {
+      (stock.consumptionNumerator ?? 0n) < 0n || (stock.debt ?? 0n) < 0n) {
     throw new RangeError('Invalid production state')
   }
   const minutes = Math.floor(elapsed / 60_000)
   if (!minutes) return stock
-  const consumption = stock.consumptionPerMinute ?? 0n
+  const consumption = stock.consumptionNumerator ?? 0n
   const debt = stock.debt ?? 0n
   // Above capacity there is no gross production. Spend overflow first, without a per-minute loop.
-  const blocked = balance > capacity && consumption > 0n ? (balance - capacity + consumption - 1n) / consumption : 0n
+  const overflow = (balance - capacity) * rateDenominator + carry
+  const blocked = overflow > 0n && consumption > 0n ? (overflow + consumption - 1n) / consumption : 0n
   const duration = BigInt(minutes)
   const productive = duration > blocked ? duration - blocked : 0n
-  const produced = productive * rateNumerator - duration * consumption * rateDenominator + carry
+  const produced = productive * rateNumerator - duration * consumption + carry
   const after = balance - debt + produced / rateDenominator
   const ceiling = balance > capacity && (!productive || !consumption) ? balance : capacity
   return {

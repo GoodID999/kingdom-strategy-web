@@ -2,8 +2,10 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { activeConfig } from './balance.ts'
 import type { GameClock, Troops, UnitId } from '@kingdom/shared'
 import { createAdmissions } from './admissions.ts'
+import { createReportInbox } from './combat/reports.ts'
 import type { openConnections } from './connections.ts'
 import { CityActionError, inTransaction, readWorld, type PlayerRequest } from './database.ts'
+import { guardCombat } from './formations.ts'
 import { lockSession, StaleRevision } from './identity.ts'
 import type { BuildingType } from '@kingdom/shared/config'
 import { readPlayerDelta } from './offline.ts'
@@ -30,12 +32,16 @@ function schema(properties: Record<string, unknown>, required = Object.keys(prop
     properties } }, bodyLimit: 4096 }
 }
 
-function player(request: FastifyRequest<{ Body: Owner }>): PlayerRequest {
+function bearer(request: Pick<FastifyRequest, 'headers'>) {
   const authorization = request.headers.authorization
   const sessionId = authorization?.startsWith('Bearer ') && authorization.slice(7)
   if (!sessionId || !new RegExp(id.pattern).test(sessionId)) throw new Error('Invalid session')
+  return sessionId
+}
+
+function player(request: FastifyRequest<{ Body: Owner }>): PlayerRequest {
   const { worldId, playerId, requestId, expectedRevision } = request.body
-  return { worldId, playerId, requestId, expectedRevision, sessionId }
+  return { worldId, playerId, requestId, expectedRevision, sessionId: bearer(request) }
 }
 
 const failures = new Map<string, [number, string]>([
@@ -47,6 +53,7 @@ const failures = new Map<string, [number, string]>([
   ['Player not eligible for dormancy', [409, 'NOT_IDLE']], ['Missing offline history', [409, 'NOT_IDLE']],
   ['No landing available', [409, 'NO_LANDING']], ['No cities to transition', [409, 'NO_CITIES']],
   ['City ownership mismatch', [403, 'CITY_OWNERSHIP']],
+  ['Report not found', [404, 'REPORT_NOT_FOUND']], ['Not in combat', [404, 'NOT_IN_COMBAT']],
   ['No production due', [409, 'NO_PRODUCTION_DUE']],
 ])
 
@@ -164,6 +171,33 @@ export function registerGameApi(
   api.post<TeamRoute<unknown>>(formations + ':formationId/disband',
     { ...disband, schema: { ...disband.schema, params } }, async req => commands.submit({
       request: player(req), intent: { kind: 'disband', ...req.params } }))
+
+  const inbox = createReportInbox(game, clock)
+  type Scope = Partial<Pick<Owner, 'worldId' | 'playerId'>>
+  const scope = { worldId: id, playerId: id }
+  const reportParams = { type: 'object', required: ['reportId'], properties: { reportId: id } }
+  const read = schema(owner)
+  const limit = { type: 'string', pattern: '^([1-9]|[1-4][0-9]|50)$' }
+  api.get<{ Querystring: Scope & { cursor?: string, limit?: string } }>('/reports',
+    { schema: { querystring: { type: 'object', additionalProperties: false, properties: { ...scope, cursor: id, limit } } } },
+    async req => inbox.list({ ...req.query, sessionId: bearer(req) }, Number(req.query.limit ?? 20), req.query.cursor))
+  api.get<{ Querystring: Scope, Params: { reportId: string } }>('/reports/:reportId',
+    { schema: { params: reportParams, querystring: { type: 'object', additionalProperties: false, properties: scope } } },
+    async req => inbox.detail({ ...req.query, sessionId: bearer(req) }, req.params.reportId))
+  api.post<{ Body: Owner, Params: { reportId: string } }>('/reports/:reportId/read',
+    { ...read, schema: { ...read.schema, params: reportParams } },
+    async req => inbox.markRead(player(req), req.params.reportId))
+
+  const retreat = schema({ ...owner, formationId: id, cityId: id }, Object.keys(owner))
+  const battleParams = { type: 'object', required: ['battleId'], properties: { battleId: id } }
+  api.post<{ Body: Owner & { formationId?: string, cityId?: string }, Params: { battleId: string } }>(
+    '/battles/:battleId/retreat', { ...retreat, schema: { ...retreat.schema, params: battleParams } },
+    async req => inTransaction(pool, async db => {
+      const request = player(req)
+      await lockSession(db, request, clock)
+      await guardCombat(db, request, { ...req.params, formationId: req.body.formationId, cityId: req.body.cityId })
+      throw new Error('Not in combat')
+    }))
 
   api.post<{ Body: Owner & { targetId: string } }>('/quests/events/view-gold-field',
     schema({ ...owner, targetId: id }), async req => commands.submit({ request: player(req),

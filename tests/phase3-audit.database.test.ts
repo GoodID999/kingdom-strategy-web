@@ -54,6 +54,7 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
     [city+'formations/:formationId/update']: { troops }, [city+'formations/:formationId/disband']: {},
     'heroes/state': {}, 'heroes/recruit': { snapshotId, slotIndex: 0 }, 'heroes/refresh': { snapshotId },
     'quests/events/view-gold-field': { targetId: uuid() }, 'quests/:questId/claim': { entrySource: 'quick-quest' },
+    'reports/:reportId/read': {}, 'battles/:battleId/retreat': { formationId: uuid() },
     'offline/catch-up': {}, 'offline/delta': { sinceRevision: 0 }, 'session/check': {}, world: {},
     'world/aoi': { x: 0, y: 0, width: 1, height: 1 },
   }
@@ -64,6 +65,7 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
     const owner = { worldId, playerId, requestId, expectedRevision }
     const payload = { ...owner, ...(guest && { playerId: undefined }), ...fields }
     const path = route.replace(':cityId',f.cityId).replace(':formationId',uuid()).replace(':questId','B01')
+      .replace(':reportId',uuid()).replace(':battleId',uuid())
     const ticket = guest ? await admissions.guest({ worldId, requestId, expectedRevision: 0, region: 'A', subjectHash }, '127.0.0.1', true)
       : worker ? await admissions.hibernate(owner)
         : bind ? await admissions.bind({ ...owner, sessionId }, { kind: 'bind', provider: 'email', subjectHash }) : undefined
@@ -84,6 +86,13 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
       if (!guest && !worker) await check(401,{},'')
       await check(ticket ? 403 : 401,{ worldId: uuid() })
       if (!guest) await check(ticket ? 403 : 401,{ playerId: other.playerId })
+      if (route === 'reports/:reportId/read' || route === 'battles/:battleId/retreat') {
+        // Unowned IDs never disclose the caller's revision or contend for a write lease.
+        const error = route.startsWith('reports/') ? 'REPORT_NOT_FOUND' : 'NOT_IN_COMBAT'
+        await check(404,{},sessionId,'',error)
+        await check(404,{ expectedRevision: 0 },sessionId,'',error)
+        continue
+      }
       if (!ticket) await check(409,{ expectedRevision: 0 },sessionId,'','STALE_REVISION')
       if (route.startsWith(city)) expect((await other.send(path,1,fields)).error).toBe('CITY_OWNERSHIP')
       if (!['world','world/aoi','offline/delta','session/check'].includes(route)) {

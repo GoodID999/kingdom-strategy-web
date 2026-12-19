@@ -11,7 +11,7 @@ import { createSettlementService } from '../apps/server/src/settlement.ts'
 import { createUuidV7 } from '../apps/server/src/uuid.ts'
 import { createTestWorld, seededDraw } from './local-world.ts'
 
-export const release = 'p3-release-d0a21cb995b19298'
+export const release = 'p4-release-8f52778d4ed2ed4e'
 
 // Statement triggers count even UPDATEs matching no rows. Only install inside the disposable schema.
 export async function monitorWrites(pool: Pool) {
@@ -56,7 +56,7 @@ export async function auditWorld(clock: GameClock, seed = 42) {
     await pool.query('CREATE SCHEMA '+schema)
     created = true
     const migrations = await migrate(pool,clock)
-    if (migrations.length!==8 || !migrations[7]?.startsWith('0008_')) throw new Error('Migration mismatch')
+    if (migrations.length!==9 || migrations[8]!=='0009_combat_and_reports.sql') throw new Error('Migration mismatch')
     const worldId = await createTestWorld(pool)
     await connectRedis()
     const requestId = uuid()

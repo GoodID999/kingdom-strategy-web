@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
 import { activeConfig } from '../apps/server/src/balance.ts'
+import { inTransaction } from '../apps/server/src/database.ts'
+import { refreshFoodConsumption } from '../apps/server/src/economy.ts'
 import { readPlayerDelta } from '../apps/server/src/offline.ts'
+import { catchUp } from '../apps/server/src/production.ts'
 import { createSettlementService } from '../apps/server/src/settlement.ts'
 import { createGuestService, createWorldCommands } from '../apps/server/src/world-commands.ts'
 import { clock, pool, redis, uuid } from './database-fixture.ts'
@@ -103,6 +106,36 @@ it('charges healthy stationed soldiers only, records starvation debt and repays 
   const { snapshot } = await f.delta()
   expect(snapshot.cities[0]?.foodDebt).toBe('0')
   expect(snapshot.balances.find(b => b.key === 'food')!.balance).toBe('240')
+})
+
+it('retains fractional returning upkeep across a segment boundary and a whole-minute catch-up', async () => {
+  const f = await opening()
+  const team = uuid(), formation = uuid()
+  await pool.query(
+    `INSERT INTO teams (team_id,world_id,origin_world_id,player_id,city_id,capacity,status,updated_at)
+     VALUES ($1,$2,$2,$3,$4,8,'returning',$5)`, [team,f.worldId,f.playerId,f.cityId,clock.now()])
+  await pool.query(
+    `INSERT INTO assets (asset_id,world_id,origin_world_id,player_id,city_id,team_id,bucket,asset_key,created_at)
+     VALUES ($1,$2,$2,$3,$4,$5,'formation','infantry',$6)`, [formation,f.worldId,f.playerId,f.cityId,team,clock.now()])
+  await f.change(1, formation, 5)
+  expect((await f.delta()).snapshot.cities[0]?.consumptionPerMinute).toBe('7.5')
+  clock.advance(15_000)
+  const split = await inTransaction(pool, db => catchUp(db, f, clock.now(), uuid, f.cityId, 'delivery'))
+  expect(split.lines).toEqual([])
+  const food = () => pool.query(
+    `SELECT a.balance,r.carry,r.rate_denominator,c.food_consumption_per_minute AS upkeep
+       FROM resource_production r JOIN asset_balances a USING (asset_id)
+       JOIN cities c ON c.city_id=a.city_id WHERE r.asset_id=$1`, [f.asset('food')])
+  // 340/hour gross, 5 × 1.5/minute consumption. The negative fraction must survive the rate change.
+  expect((await food()).rows[0]).toEqual({ balance: '720', carry: '-1650000', rate_denominator: '3600000', upkeep: '7.5' })
+  await f.change(2, formation, -2)
+  await inTransaction(pool, db => refreshFoodConsumption(db, f, f.cityId))
+  const { snapshot } = await f.delta()
+  expect(snapshot.cities[0]?.consumptionPerMinute).toBe('4.5')
+  expect(snapshot.balances.find(a => a.key === 'food')?.hourly).toBe('70')
+  clock.advance(120_000)
+  await f.collect(3)
+  expect((await food()).rows[0]).toEqual({ balance: '721', carry: '3150000', rate_denominator: '3600000', upkeep: '4.5' })
 })
 
 it('rolls back the entire guest grant on a rejected receipt and grants exactly once on retry', async () => {

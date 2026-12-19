@@ -3,7 +3,7 @@ import type { BuildingJob } from './buildings.ts'
 import { activeConfig } from './balance.ts'
 import { readEconomies } from './economy.ts'
 import type { PoolClient } from 'pg'
-import { lockCities, type PlayerRequest } from './database.ts'
+import { CityActionError, lockCities, type PlayerRequest } from './database.ts'
 import { settleProduction } from './game-time.ts'
 
 interface Source {
@@ -17,6 +17,7 @@ interface Source {
   rate_numerator: string
   rate_denominator: string
   carry: string
+  battle_due: boolean
 }
 
 export async function catchUp(db: PoolClient, viewer: Pick<PlayerRequest, 'worldId' | 'playerId'>, now: Date,
@@ -32,9 +33,15 @@ export async function catchUp(db: PoolClient, viewer: Pick<PlayerRequest, 'world
   const citiesById = await readEconomies(db, viewer)
   const { rows } = await db.query<Source>(
     `SELECT r.asset_id, a.city_id, a.asset_key, a.balance, a.revision, r.settled_through,
-            r.capacity, r.rate_numerator, r.rate_denominator, r.carry
+            r.capacity, r.rate_numerator, r.rate_denominator, r.carry,
+            EXISTS (SELECT 1 FROM battle_participants p JOIN battles b USING (world_id,battle_id)
+                     WHERE p.world_id=$1 AND p.player_id=$2 AND p.city_id=a.city_id
+                       AND p.exited_segment IS NULL AND b.status='active'
+                       AND least(b.next_segment_at,b.deadline_at)<$3) AS battle_due
        FROM resource_production r JOIN asset_balances a USING (world_id,asset_id)
       WHERE ` + due + ' ORDER BY r.asset_id FOR UPDATE OF r', params)
+  // Never advance city production past an unprocessed battle. Only the scheduler locks battles.
+  if (rows.some(row => row.battle_due)) throw new CityActionError('BATTLE_SETTLEMENT_DUE')
   const lines = []
   const production = []
   for (const row of rows) {
@@ -47,7 +54,7 @@ export async function catchUp(db: PoolClient, viewer: Pick<PlayerRequest, 'world
       capacity: BigInt(city?.capacity[row.asset_key] ?? row.capacity),
       rateNumerator: BigInt(city?.hourly[row.asset_key] ?? row.rate_numerator) * scale,
       rateDenominator: city ? 60n * scale : BigInt(row.rate_denominator),
-      consumptionPerMinute: food?.consumption, debt: food?.debt,
+      consumptionNumerator: (food?.consumptionHourly ?? 0n) * scale, debt: food?.debt,
       carry: BigInt(row.carry),
     })
     if (job) {
@@ -59,8 +66,8 @@ export async function catchUp(db: PoolClient, viewer: Pick<PlayerRequest, 'world
       if (ms && split) {
         // Only split a partial minute when its rate or ceiling changes. Preserve sub-unit carry exactly.
         const denominator = 3_600_000n
-        const gross = stock.balance >= stock.capacity ? 0n : stock.rateNumerator / scale
-        const net = gross - (stock.consumptionPerMinute ?? 0n) * 60n
+        const gross = stock.balance > stock.capacity ? 0n : stock.rateNumerator / scale
+        const net = gross - (food?.consumptionHourly ?? 0n)
         const total = stock.carry * (denominator / stock.rateDenominator) + net * ms
         const next = stock.balance - (stock.debt ?? 0n) + total / denominator
         const limit = stock.balance > stock.capacity ? stock.balance : stock.capacity

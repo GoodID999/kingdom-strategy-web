@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg'
 import { activeConfig } from './balance.ts'
 
 type Building = { type: BuildingType, level: number }
-type Unit = { id: string, count: string }
+type Unit = { id: string, count: string, status: 'idle' | 'battling' | 'returning' | null }
 type Owner = { worldId: string, playerId: string }
 
 function economy(buildings: Building[], troops: Unit[]) {
@@ -19,25 +19,43 @@ function economy(buildings: Building[], troops: Unit[]) {
     }
   }
   const food = activeConfig.rules.food
-  const population = troops.reduce((sum, row) =>
-    sum + BigInt(row.count) * BigInt(activeConfig.unit(row.id).populationCost), 0n)
-  const consumption = population * BigInt(food.perPopulationMinute * food.same[0])
-  return { hourly, capacity, populationCap, consumption }
+  // Hourly units keep the configured half-unit upkeep exact at both settlement precisions.
+  const consumptionHourly = troops.reduce((sum, row) => {
+    const rate = food.same[row.status === 'battling' ? 1 : row.status === 'returning' ? 2 : 0]
+    const population = BigInt(row.count) * BigInt(activeConfig.unit(row.id).populationCost)
+    return sum + population * BigInt(food.perPopulationMinute * 60 * rate)
+  }, 0n)
+  const consumption = String(consumptionHourly / 60n) + (consumptionHourly % 60n ? '.5' : '')
+  return { hourly, capacity, populationCap, consumption, consumptionHourly }
 }
 
-export async function readEconomies(db: PoolClient, owner: Owner) {
+export async function readEconomies(db: PoolClient, owner: Owner, cityId?: string) {
   const { rows } = await db.query<{ city_id: string, buildings: Building[], troops: Unit[], debt: string }>(
     `SELECT c.city_id, c.food_debt AS debt,
             (SELECT json_agg(json_build_object('type',building_type,'level',completed_level))
                FROM city_buildings b WHERE b.city_id=c.city_id) AS buildings,
-            (SELECT json_agg(json_build_object('id',asset_key,'count',balance::text))
-               FROM asset_balances a WHERE a.world_id=c.world_id AND a.player_id=c.player_id
+            (SELECT json_agg(json_build_object('id',asset_key,'status',t.status,'count',
+                       CASE WHEN t.status='battling' THEN coalesce(p.current_troops_json->>a.asset_key,'0')
+                            ELSE balance::text END))
+               FROM asset_balances a
+               LEFT JOIN teams t ON t.team_id=a.team_id
+               LEFT JOIN battle_participants p ON p.formation_id=t.team_id AND p.exited_segment IS NULL
+              WHERE a.world_id=c.world_id AND a.player_id=c.player_id
                 AND a.city_id=c.city_id AND balance>0 AND (bucket='standby' OR
-                  (bucket='formation' AND EXISTS (SELECT 1 FROM teams t WHERE t.team_id=a.team_id AND t.status='idle')))) AS troops
-       FROM cities c WHERE c.world_id=$1 AND c.player_id=$2`, [owner.worldId, owner.playerId])
-  return new Map(rows.filter(row => row.buildings).map(row => [row.city_id, {
-    ...economy(row.buildings, row.troops ?? []), debt: BigInt(row.debt),
+                  (bucket='formation' AND (t.status IN ('idle','returning') OR
+                    (t.status='battling' AND p.formation_id IS NOT NULL))))) AS troops
+       FROM cities c WHERE c.world_id=$1 AND c.player_id=$2 AND ($3::uuid IS NULL OR c.city_id=$3)`,
+    [owner.worldId, owner.playerId, cityId ?? null])
+  return new Map(rows.filter(row => row.buildings || cityId).map(row => [row.city_id, {
+    ...economy(row.buildings ?? [], row.troops ?? []), debt: BigInt(row.debt),
   }]))
+}
+
+// Combat calls this after changing the live participant snapshot or posting the exit ledger.
+export async function refreshFoodConsumption(db: PoolClient, owner: Owner, cityId: string) {
+  const city = (await readEconomies(db, owner, cityId)).get(cityId)
+  if (!city) throw new Error('City ownership mismatch')
+  await db.query('UPDATE cities SET food_consumption_per_minute=$2 WHERE city_id=$1', [cityId, city.consumption])
 }
 
 export async function grantOpening(db: PoolClient, owner: Owner & { cityId: string }, now: Date, uuid: () => string) {
