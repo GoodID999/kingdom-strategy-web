@@ -220,10 +220,10 @@ export const hudCopy = {
   queuePreview: '{action}操作已觸發 · HUD 預覽',
   navigation: '遊戲功能',
   rewardReady: '有可領取的獎勵',
-  unreadReports: '未讀信件 {count} 封',
+  unreadReports: '未讀戰報 {count} 份',
   destinations: {
     shop: '商店', quests: '任務', heroes: '英雄', army: '部隊', inventory: '背包',
-    guild: '公會', reports: '信件', ranking: '排行', settings: '設定',
+    guild: '公會', reports: '戰報', ranking: '排行', settings: '設定',
     build: '建造', barracks: '軍營', research: '研究',
   },
   previews: { army: '部隊與編隊', reports: '信件與戰報', inventory: '背包與市場' },
@@ -260,10 +260,7 @@ export const mapCopy = {
   target: '野地識別碼（targetId）',
   remaining: '剩餘時間',
   permanent: '無期限',
-  lock: '派遣、偵查與佔領將於 Phase 3–4 開放。',
-  dispatch: '派遣',
-  scout: '偵查',
-  occupy: '佔領',
+  lock: '請連線後查看野地詳情。',
   back: '返回地圖',
   land: '休眠城池重新落地',
   landing: '所有休眠城池將一起落回開放區域。',
@@ -348,6 +345,43 @@ export const questCopy = {
     dispatchAgain: '駐守增產生效後，再次派遣一支主戰部隊出發。',
   },
   errors: { QUEST_NOT_CLAIMABLE: '任務尚未達成', INVALID_GOLD_FIELD: '金幣野地已失效，請重新定位。' },
+}
+
+
+export const fieldCopy = {
+  npc: 'NPC 守軍', mine: '本人駐守', other: '其他領主', fighting: '交戰中', held: '駐守中', hidden: '守軍情報未公開',
+  style: { attack: '攻擊型', defense: '防禦型' }, preview: '有效駐守後增產', loot: '戰利品',
+  attack: '攻打', occupy: '攻占並駐守', garrison: '增派駐守', reinforce: '增援', withdraw: '撤回駐軍',
+  select: '選擇部隊', available: '可用部隊', stationed: '駐守部隊', troops: '投入兵種', capacity: '容量',
+  none: '目前沒有可派遣的部隊', retry: '指令結果尚未確認', confirm: '確認派遣', sent: '部隊已出發',
+  cancel: '取消', confirmWithdraw: '確認撤回', withdrawing: '部隊已撤回，正在返城',
+  lastActive: '最後一隊撤回後將停止增產並回收野地。', lastInactive: '此處增產未啟用，最後一隊撤回後將回收野地，增產來源數不變。',
+  stopped: '野地增產已停止，部隊正在返城。', retired: '駐軍已撤空，部隊正在返城。增產來源數不變。',
+  remains: '其他部隊將繼續駐守。', beneficiary: '受益城', change: '切換受益城市', sources: '增產來源',
+  active: '生效中的增產', inactive: '增產未啟用', full: '受益城已滿額，請選擇要替換的來源。', fullDispatch: '已滿額，抵達後可駐守，增產暫不生效。',
+  replace: '確認替換', replaced: '已切換增產來源，原受益城的這項增產已停止。',
+  activated: '已啟用此野地的雙增產。', displaced: '所選來源將停止增產，駐軍保留。',
+  priorActive: '原受益城將停止此野地的增產，釋出一個名額。', priorInactive: '此野地原未生效，原受益城不扣減名額。',
+  expires: '野地已到期，請重新選取。', expiredActive: '野地已到期，野地增產已停止。駐軍正在返城。',
+  expired: '野地已到期。', arrival: '目標已到期，部隊返城。', refresh: '刷新個人野地', refreshed: '新野地已補位，地圖已更新。',
+  loading: '正在載入野地詳情…', failed: '無法取得野地詳情', done: '主線任務已完成 · 15/15',
+  unit: { infantry_spearman: '長矛兵', infantry_swordsman: '劍士', archer_crossbow: '弩兵', cavalry_templar: '聖殿騎士',
+    magic_monk: '修士', magic_apostle: '使徒', siege_catapult: '投石車' },
+  errors: {
+    FIELD_UNAVAILABLE: '此野地已失效，請重新選取。', FIELD_REFRESH_REQUIRED: '野地刷新道具不足',
+    NO_FIELD_AVAILABLE: '目前無法刷新野地，道具已保留。', FIELD_BOOST_FULL: '受益城已滿額，請選擇要替換的來源。',
+    INVALID_REPLACEMENT: '增產來源已有變更，請重新選取。', MISSION_UNAVAILABLE: '目標狀態已變更，請重新確認。',
+    GARRISON_NOT_FOUND: '駐軍狀態已變更，請重新確認。', RETREAT_FORBIDDEN_IN_COMBAT: '交戰中，無法撤退。',
+    ROUTE_UNAVAILABLE: '目前沒有可用路線。', BENEFICIARY_UNCHANGED: '請選擇其他受益城。', SCOUT_ONLY: '請選擇主戰部隊。',
+  },
+}
+export const reportCopy = {
+  title: '戰報', inbox: '戰報收件匣', empty: '尚無戰報', more: '載入更多', error: '無法取得戰報', retry: '已讀狀態尚未確認',
+  won: '勝利', lost: '戰敗', side: { attacker: '攻方', defender: '守方' }, npc: 'NPC 守軍', lord: '領主',
+  fort: '城防戰損', teams: '隊', deployed: '投入', lostUnits: '損失', wounded: '傷兵', survivors: '存活', dead: '陣亡',
+  pending: '待駐守生效', shelter: '前往避難所治療', build: '前往建造避難所', segment: '第 {n} 段',
+  play: '重播', pause: '暫停', next: '下一步', rewind: '回到開頭', target: '戰場', replay: '戰鬥紀錄',
+  event: { start: '分段開戰', reinforcement: '增援入場', damage: '交鋒傷害', loss: '兵力折損', woundReturn: '傷兵回流', exit: '退出戰場', outcome: '戰鬥結束' },
 }
 
 export const designerCopy = {

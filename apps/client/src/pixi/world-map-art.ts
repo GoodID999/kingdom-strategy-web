@@ -1,9 +1,10 @@
 import { Container, Graphics, Sprite, type Texture } from 'pixi.js'
-import type { WorldCell } from '@kingdom/shared'
+import { marchPosition, marching } from './march-motion'
+import type { MarchState, WorldCell } from '@kingdom/shared'
 import type { HudCity } from '../components/hud/hud-model'
 import { truncateDisplayName } from '../display-format'
 import { interpolate } from '../i18n/interpolate'
-import { mapCopy } from '../i18n/zh-TW'
+import { fieldCopy, mapCopy } from '../i18n/zh-TW'
 import type { Rect, SceneTextures } from './asset-loader'
 import type { createWorldStage } from './render-lifecycle'
 import { cellDisplay, fieldKind, key, regionRect, screen, type MapConfig, type Point, type Scale } from './world-map-model'
@@ -19,6 +20,7 @@ function palette(canvas: HTMLCanvasElement) {
     land: token('map-grass'), leaf: token('map-leaf'), pine: token('map-pine'), stone: token('map-stone'),
     earth: token('map-earth'), roof: token('map-roof'), sea: token('map-sea'), ink: token('bg-obsidian'),
     panel: token('bg-hud-glass'), edge: token('gold-primary'), light: token('gold-bright'), sky: token('info-text'),
+    positive: token('success-text'), danger: token('danger-text'),
     white: token('text-primary'), gold: token('rarity-legendary'), iron: token('text-muted'), font: token('font-body'),
   }
 }
@@ -173,6 +175,9 @@ export function createWorldArt(canvas: HTMLCanvasElement, layers: Layers, textur
   const regions = map.regions.filter(r => map.openRegions.includes(r.id))
   let scale: Scale
   let objects: WorldCell[] = []
+  const routes = layers.vfx.addChild(new Graphics())
+  let marches: readonly MarchState[] = []
+  let hovered: WorldCell | undefined
   let lastSecond = -1
   let lastView: Rect | undefined
 
@@ -246,12 +251,45 @@ export function createWorldArt(canvas: HTMLCanvasElement, layers: Layers, textur
       .fill({ color: c.light, alpha: 0.12 }).stroke({ width: 0.035, color: c.light })
   }
 
+  function setMarches(rows: readonly MarchState[]) {
+    marches = rows
+    lastView = undefined
+  }
+
+  function hover(cell?: WorldCell) {
+    if (cell === hovered) return
+    hovered = cell
+    lastView = undefined
+  }
+
+  function drawRoutes(view: Rect, now: number, zoom: number) {
+    routes.clear()
+    const px = (x: number) => (x + 0.5 - view.x) * zoom
+    const py = (y: number) => (y + 0.5 - view.y) * zoom
+    for (const m of marches) {
+      if (!marching(m) || now >= Date.parse(m.arrivesAt)) continue
+      const point = marchPosition(m,now)
+      const x = px(point.x), y = py(point.y)
+      const color = m.status === 'returning' ? c.sky : c.light
+      const a = px(m.originX), b = py(m.originY), endX = px(m.targetX), endY = py(m.targetY)
+      routes.moveTo(a,b).lineTo(endX,endY).stroke({ color: c.ink, width: 5, alpha: 0.8 })
+        .moveTo(a,b).lineTo(endX,endY).stroke({ color, width: 2, alpha: 0.7 })
+        .moveTo(a,b).lineTo(x,y).stroke({ color, width: 3 })
+      const angle = Math.atan2(endY-b,endX-a)
+      const dx = Math.cos(angle), dy = Math.sin(angle)
+      routes.circle(x,y,16).fill(c.ink).stroke({ width: 2, color })
+        .moveTo(x+11*dx,y+11*dy).lineTo(x-8*dx+8*dy,y-8*dy-8*dx).lineTo(x-4*dx,y-4*dy)
+        .lineTo(x-8*dx-8*dy,y-8*dy+8*dx).closePath().fill(color)
+    }
+  }
+
   function paint(view: Rect, now: number) {
     const zoom = screen.width / view.width
     for (const layer of [layers.terrain, layers.grid, layers.entities, layers.selection]) {
       layer.scale.set(zoom)
       layer.position.set(-view.x * zoom, -view.y * zoom)
     }
+    drawRoutes(view,now,zoom)
     if (lastView === view && lastSecond === Math.floor(now / 1000)) return
     lastSecond = Math.floor(now / 1000)
     lastView = view
@@ -280,10 +318,15 @@ export function createWorldArt(canvas: HTMLCanvasElement, layers: Layers, textur
       for (const cell of objects) {
         const x = (cell.x + 0.5 - view.x) * zoom, y = (cell.y + 0.82 - view.y) * zoom
         if (x < -60 || x > screen.width + 60 || y < -30 || y > screen.height + 30) continue
+        if (cell.target_id) {
+          const state = marches.find(m => m.expectedTargetId === cell.target_id && !marching(m))
+          if (cell.in_combat || state?.status === 'battling') plaque(fieldCopy.fighting,x,y-zoom*0.77,c.danger,12)
+          else if (cell.ownership === 'mine' || state?.status === 'garrisoned') plaque(fieldCopy.held,x,y-zoom*0.77,c.positive,12)
+        }
         const { name, time, level, coordinates } = cellDisplay(cell, cities, now)
         if (scale === 'near') {
           plaque(truncateDisplayName(name, 6) + (level ? ' ' + level : ''), x, y - 7, cell.city_id ? c.sky : c.white, 13)
-          plaque(cell.city_id ? coordinates : time, x, y + 13, c.light, 11)
+          plaque(cell.city_id ? coordinates : mapCopy.remaining+' '+time, x, y + 13, c.light, 11)
         } else {
           const city = cities.find(item => item.id === cell.city_id)
           const label = city && !city.isCapital ? String(city.slot - 1) : truncateDisplayName(name, 3)
@@ -291,7 +334,28 @@ export function createWorldArt(canvas: HTMLCanvasElement, layers: Layers, textur
         }
       }
     }
+    if (hovered && scale !== 'full' && objects.includes(hovered)) {
+      const { name, level, time } = cellDisplay(hovered,cities,now)
+      const owner = hovered.ownership ? fieldCopy[hovered.ownership] : fieldCopy.npc
+      const x = Math.max(132,Math.min(screen.width-172,(hovered.x+0.5-view.x)*zoom))
+      const cy = (hovered.y+0.5-view.y)*zoom
+      const y = cy < 209 ? cy+zoom/2+50 : cy-zoom/2-50
+      ctx.fillStyle = c.ink
+      ctx.strokeStyle = c.edge
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.roundRect(x-116,y-42,232,84,6)
+      ctx.fill()
+      ctx.stroke()
+      ctx.font = 'bold 15px ' + c.font
+      ctx.fillStyle = c.light
+      ctx.fillText(name+'  '+level,x,y-22)
+      ctx.font = '13px ' + c.font
+      ctx.fillStyle = c.white
+      ctx.fillText(mapCopy.owner+' · '+owner,x,y)
+      ctx.fillText(mapCopy.remaining+'  '+time,x,y+22)
+    }
     labelTexture.source.update()
   }
-  return { rebuild, highlight, paint, background: c.sea }
+  return { rebuild, highlight, paint, hover, setMarches, background: c.sea }
 }

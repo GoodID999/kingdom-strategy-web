@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { HeroState, QuestState, QuestTarget } from '@kingdom/shared'
+import type { MarchState, HeroState, QuestState, QuestTarget } from '@kingdom/shared'
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import type { LocalStep } from './designer-panel'
 import { createGameClient, GameError } from './api/game-client'
@@ -8,7 +8,7 @@ import GameShell from './components/hud/GameShell.vue'
 import { createHudPreview, resourceKinds, type PrepareCityAction } from './components/hud/hud-model'
 import KsButton from './components/ui/KsButton.vue'
 import { createHudClock } from './hud-clock'
-import { mapCopy, showcaseCopy, zhTW as t } from './i18n/zh-TW'
+import { fieldCopy, mapCopy, showcaseCopy, zhTW as t } from './i18n/zh-TW'
 import { onWake, syncClock } from './visibility'
 
 const isDevelopment = import.meta.env.DEV === true
@@ -26,6 +26,24 @@ const hud = ref(createHudPreview(now.value))
 const quests = ref<QuestState[]>()
 const targets = ref<QuestTarget[]>([])
 const command = ref<HeroState>()
+const marches = shallowRef<MarchState[]>([])
+const unreadReportCount = ref(0)
+const fieldRefresh = ref(0)
+const timezone = ref('Asia/Taipei')
+const feedback = shallowRef<string[]>([])
+type Client = ReturnType<typeof createGameClient>
+function apply(result: Awaited<ReturnType<ReturnType<Client['prepare']>>>) {
+  command.value = result.command
+  quests.value = result.quests
+  targets.value = result.targets
+  marches.value = result.marches ?? []
+  unreadReportCount.value = result.unreadReportCount
+  fieldRefresh.value = result.fieldRefresh
+  hud.value = { cities: result.cities, wallet: result.wallet, ruler: result.ruler }
+  configVersion.value = result.configVersion
+  clock.sync(result.timestamp, true)
+  snapshotAt.value = result.timestamp
+}
 const cityId = ref(hud.value.cities[0]!.id)
 const cityCount = isDevelopment ? ref<number>() : undefined
 const live = shallowRef<WorldData>()
@@ -47,7 +65,12 @@ let interval: ReturnType<typeof globalThis.setInterval> | undefined
 
 function updateTime() {
   now.value = clock.now()
-  if (status.value === 'online' && !document.hidden && !request && cities.value.some(c =>
+  if (status.value !== 'online' || document.hidden || request) return
+  if (marches.value.some(m => {
+    const due = m.status === 'battling' ? m.battleDeadline : m.status === 'garrisoned' ? null : m.arrivesAt
+    return due && Date.parse(due) <= now.value
+  }) || targets.value.some(f => Date.parse(f.expiresAt) <= now.value)) return void sync('boundary')
+  if (cities.value.some(c =>
     c.queues.healing.some(j => j.endsAt <= now.value) ||
     c.queues.construction.some(j => j.slotId && j.endsAt <= now.value) || c.queues.training.some(j => j.endsAt <= now.value) ||
     (c.military && Date.parse(c.military.nextReset) <= now.value))) void sync()
@@ -70,13 +93,8 @@ const prepareBuilding: PrepareCityAction = (id, action) => {
     request = current
     try {
       const result = await submit(current.signal)
-      command.value = result.command
-      quests.value = result.quests
-      targets.value = result.targets
-      hud.value = { cities: result.cities, wallet: result.wallet, ruler: result.ruler }
-      configVersion.value = result.configVersion
-      clock.sync(result.timestamp, true)
-      snapshotAt.value = result.timestamp
+      apply(result)
+      if (['withdraw','field-refresh','beneficiary'].includes(action.kind)) refresh.value++
       status.value = 'online'
       message.value = ''
       updateTime()
@@ -89,7 +107,7 @@ const prepareBuilding: PrepareCityAction = (id, action) => {
   }
 }
 
-async function sync(action: 'wake' | 'resync' | 'return' = 'wake', step?: LocalStep) {
+async function sync(action: 'wake' | 'resync' | 'return' | 'boundary' = 'wake', step?: LocalStep) {
   if (simulatedOffline || request) return
   const current = new AbortController()
   request = current
@@ -106,19 +124,15 @@ async function sync(action: 'wake' | 'resync' | 'return' = 'wake', step?: LocalS
     }
     const result = await client.sync(current.signal, action)
     if (current.signal.aborted) return
-    command.value = result.command
-    quests.value = result.quests
-    targets.value = result.targets
-    hud.value = { cities: result.cities, wallet: result.wallet, ruler: result.ruler }
+    apply(result)
+    feedback.value = result.feedback.map(k => fieldCopy[k])
+    timezone.value = result.timezone
     if (!result.cities.some(c => c.id === cityId.value)) cityId.value = result.cities[0]!.id
     if (live.value === result.data) {
       if (result.mapChanged) refresh.value++
       else wake.value++
     }
     live.value = result.data
-    clock.sync(result.timestamp, true)
-    snapshotAt.value = result.timestamp
-    configVersion.value = result.configVersion
     updateTime()
     latestSync.value = new Intl.DateTimeFormat('zh-TW', {
       timeZone: result.timezone, dateStyle: 'short', timeStyle: 'medium', hourCycle: 'h23',
@@ -192,6 +206,8 @@ onUnmounted(() => {
   <template v-else>
     <GameShell :cities="cities" :city="city" :ruler="hud.ruler" :wallet="hud.wallet" :now="now"
       :snapshot-at="status === 'online' ? snapshotAt : undefined" :config-version="configVersion"
+      :marches="marches" :clock="clock.now" :reader="client" :timezone="timezone" :feedback="feedback"
+      :unread-report-count="unreadReportCount" :field-refresh="fieldRefresh" @unread="unreadReportCount = $event"
       :quests="quests" :targets="targets" :command="command" :prepare-building="live ? prepareBuilding : undefined"
       :world="world" :refresh="refresh" :wake="wake" :live="!!live" :pending="status === 'syncing'" :message="message"
       @select="cityId = $event" @land="sync('return')" @refresh-stock="sync()" @error="report">

@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import type { HeroState, Troops, UnitId } from '@kingdom/shared'
 import { interpolate } from '../../i18n/interpolate'
-import { buildingCopy, militaryCopy as m, commandCopy as t } from '../../i18n/zh-TW'
+import { fieldCopy, buildingCopy, militaryCopy as m, commandCopy as t } from '../../i18n/zh-TW'
 import type { HudCity, PrepareCityAction } from '../hud/hud-model'
 import HudIcon from '../hud/HudIcon.vue'
 import KsModal from '../ui/KsModal.vue'
@@ -199,6 +199,7 @@ function disband() {
     </footer>
     <footer v-else>
       <KsButton v-if="team" class="disband" variant="danger" :disabled="!editable" @click="dialog = 'disband'">{{ t.disband }}</KsButton>
+      <p v-if="team?.status === 'battling'" class="danger">{{ fieldCopy.errors.RETREAT_FORBIDDEN_IN_COMBAT }}</p>
       <p v-if="error || block && !readOnly" class="danger" role="alert">{{ error || block }}</p>
       <div class="meter" :class="{ danger: used > capacity }">
         {{ t.stats.capacity }} {{ used }} / {{ capacity }}

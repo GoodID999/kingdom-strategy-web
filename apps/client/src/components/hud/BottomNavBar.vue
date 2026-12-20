@@ -24,7 +24,7 @@ const navigation = ['shop', 'quests', 'heroes', 'army', 'inventory', 'guild', 'r
           <span aria-hidden="true">{{ formatCompactNumber(unreadReports) }}</span>
           <span class="ks-visually-hidden">{{ interpolate(t.unreadReports, { count: formatFullNumber(unreadReports) }) }}</span>
         </span>
-        <HudIcon v-else-if="item === 'guild' || item === 'reports' || item === 'ranking'" class="lock" name="lock" tone="mist" />
+        <HudIcon v-else-if="item === 'guild' || item === 'ranking'" class="lock" name="lock" tone="mist" />
         <span v-if="item === 'quests' && rewardReady" class="reward">
           <span class="ks-visually-hidden">{{ t.rewardReady }}</span>
         </span>

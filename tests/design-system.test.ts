@@ -1,3 +1,9 @@
+import type { FieldDetail, MarchState } from '@kingdom/shared'
+import type { BattleReportPayload } from '@kingdom/shared/combat'
+import { createGameClient, type WorldReader } from '../apps/client/src/api/game-client.ts'
+import BattleReportModal from '../apps/client/src/components/modals/BattleReportModal.vue'
+import FieldDetailModal from '../apps/client/src/components/modals/FieldDetailModal.vue'
+import { marchPosition } from '../apps/client/src/pixi/march-motion.ts'
 import ShelterModal from '../apps/client/src/components/modals/ShelterModal.vue'
 import type { QuestState, HeroState } from '@kingdom/shared'
 import HeroModal from '../apps/client/src/components/modals/HeroModal.vue'
@@ -660,7 +666,7 @@ it('keeps the nine destinations in reference order and shows effects only while 
   const { root, selected, now, preview, unmount } = mountHud()
   try {
     const nav = byClass(root, 'main-nav')[0]!
-    expect(byClass(nav, 'caption').map(content)).toEqual(['商店', '任務', '英雄', '部隊', '背包', '公會', '信件', '排行', '設定'])
+    expect(byClass(nav, 'caption').map(content)).toEqual(['商店', '任務', '英雄', '部隊', '背包', '公會', '戰報', '排行', '設定'])
     expect(byClass(root, 'effects')).toHaveLength(0)
     selected.value = preview.cities[1]!
     await nextTick()
@@ -761,7 +767,7 @@ it('opens one read-only KsModal for each building, blocks drag clicks and releas
   expect(activeCityTextures()).toBe(0)
 })
 
-it('keeps the world asleep under details and invalidates a replaced target at the same point', async () => {
+it.each([false,true])('keeps the world asleep under details and invalidates a replaced target at the same point, live=%s', async live => {
   const host = installCityHost()
   const root = node('root')
   const refresh = ref(0)
@@ -770,8 +776,12 @@ it('keeps the world asleep under details and invalidates a replaced target at th
     rect.x === 16 && rect.y === 24 ? [{ ...home, region_id: 'C', terrain_id: 'plain', road_ids: [], city_id: null,
       kind: 'gold', tier: 3, template_id: 'gold', target_id: 'target-' + refresh.value,
       expires_at: new Date(120_000).toISOString() }] : [])
+  const city = militaryCity()
+  const field = vi.fn(async (targetId: string) => ({...exampleField(),targetId}))
+  const reader: WorldReader = { field, reports:vi.fn(), report:vi.fn(), prepareRead:vi.fn() }
   const app = renderer.createApp({ render: () => h(WorldMapCanvas, { home, data, refresh: refresh.value,
-    now: 60_000, cities: [], ruler: 'tester', covered: false }) })
+    now: 60_000, cities: [city], ruler: 'tester', covered: false, city, command:commandState(city.id),
+    reader: live ? reader : undefined, prepare: live ? vi.fn() : undefined }) })
   app.mount(root)
   try {
     await vi.waitFor(() => expect(activeWorldTextures()).toBe(3))
@@ -785,15 +795,23 @@ it('keeps the world asleep under details and invalidates a replaced target at th
     }
     await click()
     const modal = byClass(teleportBody, 'ks-modal')[0]!
-    expect(content(modal)).toContain('target-0')
+    if (live) {
+      await vi.waitFor(() => expect(byClass(modal,'field-head')).toHaveLength(1))
+      expect(field.mock.calls[0]![0]).toBe('target-0')
+      expect(buttonWith(modal,'攻打').props.disabled).toBe(false)
+    } else {
+      expect(content(modal)).toContain('target-0')
+      expect(content(modal)).toContain('請連線後查看野地詳情')
+      expect(field).not.toHaveBeenCalled()
+    }
     expect(content(modal)).toContain('剩餘時間00:01:00')
-    for (const command of ['派遣', '偵查', '佔領']) expect(buttonWith(modal, command).props.disabled).toBe(true)
     host.tick(1200)
     expect(host.render).toHaveBeenCalledTimes(10)
     refresh.value++
     await vi.waitFor(() => expect(byClass(teleportBody, 'ks-modal')).toHaveLength(0))
     await click()
-    expect(content(byClass(teleportBody, 'ks-modal')[0]!)).toContain('target-1')
+    if (live) await vi.waitFor(() => expect(field.mock.calls.at(-1)?.[0]).toBe('target-1'))
+    else expect(content(byClass(teleportBody, 'ks-modal')[0]!)).toContain('target-1')
   } finally {
     app.unmount()
     host.dispose()
@@ -1336,4 +1354,287 @@ it.each([true,false])('C11 shares a pending B15 grant, retry and gold dot with t
     app.unmount()
     host.dispose()
   }
+})
+
+function exampleField(): FieldDetail {
+  const city = militaryCity()
+  const command = commandState(city.id)
+  return {
+    targetId: 'original', kind:'gold', expiresAt:new Date(120000).toISOString(), level:1,x:3,y:4,
+    guards:[{unitId:'infantry',count:8},{unitId:'infantry_spearman',count:1}],guardStyle:'defense',gold:300,
+    boost:null, resources:{wood:0,food:0,iron:0,stone:0},intelVisible:true,battleId:null,
+    ownerPlayerId:null,beneficiaryCityId:null,missions:['attack'],garrisons:[],
+    formations:[...command.formations.map(team=>({...team,eligible:team.status==='idle'})),
+      {formationId:'scouts',troops:{scout:3},cityId:city.id,heroId:null,capacity:8,status:'idle',eligible:false}],
+    cities:[{cityId:city.id,onMap:true,used:0,cap:3,percentCap:40,sources:[],percent:{wood:0,stone:0,iron:0,food:0}}],
+  }
+}
+function heldField(active: boolean, size=1) {
+  const field = exampleField()
+  field.kind = 'resource'
+  field.gold = 0
+  field.boost = {primaryResource:'wood',primaryPercent:10,secondaryResource:'food',secondaryPercent:5}
+  field.missions = ['garrison']
+  field.ownerPlayerId = 'self'
+  field.beneficiaryCityId = field.cities[0]!.cityId
+  field.cities[0]!.used = active ? 1 : 0
+  field.garrisons = field.formations.slice(0,size).map(team=>{
+    team.status='garrisoned'
+    team.eligible=false
+    return {formationId:team.formationId,boostActive:active}
+  })
+  return field
+}
+async function fieldCase(field: FieldDetail, run:(ctx: {
+  click:(label:string)=>Promise<void>, prepare:ReturnType<typeof vi.fn>, operation:ReturnType<typeof vi.fn>,
+  now: ReturnType<typeof ref<number>>, dialog:HostNode, confirm:()=>HostNode, success:ReturnType<typeof vi.fn>
+})=>Promise<void>) {
+  const host = installCityHost()
+  const city = militaryCity()
+  const operation = vi.fn().mockResolvedValue(undefined)
+  const prepare = vi.fn(()=>operation)
+  const now = ref(0), success=vi.fn()
+  const app = renderer.createApp({render:()=>h(FieldDetailModal,{
+    targetId:'original',expiresAt:field.expiresAt,now:now.value,clock:()=>now.value,city,cities:[city],command:commandState(city.id),
+    prepare,load:async()=>field,onSuccess:success,
+  })})
+  app.mount(node('root'))
+  try {
+    await vi.waitFor(()=>expect(byClass(teleportBody,'field-head')).toHaveLength(1))
+    const dialog=byClass(teleportBody,'ks-modal')[0]!
+    const click = async (label:string) => { press(buttonWith(dialog,label)); await nextTick() }
+    await run({dialog,click,operation,prepare,success,now,confirm:()=>byClass(dialog,'confirm-order')[0]!})
+  } finally { app.unmount(); host.dispose() }
+}
+
+it('shows public guards and dispatches one eligible main team through submitting and same-operation retry',async()=>{
+  await fieldCase(exampleField(),async({dialog,click,prepare,operation,confirm,success})=>{
+    expect(content(dialog)).toContain('長矛兵')
+    expect(content(dialog)).toContain('防禦型')
+    expect(content(dialog)).toContain('300')
+    expect(content(dialog)).not.toContain('偵查')
+    await click('攻打')
+    const radio = elements(dialog).filter(e=>e.props.role==='radio')
+    expect(radio).toHaveLength(1)
+    expect(radio[0]!.props['data-state']).toBe('selected')
+    expect(confirm().props['data-state']).toBe('default')
+    let reject!: (reason: Error)=>void
+    operation.mockImplementationOnce(()=>new Promise((_,fail)=>{reject=fail}))
+    press(confirm()); press(confirm())
+    await nextTick()
+    expect(confirm().props['data-state']).toBe('submitting')
+    expect(operation).toHaveBeenCalledOnce()
+    reject(new TypeError('lost response'))
+    await vi.waitFor(()=>expect(byClass(dialog,'ks-action-feedback')[0]?.props['data-state']).toBe('retryable'))
+    expect(confirm().props['data-state']).toBe('disabled')
+    await click(t.ui.safeRetry)
+    await vi.waitFor(()=>expect(success).toHaveBeenCalledOnce())
+    expect(prepare).toHaveBeenCalledOnce()
+    expect(prepare).toHaveBeenCalledWith(expect.any(String),expect.objectContaining({
+      kind:'dispatch',targetId:'original',missionType:'attack',formationId:'a',
+    }))
+    expect(operation).toHaveBeenCalledTimes(2)
+  })
+})
+it.each([true,false])('keeps attack open regardless of player intel %s and disables confirmation for scouts or busy teams',async intelVisible=>{
+  const field = exampleField()
+  field.ownerPlayerId='another'
+  field.intelVisible=intelVisible
+  field.formations.shift()
+  await fieldCase(field,async({dialog,click,confirm})=>{
+    expect(content(dialog).includes('長矛兵')).toBe(intelVisible)
+    await click('攻打')
+    expect(content(dialog)).toContain('目前沒有可派遣的部隊')
+    expect(confirm().props.disabled).toBe(true)
+  })
+})
+it('blocks the original identity on expiry even when a confirmation handler was already captured',async()=>{
+  await fieldCase(exampleField(),async({click,now,confirm,prepare,dialog})=>{
+    await click('攻打')
+    const stale=confirm()
+    now.value=120000
+    press(stale)
+    await nextTick()
+    expect(prepare).not.toHaveBeenCalled()
+    expect(content(dialog)).toContain('已到期')
+    expect(content(dialog)).not.toContain('補位')
+    expect(confirm()).toBeUndefined()
+  })
+})
+it.each([true,false])('explains and confirms the last withdrawal for boost active=%s',async active=>{
+  await fieldCase(heldField(active),async({click,dialog,confirm,prepare,success})=>{
+    await click('撤回駐軍')
+    expect(content(dialog)).toContain(active?'停止增產':'增產未啟用')
+    expect(content(dialog).includes('→')).toBe(active)
+    press(confirm())
+    expect(prepare).toHaveBeenCalledWith(expect.any(String),{kind:'withdraw',targetId:'original',formationId:'a'})
+    await vi.waitFor(()=>expect(success).toHaveBeenCalledWith(expect.stringContaining(active?'已停止':'不變')))
+  })
+})
+it('retains the selected garrison and sends only that formation',async()=>{
+  await fieldCase(heldField(true,2),async({click,dialog,prepare,confirm})=>{
+    await click('撤回駐軍')
+    const radios=elements(dialog).filter(e=>e.props.role==='radio')
+    press(radios[1]!)
+    await nextTick()
+    expect(radios.map(r=>r.props['aria-checked'])).toEqual([false,true])
+    expect(content(dialog)).toContain('繼續駐守')
+    press(confirm())
+    expect(prepare).toHaveBeenCalledWith(expect.any(String),expect.objectContaining({formationId:'b'}))
+  })
+})
+it.each([true,false])('requires an explicit replacement source in a full city, prior active=%s',async active=>{
+  const field=heldField(active)
+  field.cities.push({...field.cities[0]!,cityId:'other',used:3,sources:[0,1,2].map(i=>({
+    ...field.boost!,fieldTemplateId:'wood1',targetId:'replace-'+i,formationIds:['g'+i],expiresAt:field.expiresAt,
+  }))})
+  await fieldCase(field,async({click,dialog,confirm,prepare})=>{
+    await click('切換受益城市')
+    press(byClass(dialog,'choices')[0]!.children.findLast(n=>n.tag==='button')!)
+    await nextTick()
+    expect(content(dialog)).toContain('已滿額')
+    expect(content(dialog)).toContain(active?'釋出一個名額':'不扣減名額')
+    expect(confirm().props.disabled).toBe(true)
+    press(byClass(dialog,'replacement')[1]!)
+    await nextTick()
+    expect(confirm().props.disabled).toBe(false)
+    press(confirm())
+    expect(prepare).toHaveBeenCalledWith(expect.any(String),{kind:'beneficiary',targetId:'original',
+      beneficiaryCityId:'other',replaceTargetId:'replace-1'})
+  })
+})
+it('locks withdrawal in combat while allowing reinforcement',async()=>{
+  const field=heldField(true)
+  field.battleId='battle'
+  field.missions=['reinforce']
+  await fieldCase(field,async({dialog})=>{
+    expect(buttonWith(dialog,'撤回駐軍').props.disabled).toBe(true)
+    expect(buttonWith(dialog,'增援').props.disabled).toBe(false)
+    expect(content(dialog)).toContain('交戰中，無法撤退')
+  })
+})
+
+it.each([true,false])('renders one report layout, replays the event stream and links matching wounded, NPC=%s',async npc=>{
+  const host=installCityHost()
+  const city=militaryCity()
+  city.shelter={rules:activeConfig.rules.shelter,expandedUntil:null,orders:0,batches:[],
+    units:activeConfig.rules.units.map(u=>({...u,wounded:u.id==='infantry'?1:0}))}
+  const team: BattleReportPayload['attackers'][number] = {
+    teamId:'a',lordId:'owner',cityId:city.id,hero:null,participantType:'player',shortage:false,enteredSegment:1,
+    exitedSegment:1,side:'attacker',reinforcement:false,troops:[{unitId:'infantry',initialCount:2,survivors:1,wounded:1,dead:0}],
+  }
+  const data:BattleReportPayload={
+    battleId:'battle',targetId:'target',configVersion:'p4',battleSeed:1,winner:'attacker',segments:1,elapsedSeconds:15,
+    attackers:[team],defenders:[{...team,teamId:'d',side:'defender',participantType:npc?'npc':'player'}],
+    fortificationSummary:npc?null:{assetId:'fortification-icons',wallBefore:80,wallAfter:60},
+    loot:{gold:300,resources:{food:0,iron:0,stone:0,wood:0}},occupation:{status:'inactive',boosts:[]},
+    replayEvents:[{type:'woundReturn',segment:1,teamId:'a',unitId:'infantry',cityId:city.id,count:1},
+      {type:'outcome',segment:1,winner:'attacker',reason:'elimination'}],
+  }
+  const read=vi.fn(async()=>0), prepareRead=vi.fn(()=>read), recover=vi.fn()
+  const unread=ref(1), root=node('root')
+  const reader: WorldReader = {
+    field:async()=>exampleField(),report:async()=>data,prepareRead,
+    reports:async cursor=>({reports:[{reportId:cursor??'r',createdAt:new Date(10).toISOString(),targetKind:'gold',
+      targetId:'target',fieldTemplateId:'goldFirst',won:true,isRead:!!cursor,perspective:'attacker'}],nextCursor:cursor?null:'r2'}),
+  }
+  const app=renderer.createApp({render:()=>h('div',[
+    h(BottomNavBar,{gem:0,rewardReady:false,unreadReports:unread.value}),
+    h(BattleReportModal,{reader,cities:[city],timezone:'Asia/Taipei',onShelter:recover,onUnread:(n:number)=>{unread.value=n}}),
+  ])})
+  app.mount(root)
+  try {
+    expect(byClass(root,'unread')).toHaveLength(1)
+    await vi.waitFor(()=>expect(byClass(teleportBody,'report-team')).toHaveLength(2))
+    expect(byClass(root,'unread')).toHaveLength(0)
+    expect(byClass(teleportBody,'slots').map(s=>byClass(s,'ks-item-slot').length)).toEqual([8,8])
+    expect(byClass(teleportBody,'fort')).toHaveLength(npc?0:1)
+    expect(content(teleportBody).includes('NPC 守軍')).toBe(npc)
+    press(buttonWith(teleportBody,'載入更多'))
+    await vi.waitFor(()=>expect(byClass(teleportBody,'report-entry')).toHaveLength(2))
+    press(byClass(teleportBody,'report-entry')[0]!)
+    await nextTick()
+    await vi.waitFor(()=>expect(byClass(teleportBody,'play')).toHaveLength(1))
+    expect(prepareRead).toHaveBeenCalledOnce()
+    expect(read).toHaveBeenCalledOnce()
+    vi.useFakeTimers()
+    press(byClass(teleportBody,'play')[0]!)
+    await vi.advanceTimersByTimeAsync(660)
+    expect(content(teleportBody)).toContain('戰鬥結束')
+    press(byClass(teleportBody,'recover')[0]!)
+    expect(recover).toHaveBeenCalledWith(city.id)
+    city.shelter!.units[0]!.wounded=0
+    await nextTick()
+    expect(byClass(teleportBody,'recover')).toHaveLength(0)
+  } finally { vi.useRealTimers(); app.unmount(); host.dispose() }
+})
+
+it('uses the server clock inside Pixi without updating Vue or requesting new pages during movement',async()=>{
+  const m:MarchState={marchId:'m',formationId:'a',cityId:'c',expectedTargetId:'original',originX:18,originY:24,targetX:22,targetY:26,
+    departedAt:new Date(1000).toISOString(),arrivesAt:new Date(11000).toISOString(),status:'marching_outbound',battleDeadline:null}
+  expect(marchPosition(m,0)).toEqual({x:18,y:24})
+  expect(marchPosition(m,3500)).toEqual({x:19,y:24.5})
+  expect(marchPosition(m,12000)).toEqual({x:22,y:26})
+  const host=installCityHost()
+  const query=vi.fn(async()=>[])
+  const data=new WorldData(previewMap,query)
+  let elapsed=1000
+  const updates=vi.fn()
+  const app=renderer.createApp({render:()=>h(WorldMapCanvas,{home:{x:18,y:24},data,now:1000,
+    clock:()=>elapsed,marches:[m],cities:[],ruler:'self',covered:false,onVnodeUpdated:updates})})
+  app.mount(node('root'))
+  try {
+    await vi.waitFor(()=>expect(query).toHaveBeenCalled())
+    await nextTick()
+    updates.mockClear()
+    const loaded=query.mock.calls.length
+    for (let i=0;i<120;i++) { elapsed+=8; host.tick(i*1000/120) }
+    await nextTick()
+    expect(host.render).toHaveBeenCalledTimes(60)
+    expect(updates).not.toHaveBeenCalled()
+    expect(query).toHaveBeenCalledTimes(loaded)
+  } finally { app.unmount(); host.dispose() }
+  expect(activeWorldTextures()).toBe(0)
+})
+
+it('disables spent field refresh, suppresses double activation and retries one prepared operation',async()=>{
+  const host=installCityHost()
+  const root=node('root'), city=militaryCity(), state=createHudPreview(0), count=ref(0)
+  const operation=vi.fn().mockRejectedValueOnce(new TypeError('offline')).mockResolvedValue(undefined)
+  const prepare=vi.fn(()=>operation)
+  const app=renderer.createApp({render:()=>h(GameShell,{city,cities:[city],ruler:state.ruler,wallet:state.wallet,
+    now:0,prepareBuilding:prepare,live:true,fieldRefresh:count.value})})
+  app.mount(root)
+  try {
+    press(buttonWith(byClass(root,'scenes')[0]!,hudCopy.map))
+    await nextTick()
+    const button=byClass(root,'field-refresh')[0]!
+    expect(button.props.disabled).toBe(true)
+    count.value=1
+    await nextTick()
+    press(button); press(button)
+    await vi.waitFor(()=>expect(buttonWith(root,t.ui.safeRetry)).toBeDefined())
+    press(buttonWith(root,t.ui.safeRetry))
+    await nextTick()
+    expect(prepare).toHaveBeenCalledOnce()
+    expect(prepare).toHaveBeenCalledWith(city.id,{kind:'field-refresh'})
+    expect(operation).toHaveBeenCalledTimes(2)
+  } finally {app.unmount();host.dispose()}
+})
+
+it.each(['marches/dispatch','world/fields/refresh','reports/r/read'])('preserves the prepared request on a network retry for %s',async path => {
+  const session = { worldId:'w', playerId:'p', sessionId:'browser', expectedRevision:7 }
+  const bodies: string[] = []
+  const client = createGameClient({getItem:()=>JSON.stringify(session),setItem:vi.fn()},undefined,async (url,options)=>{
+    expect(url).toBe('/api/'+path)
+    bodies.push(String(options?.body))
+    throw new TypeError('offline')
+  })
+  const prepared = path.startsWith('reports') ? client.prepareRead('r') :
+    client.prepare('c',path.startsWith('world') ? {kind:'field-refresh'} :
+      {kind:'dispatch',cityId:'c',formationId:'a',targetId:'t',missionType:'attack'})
+  for (let i=0;i<2;i++) await expect(prepared(new AbortController().signal)).rejects.toThrow('offline')
+  expect(bodies).toHaveLength(2)
+  expect(bodies[1]).toEqual(bodies[0])
+  expect(JSON.parse(bodies[0]!)).toMatchObject({expectedRevision:7,requestId:expect.stringMatching(/^[\da-f-]{36}$/)})
 })

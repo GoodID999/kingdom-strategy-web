@@ -21,6 +21,7 @@ export async function questSnapshot(db: PoolClient, owner: Owner, config: Return
   })
   // Only return the owner's open targets. Prefer the most recently inspected gold field.
   const { rows: targets } = await db.query<QuestTarget>(`SELECT f.target_id AS "targetId",f.kind,c.x,c.y,f.tier,
+      f.template_id AS "templateId",f.owner_player_id IS NOT NULL AS held,
       f.expires_at AS "expiresAt",f.guard_snapshot-'gold' AS guards,f.guard_snapshot->'gold' AS gold
     FROM fields f JOIN open_map_cells c USING(world_id,cell_id)
     WHERE f.world_id=$1 AND f.player_id=$2 AND f.retired_at IS NULL AND f.spawned_at<=$3

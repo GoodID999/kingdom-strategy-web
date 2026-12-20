@@ -21,8 +21,8 @@ async function formation(tx: Transaction, input: Dispatch, now: Date, defending 
   const args = [worldId, playerId, cityId, formationId]
   const { rows: [row] } = await db.query<{
     status: string, revision: number, city_map_status: string, hero_id: string | null,
-    level: number, attack: number, defense: number, skills: HeroProfile['skills'], capacity: number
-  }>(`SELECT t.status,t.revision,t.capacity,c.city_map_status,t.hero_id,h.level,h.attack,h.defense,h.skills
+    display_name: string, role: HeroProfile['role'], level: number, attack: number, defense: number, skills: HeroProfile['skills'], capacity: number
+  }>(`SELECT t.status,t.revision,t.capacity,c.city_map_status,t.hero_id,h.display_name,h.role,h.level,h.attack,h.defense,h.skills
     FROM teams t JOIN cities c USING(world_id,player_id,city_id)
     LEFT JOIN heroes h USING(world_id,player_id,hero_id)
     WHERE t.world_id=$1 AND t.player_id=$2 AND t.city_id=$3 AND t.team_id=$4 FOR UPDATE OF t`, args)
@@ -49,7 +49,7 @@ async function formation(tx: Transaction, input: Dispatch, now: Date, defending 
     const innate = row.skills.find(skill => skill?.source === 'innate' && skill.family === family)
     return value - (innate?.perLevel ?? 0) * row.level
   }
-  const hero = row.hero_id ? { heroId: row.hero_id, level: row.level,
+  const hero = row.hero_id ? { heroId: row.hero_id, name: row.display_name, role: row.role, level: row.level,
     baseAttack: base('attack',row.attack), baseDefense: base('guard',row.defense),
     skills: row.skills.map(skill => skill && ({ family: skill.family, tier: skill.tier })) } : null
   const shortages = await settleSupply(tx, now, new Map([[cityId, playerId]]))

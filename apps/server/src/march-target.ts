@@ -1,3 +1,4 @@
+import type { MarchState } from '@kingdom/shared'
 import type { PoolClient } from 'pg'
 import { activeConfig } from './balance.ts'
 import { readFormations } from './formations.ts'
@@ -77,10 +78,11 @@ export async function fieldDetails(db: PoolClient, owner: Owner, targetId: strin
 }
 
 export async function readMarches(db: PoolClient, owner: Owner) {
-  return (await db.query(`SELECT march_id AS "marchId",formation_id AS "formationId",city_id AS "cityId",
+  return (await db.query<MarchState>(`SELECT march_id AS "marchId",formation_id AS "formationId",city_id AS "cityId",
     mission_type AS "missionType",status,expected_target_id AS "expectedTargetId",
     origin_x AS "originX",origin_y AS "originY",target_x AS "targetX",target_y AS "targetY",
-    departed_at AS "departedAt",arrives_at AS "arrivesAt",turnaround_reason AS "turnaroundReason"
-    FROM marches WHERE world_id=$1 AND player_id=$2 AND status<>'completed' ORDER BY march_id`,
+    departed_at AS "departedAt",arrives_at AS "arrivesAt",turnaround_reason AS "turnaroundReason",
+    (SELECT deadline_at FROM battles b WHERE b.world_id=m.world_id AND b.battle_id=m.battle_id AND b.status='active') AS "battleDeadline"
+    FROM marches m WHERE world_id=$1 AND player_id=$2 AND status<>'completed' ORDER BY march_id`,
   [owner.worldId,owner.playerId])).rows
 }

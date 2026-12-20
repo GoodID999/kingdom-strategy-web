@@ -1,15 +1,30 @@
 import { readSnapshot } from './snapshot.ts'
 import type { GameClock } from '@kingdom/shared'
-import type { Pool } from 'pg'
+import type { Pool, PoolClient } from 'pg'
 import type { Redis } from 'ioredis'
 import { createUuidV7 } from './uuid.ts'
 import { settleCityEvents } from './building-settlement.ts'
 import { digest, guarded } from './request-lock.ts'
 import type { PlayerRequest } from './database.ts'
-import { lockSession } from './identity.ts'
+import { lockSession, StaleRevision } from './identity.ts'
 import { advanceTimeline, playerTimeline } from './world-time.ts'
 
 type Viewer = Pick<PlayerRequest, 'worldId' | 'playerId' | 'sessionId'>
+
+export async function lockProjection(db: PoolClient, viewer: Viewer, clock: GameClock, expectedRevision?: number) {
+  const player = await lockSession(db, viewer, clock)
+  // A worker can settle a march just before the tab wakes. Only a contiguous
+  // sequence of automatic receipts containing a world settlement can be absorbed.
+  if (expectedRevision !== undefined && expectedRevision !== player.revision) {
+    const { rows: [gap] } = await db.query<{ automatic: number, world: boolean }>(`SELECT count(*)::int AS automatic,
+        bool_or(request_id LIKE 'battle/%') AS world
+      FROM domain_events WHERE world_id=$1 AND player_id=$2 AND committed_revision>$3
+        AND request_id ~ '^(battle|complete|production|deliver|heal|weekly)/'`,
+    [viewer.worldId, viewer.playerId, expectedRevision])
+    if (!gap!.world || gap!.automatic !== player.revision - expectedRevision) throw new StaleRevision(player.revision)
+  }
+  return player
+}
 
 // A wake cursor only selects changes. It never supplies a settlement timestamp.
 export async function readPlayerDelta(
@@ -21,7 +36,7 @@ export async function readPlayerDelta(
   return guarded(pool, redis, key, uuid(), connectRedis, async (db, acquire) => {
     const now = clock.now()
     const context = await playerTimeline(db,viewer,uuid,now)
-    const player = await lockSession(db, viewer, clock, expectedRevision)
+    const player = await lockProjection(db, viewer, clock, expectedRevision)
     if (!Number.isSafeInteger(sinceRevision) || sinceRevision < 0 || sinceRevision > player.revision) {
       throw new RangeError('Invalid revision cursor')
     }

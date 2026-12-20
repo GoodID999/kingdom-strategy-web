@@ -33,10 +33,75 @@ it('uses the approved guild terminology in client source and the localized dicti
   expect(await readFile(join(src, 'i18n/zh-TW.ts'), 'utf8')).toContain('公會')
 })
 
-it('locks the WO-013 reference directory to the 59 approved PNG and SVG files and their recorded digests', async () => {
+it('isolates the 55 WO-018 PNGs from sequence frames and the discarded field inbox',async () => {
+  const root = join(process.cwd(),'docs/ui-references')
+  const rows = (await readFile(join(root,'README.md'),'utf8')).split('\n')
+    .filter(line=>line.startsWith('| [') && line.includes('WO-018'))
+  expect(rows).toHaveLength(55)
+  expect(rows.every(line=>line.includes('](modals/') && line.includes('.png)'))).toBe(true)
+  const files = await readdir(root,{recursive:true})
+  expect(files.filter(name=>/(^|[\\/])(frames|08-pc-wood-battle-inbox\.png)($|[\\/])/i.test(name))).toEqual([])
+})
+
+it('locks the WO-018 reference directory to the 114 approved PNG and SVG files and their recorded digests', async () => {
   const root = 'docs/ui-references'
   const expected = [
     'README.md',
+    'modals/gold-field-public-details.png',
+    'modals/gold-field-attack-dispatch.png',
+    'modals/wood-field-attack-template.png',
+    'modals/wood-field-held-actions.png',
+    'modals/wood-field-withdraw-last.png',
+    'modals/wood-field-change-beneficiary.png',
+    'modals/wood-field-withdraw-empty.png',
+    'modals/wood-field-other-unscouted.png',
+    'modals/wood-field-other-scouted.png',
+    'modals/wood-field-beneficiary-entry.png',
+    'modals/wood-field-hover-own.png',
+    'modals/wood-field-hover-other.png',
+    'modals/wood-field-beneficiary-changed.png',
+    'modals/wood-field-send-garrison.png',
+    'modals/wood-field-send-occupy.png',
+    'modals/wood-field-attack-guard-labels.png',
+    'modals/wood-field-expired.png',
+    'modals/wood-field-beneficiary-full.png',
+    'modals/wood-field-target-gone-at-arrival.png',
+    'modals/wood-field-map-hover.png',
+    'modals/wood-field-withdraw-select.png',
+    'modals/redeploy-no-eligible-teams.png',
+    'modals/first-gold-claimed-resource-guide.png',
+    'modals/resource-guide-opens-wood-field.png',
+    'modals/resource-production-active.png',
+    'modals/resource-quest-reward-ready.png',
+    'modals/resource-reward-claimed-next-dispatch.png',
+    'modals/final-main-quest-claimed.png',
+    'modals/world-after-main-quest-guide-hidden.png',
+    'modals/report-long-open.png',
+    'modals/report-long-end.png',
+    'modals/report-fortification-icons.png',
+    'modals/report-attack-open.png',
+    'modals/report-defender-expanded.png',
+    'modals/first-battle-recovery-report.png',
+    'modals/first-battle-recovery-wounds.png',
+    'modals/first-battle-recovery-wounds-grid.png',
+    'modals/feedback-garrison-dispatch.png',
+    'modals/feedback-withdraw-last-active.png',
+    'modals/feedback-withdraw-last-inactive.png',
+    'modals/feedback-withdrawn-active.png',
+    'modals/feedback-withdrawn-inactive.png',
+    'modals/feedback-expired-active.png',
+    'modals/feedback-expired-inactive.png',
+    'modals/feedback-replace-active-source.png',
+    'modals/feedback-replace-inactive-source.png',
+    'modals/feedback-arrival-target-expired.png',
+    'modals/flow-offline-victory-review.png',
+    'modals/flow-dispatch-reconnect-review.png',
+    'modals/flow-march-expiry-return-review.png',
+    'modals/flow-march-expiry-return-branches.png',
+    'modals/flow-expired-field-redeploy-review.png',
+    'modals/flow-expired-field-redeploy-branches.png',
+    'modals/flow-reinforce-redeploy-review.png',
+    'modals/flow-return-relogin-review.png',
     'modals/shelter-flow-overview.png',
     'modals/shelter-treatment-branches.png',
     'modals/shelter-parallel-mixed.png',
@@ -97,7 +162,8 @@ it('locks the WO-013 reference directory to the 59 approved PNG and SVG files an
   const readme = await readFile(join(root, 'README.md'), 'utf8')
   expect(readme).toContain('WO-006B')
   const rows = readme.split('\n').filter(line => line.startsWith('| ['))
-  expect(rows).toHaveLength(59)
+  expect(rows).toHaveLength(114)
+  expect(readme).not.toContain('08-pc-wood-battle-inbox.png')
   expect(readme).toContain('WO-013')
   expect(readme).not.toContain('frames/')
   expect(readme).toContain('WO-012')
@@ -109,7 +175,7 @@ it('locks the WO-013 reference directory to the 59 approved PNG and SVG files an
   // Pin destination, approved source and digest independently of the descriptive text.
   const approved = rows.map(line => line.split(' | ').slice(0, 3).join(' | ')).sort().join('\n')
   expect(createHash('sha256').update(approved).digest('hex'))
-    .toBe('a22332c57221ae24d8dacedd4412126620f767400d635f86d783c755980b5adb')
+    .toBe('664a1133382ea2280938dcdc15122eef2ec316d802155a92145e27606760a86b')
   for (const file of expected.filter(path => path !== 'README.md')) {
     const bytes = await readFile(join(root, file))
     if (file.endsWith('.svg')) expect(bytes.toString('utf8')).toContain('<svg')

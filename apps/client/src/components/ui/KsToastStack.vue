@@ -10,7 +10,7 @@ defineEmits<{ dismiss: [id: string | number] }>()
 <template>
   <Teleport to="body">
     <div class="ks-toasts" role="status" aria-live="polite" :aria-label="t.ui.notifications">
-      <div v-for="item in items" :key="item.id" class="ks-toast" :data-tone="item.tone">
+      <div v-for="item in items" :key="item.id" class="ks-toast" :data-tone="item.tone" :data-state="item.tone === 'success' ? 'success' : undefined">
         <p>{{ item.message }}</p>
         <KsButton variant="ghost" size="sm" :aria-label="t.ui.dismiss" @click="$emit('dismiss', item.id)">
           <HudIcon name="close" tone="mist" />
@@ -48,7 +48,7 @@ defineEmits<{ dismiss: [id: string | number] }>()
   font-size: var(--ks-font-sm);
 }
 p { overflow-wrap: anywhere }
-.ks-toasts:has([data-tone="success"]) { inset: 42px auto auto 50%; transform: translateX(-50%); inline-size: 304px }
+.ks-toasts:has([data-tone="success"]) { inset: 12px auto auto 50%; transform: translateX(-50%); inline-size: 304px }
 .ks-toast[data-tone="success"] {
   --ks-toast-color: var(--ks-success-text);
   background: var(--ks-success-bg);

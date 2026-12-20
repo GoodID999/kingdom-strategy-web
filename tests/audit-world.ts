@@ -28,7 +28,7 @@ export async function monitorWrites(pool: Pool) {
 }
 
 // Serve a built client on the same loopback origin. No control route or preloaded assets.
-export async function auditWorld(clock: GameClock, seed = 42) {
+export async function auditWorld(clock: GameClock, seed = 42, area = false) {
   const options = postgresOptions(process.env)
   const loopback = ['127.0.0.1','localhost','::1','[::1]']
   if (!loopback.includes(options.host ?? '') || (process.env.REDIS_URL &&
@@ -57,7 +57,13 @@ export async function auditWorld(clock: GameClock, seed = 42) {
     created = true
     const migrations = await migrate(pool,clock)
     if (migrations.length!==10 || migrations[9]!=='0010_marches_and_fields.sql') throw new Error('Migration mismatch')
-    const worldId = await createTestWorld(pool)
+    const worldId = area ? uuid() : await createTestWorld(pool)
+    if (area) {
+      const { right, bottom } = activeConfig.areaA!
+      await pool.query(`INSERT INTO worlds(world_id,origin_world_id,code,map_width,map_height,
+        region_width,region_height,open_regions,config_version,updated_at)
+        VALUES ($1,$1,$2,$3,$4,$3,$4,ARRAY['A'],$5,$6)`, [worldId,uuid(),right,bottom,release,clock.now()])
+    }
     await connectRedis()
     const requestId = uuid()
     ticket = await admissions.guest({ worldId,requestId,expectedRevision: 0,subjectHash: uuid(),region: 'A' },host,true)

@@ -49,6 +49,18 @@ async function longTrip() {
   return { f,worldId,cityId,formationId,targetId,expiry: field!.expires_at.getTime(),send,read,race,counts,intent }
 }
 
+it('accepts an automatic field expiry between dispatch and the next delta, but rejects a stale order',async () => {
+  const { f,send,expiry,race,targetId,intent } = await longTrip()
+  advanceTo(expiry-10_000)
+  const sent = await send()
+  advanceTo(expiry)
+  expect(await race()).toBe(1)
+  const wake = await f.delta(sent.revision)
+  expect(wake.status).toBe(200)
+  expect(wake.snapshot.marches).toMatchObject([{ status:'marching_outbound',expectedTargetId:targetId }])
+  expect((await f.send(path,sent.revision,intent,uuid())).status).toBe(409)
+})
+
 it.each(['refilled','exact expiry','offline'])('turns an old order back without attacking a replacement, %s',async mode => {
   const { f,worldId,cityId,formationId,targetId,expiry,send,read,race,counts,intent } = await longTrip()
   const duration = 333_334 // ceil(20 cells * 60,000 / 3.6), the archer is slowest.

@@ -1,0 +1,361 @@
+import assert from 'node:assert/strict'
+import type { PlayerSnapshot } from '@kingdom/shared'
+import { fieldCopy as f, hudCopy } from '../apps/client/src/i18n/zh-TW.ts'
+import { runCase, type Session } from './phase3-browser.ts'
+import { background } from './browser-background.ts'
+import { observe } from './observe-webgl.ts'
+
+const minute = 60000
+const worldCase = (id: string, work: (s: Session) => Promise<void>) =>
+  runCase(id, work, false, 42, '2026-12-19T16:00:00Z',true)
+
+// Before B12 exercise the normal authenticated endpoints. Keep the page cursor at the
+// revision returned by the server, including any intervening job completions.
+async function prepare({ page,time,record,begin }: Session) {
+  await page.addInitScript(observe)
+  await begin()
+  let snapshot: PlayerSnapshot
+  const start = time.now().getTime()
+  const post = async (path: string, payload: object = {}) => {
+    const result = await page.evaluate(async ({path,payload}) => {
+      const saved = JSON.parse(sessionStorage.getItem('kingdom.session')!)
+      const { sessionId,...scope } = saved
+      const response = await fetch('/api/'+path, {
+        method: 'POST', headers: { Authorization: 'Bearer '+sessionId, 'Content-Type':'application/json' },
+        body: JSON.stringify({ ...scope, requestId: crypto.randomUUID(), ...payload }),
+      })
+      const data = await response.json()
+      if (!response.ok) throw Error(path + ' ' + data.error)
+      sessionStorage.setItem('kingdom.session',JSON.stringify({ ...saved, expectedRevision:data.revision }))
+      return { snapshot:data.snapshot as PlayerSnapshot, productionDue:!!data.productionDue }
+    },{path,payload})
+    if (result.snapshot) snapshot = result.snapshot
+    return result.productionDue
+  }
+  async function at(m: number) {
+    time.advance(start + m*minute - time.now().getTime())
+    if (await post('offline/delta',{ sinceRevision:0 })) await post('offline/catch-up')
+    record('minute-'+m,{ stock:snapshot.balances.filter(b=>b.city).map(b=>[b.key,b.balance]) })
+  }
+  const city = () => snapshot.cities[0]!
+  const intent = (path: string, payload: object) => post('cities/'+city().id+'/'+path,payload)
+  async function build(type: string) {
+    const plot = city().sites.find(s => s.type === type && (type !== 'house' || !s.current))!
+    if (plot.buildingId) await intent('buildings/upgrade',{buildingId:plot.buildingId})
+    else await intent('buildings/construct',{slotId:plot.slotId,buildingType:plot.type})
+  }
+  await at(0)
+  await build('quarry')
+  await build('forge')
+  await at(3)
+  await build('quarry')
+  await build('forge')
+  await at(7)
+  await build('town-hall')
+  await build('lumberyard')
+  await at(10)
+  await build('quarry')
+  await at(15)
+  await build('quarry')
+  await at(26)
+  await build('forge')
+  await at(31)
+  await build('lumberyard')
+  await at(40)
+  await build('plaza')
+  await at(48)
+  await build('house')
+  await at(80)
+  await build('town-hall')
+  await at(87)
+  await build('barracks')
+  await at(91)
+  await build('tower')
+  await at(94)
+  const train = (unitId: string, quantity: number) => intent('training/enqueue',{unitId,quantity})
+  await train('scout',1)
+  await at(100)
+  await train('infantry',4)
+  await at(105)
+  await train('infantry',2)
+  await at(114)
+  await train('infantry',2)
+  await at(116)
+  await post('heroes/state')
+  const roster = snapshot!.command.roster!
+  const slotIndex = roster.slots.findIndex(s=>s?.attack === 9 && s.gold === 8000)
+  assert(slotIndex>=0)
+  await post('heroes/recruit',{ snapshotId:roster.snapshotId,slotIndex })
+  await intent('formations/create',{heroId:snapshot!.command.heroes[0]!.heroId,troops:{infantry:8,scout:1}})
+  for (const q of snapshot!.quests.slice(0,11)) await post('quests/'+q.id+'/claim',{entrySource:'quest-panel'})
+  const gold = snapshot!.targets.find(t=>t.templateId==='goldFirst')!
+  assert(gold && snapshot!.quests[11]!.status === 'active')
+  record('B11',{claims:11,guards:gold.guards,team:snapshot!.command.formations[0]!.troops,expires:gold.expiresAt})
+  await page.reload()
+  await page.locator('.quick-quest[data-quest=B12]').waitFor()
+}
+
+async function journey(s: Session) {
+  const {page,world,record,capture,close,nav,time} = s
+  await prepare(s)
+  const modal = page.getByRole('dialog')
+  const quick = page.locator('.quick-quest')
+  const api: string[] = []
+  page.on('request',r => { const url = new URL(r.url())
+    if (url.pathname.startsWith('/api/')) api.push(url.pathname) })
+  const response = async (suffix: string, click: () => Promise<void>) => {
+    const [r] = await Promise.all([page.waitForResponse(r=>r.url().endsWith(suffix)),click()])
+    assert.equal(r.status(),200,suffix)
+    return r.json()
+  }
+  async function claim(n: number) {
+    await page.locator('.quick-quest.ready[data-quest=B'+n+']').waitFor()
+    const data = await response('/B'+n+'/claim',()=>quick.click())
+    assert.equal(data.snapshot.quests.filter((q:{status:string})=>q.status==='claimed').length,n)
+    record('claim-'+n,{claims:n,reward:data.snapshot.quests[n-1].reward})
+  }
+  const scene = async (i: number) => {
+    await page.locator('.scenes button').nth(i).click()
+    await page.locator(i===2 ? '.npc-plaza' : 'canvas[data-state=ready]').waitFor()
+    await page.waitForTimeout(550)
+  }
+  const frames = () => page.evaluate(()=>(window as unknown as {stats: ReturnType<typeof observe>}).stats)
+  async function measure(label: string,ms: number) {
+    const before = await frames(), at = performance.now(), n = api.length
+    await page.waitForTimeout(ms)
+    const elapsed = performance.now()-at, drawn = (await frames()).frames-before.frames
+    const fps = +(1000*drawn/elapsed).toFixed(2)
+    record(label,{drawn,elapsed: Math.round(elapsed),fps,requests:api.slice(n)})
+    if (label==='modal') assert.equal(drawn,0)
+    if (label==='march') assert.equal(n,api.length)
+    if (label==='idle') assert(fps>=8 && fps<=12)
+  }
+  const online = () => page.locator('.shell-status__connection[data-status=online]').waitFor()
+  const advance = async (ms: number) => {
+    await modal.waitFor({state:'hidden'})
+    time.advance(ms)
+    await response('/offline/delta',()=>page.locator('.shell-status__connection').click())
+    await online()
+    if (await page.locator('[data-scene=world]').count()) {
+      await page.locator('[data-scene=world] canvas[data-state=ready]').waitFor()
+    }
+  }
+  const detail = () => modal.locator('.field-head').waitFor()
+  const openField = async () => { await quick.click(); await detail() }
+  const dispatch = async (kind: string) => {
+    await modal.locator('[data-mission="'+kind+'"]').click()
+    await modal.locator('[role=radio][aria-checked=true]').waitFor()
+    await capture(kind+'-selection')
+    const receipt = await response('/marches/dispatch',()=>modal.locator('.confirm-order').click())
+    await modal.waitFor({state:'hidden'})
+    record(kind,{departedAt:receipt.departedAt,arrivesAt:receipt.arrivesAt,distance:receipt.distance})
+    return Date.parse(receipt.arrivesAt)-time.now().getTime()
+  }
+  await response('/view-gold-field',openField)
+  await capture('B12-gold')
+  await measure('modal',1200)
+  await close()
+  await claim(12)
+  await openField()
+  const travel = await dispatch('attack')
+  await page.waitForTimeout(1000)
+  const boundary = api.length
+  await measure('march',10000)
+  await capture('outbound')
+  // Let the browser reach the actual arrival on its own monotonic clock.
+  time.advance(travel)
+  const due = await page.waitForResponse(r=>r.url().endsWith('/offline/delta'),{timeout:travel})
+  assert.equal(due.status(),200)
+  await online()
+  record('arrival',{requests:api.slice(boundary)})
+  assert.deepEqual(api.slice(boundary).filter(p=>p!=='/api/world/aoi'),['/api/offline/delta'])
+  await page.waitForTimeout(450)
+  await capture('combat')
+  const badge = page.locator('.main-nav .unread [aria-hidden]')
+  await advance(100000)
+  const result = async () => (await world.pool.query(`SELECT winner_side,current_segment,
+    payload_json->'loot' AS loot,payload_json->'attackers'->0->'troops' AS troops,
+    jsonb_array_length(payload_json->'replayEvents') AS commands
+    FROM battles JOIN battle_reports USING(battle_id) ORDER BY started_at DESC LIMIT 1`)).rows[0]
+  record('gold',{...await result(),badge:await badge.allTextContents()})
+  assert.equal((await result()).winner_side,'attacker')
+  await badge.waitFor()
+  assert.equal(await badge.innerText(),'1')
+  await capture('gold-unread')
+  const reports = () => page.locator('.main-nav').getByText(hudCopy.destinations.reports,{exact:true}).click()
+  await response('/read',reports)
+  await badge.waitFor({state:'hidden'})
+  await capture('report')
+  await modal.locator('.play').click()
+  await page.waitForTimeout(1550)
+  await capture('replay')
+  const frame = await modal.locator('.replay b').innerText()
+  assert(!frame.includes(' 1 /'))
+  record('replay',{frame})
+  await modal.locator('.recover').scrollIntoViewIfNeeded()
+  await capture('report-end')
+  await modal.locator('.recover').click()
+  await modal.locator('.building-action').waitFor()
+  await capture('shelter-site')
+  await close()
+  await page.reload()
+  await page.locator('.quick-quest.ready[data-quest=B13]').waitFor()
+  assert.equal(await badge.count(),0)
+  record('read',{badge:0,unread:(await world.pool.query('SELECT count(*)::int n FROM battle_report_deliveries WHERE NOT is_read')).rows[0].n})
+  await claim(13)
+  await scene(1)
+  const refresh = await response('/fields/refresh',()=>page.locator('.field-refresh').click())
+  assert.notEqual(refresh.targetId,refresh.previousTargetId)
+  await page.locator('.field-refresh:disabled').waitFor()
+  await page.waitForTimeout(550)
+  record('refresh',{newIdentity:true,uses:(await world.pool.query('SELECT count(*)::int n FROM field_refreshes')).rows[0].n})
+  await capture('B13-refresh')
+  await advance(12*minute)
+  await scene(0)
+  await page.mouse.click(747,650)
+  await response('/buildings/upgrade',()=>modal.locator('.confirm-work').click())
+  await advance(24*minute)
+  await page.locator('.city-shortcuts').getByText(hudCopy.destinations.barracks).click()
+  await modal.locator('input').fill('7')
+  await response('/training/enqueue',()=>modal.locator('.confirm-train').click())
+  await close()
+  await advance(7*minute)
+  await nav('army')
+  const infantry = modal.locator('input[type=number]').first()
+  const survivors = Number(await infantry.inputValue())
+  await infantry.fill(String(survivors+6))
+  await response('/update',()=>modal.locator('.save-team').click())
+  await modal.locator('.new-team').click()
+  await infantry.fill('1')
+  await response('/formations/create',()=>modal.locator('.save-team').click())
+  await capture('team-returns')
+  await close()
+  const hourly = () => page.locator('.resources .ks-resource').evaluateAll(elements=>elements.map(e=>e.getAttribute('title')))
+  await nav('quests')
+  await modal.locator('.quest-action').click()
+  await detail()
+  assert((await modal.innerText()).includes('木材野地'))
+  await capture('B14-wood')
+  const before = await hourly()
+  const woodTravel = await dispatch('occupy')
+  await advance(woodTravel)
+  await advance(135000)
+  record('wood',{...await result(),before,after:await hourly()})
+  assert.equal((await result()).winner_side,'attacker')
+  await page.locator('.quick-quest.ready[data-quest=B14]').waitFor()
+  const boosts = (await world.pool.query("SELECT count(*)::int n FROM field_garrisons WHERE status='active' AND boost_active")).rows[0].n
+  assert.equal(boosts,1)
+  await capture('B14-active')
+  await claim(14)
+  await openField()
+  await capture('held')
+  const button = (name: string) => modal.getByRole('button',{name,exact:true})
+  await button(f.change).click()
+  await capture('beneficiary')
+  await button(f.cancel).click()
+  await button(f.withdraw).click()
+  await capture('last-warning')
+  await button(f.cancel).click()
+  const garrisonTravel = await dispatch('garrison')
+  await claim(15)
+  await quick.waitFor({state:'hidden'})
+  await advance(garrisonTravel)
+  await nav('quests')
+  assert((await modal.innerText()).includes('15/15'))
+  await capture('B15-complete')
+  await close()
+  const coords = (await world.pool.query("SELECT c.x,c.y FROM fields f JOIN map_cells c USING(cell_id) WHERE f.owner_player_id IS NOT NULL")).rows[0]
+  const locate = async () => {
+    const inputs = page.locator('.coordinates input')
+    await inputs.first().fill(String(coords.x))
+    await inputs.last().fill(String(coords.y))
+    await page.locator('.coordinates button').click()
+    await page.waitForTimeout(650)
+    await page.mouse.move(720,405)
+    await page.waitForTimeout(300)
+  }
+  await locate()
+  await capture('B15-hidden-hover')
+  await page.mouse.click(720,405)
+  await detail()
+  await button(f.withdraw).click()
+  const radios = modal.getByRole('radio')
+  assert.equal(await radios.count(),2)
+  await radios.last().click()
+  await capture('withdraw-select')
+  const withdraw = () => response('/withdraw',()=>modal.locator('.confirm-order').click())
+  const first = await withdraw()
+  assert(first.boostActive && !first.lastGarrison)
+  await modal.waitFor({state:'hidden'})
+  await page.waitForTimeout(400)
+  await page.mouse.click(720,405)
+  await detail()
+  await button(f.withdraw).click()
+  const last = await withdraw()
+  assert(last.lastGarrison && last.wasBoostActive && !last.boostActive)
+  record('withdraw',{remaining:[first.remaining,last.remaining],active:[first.boostActive,last.boostActive],after:await hourly()})
+  await advance(4*minute)
+  await measure('idle',3600)
+  await advance(80*minute)
+  await scene(0)
+  await page.mouse.click(282,230)
+  await response('/buildings/upgrade',()=>modal.locator('.confirm-work').click())
+  await advance(12*minute)
+  await reports()
+  await modal.locator('.report-entry').last().click()
+  await modal.locator('.recover').click()
+  await response('/buildings/construct',()=>modal.locator('.confirm-work').click())
+  await advance(10*minute)
+  await reports()
+  await modal.locator('.report-entry').last().click()
+  await modal.locator('.recover').click()
+  const wound = modal.locator('.wounded input').first()
+  const count = Number(await wound.getAttribute('max'))
+  assert(count>0)
+  await wound.fill(String(count))
+  await capture('shelter')
+  await response('/shelter/heal',()=>modal.locator('.heal').click())
+  await close()
+  await advance(count*minute)
+  await page.mouse.click(523,512)
+  await modal.locator('.wounded').waitFor()
+  await modal.locator('.returned').waitFor()
+  await capture('healed')
+  await close()
+  const status = (await world.pool.query(`SELECT
+    (SELECT count(*)::int FROM main_quests WHERE status='claimed') AS claimed,
+    (SELECT count(*)::int FROM marches WHERE status<>'completed') AS marching,
+    (SELECT coalesce(sum(balance),0)::int FROM city_wounded) AS wounded,
+    (SELECT count(*)::int FROM domain_events WHERE kind='MAIN_TEAM_DISPATCHED') AS departures,
+    (SELECT count(*)::int FROM domain_events WHERE kind='FIELD_WITHDRAWN') AS withdrawals,
+    (SELECT count(*)::int FROM domain_events WHERE reason_code LIKE 'LOCAL%' OR reason_code LIKE 'AUDIT%') AS grants`)).rows[0]
+  record('closure',{treated:count,...status})
+  assert.deepEqual(status,{claimed:15,marching:0,wounded:0,departures:3,withdrawals:2,grants:0})
+  let positions: number[][] | undefined
+  for (let round=1; round<=3; round++) {
+    for (const i of [0,1,2]) {
+      await scene(i)
+      const data = await page.evaluate(() => {
+        const rects = ['.castle-info','.castle-strip','.resources','.messages','.main-nav','.region-map','.field-refresh','.city-shortcuts']
+          .flatMap(selector => Array.from(document.querySelectorAll<HTMLElement>(selector)).map(el => {
+            const {x,y,right,bottom,width,height}=el.getBoundingClientRect()
+            return { x,y,right,bottom,width,height, overflow:el.scrollWidth>el.clientWidth+1 || el.scrollHeight>el.clientHeight+1 }
+          }))
+        return { boxes:rects.slice(0,5).map(r=>[r.x,r.y,r.width,r.height]),
+          overflow:rects.filter(r=>r.x<0||r.y<0||r.right>1440||r.bottom>810||r.overflow).length,
+          overlap:rects.filter((r,i)=>rects.slice(i+1).some(s=>r.x<s.right && s.x<r.right && r.y<s.bottom && s.y<r.bottom)).length }
+      })
+      record('hud-'+round+'-'+i,data)
+      positions ??= data.boxes
+      assert.deepEqual(data.boxes,positions)
+      assert.equal(data.overlap+data.overflow,0)
+      if (round===1) await capture(['castle','world','npc'][i]!)
+    }
+    const {created,deleted,peak} = await frames()
+    record('textures-'+round,{created,deleted,peak})
+    assert(created>0 && created===deleted)
+  }
+}
+
+await worldCase('journey',journey)
+await worldCase('background',background)

@@ -1,3 +1,4 @@
+import { readMarches } from './march-target.ts'
 import { questSnapshot } from './quests.ts'
 import { treatmentOrders, treatments } from './shelter.ts'
 import { readCommand } from './heroes.ts'
@@ -95,6 +96,7 @@ export async function readSnapshot(db: PoolClient, owner: { worldId: string, pla
     return city
   })
   return { ...await questSnapshot(db, owner, config, now), configVersion: config.configVersion, level: player.level,
+    marches: await readMarches(db, owner),
     unreadReportCount: await unreadReportCount(db, owner),
     nextRenown: config.rules.lordLevels[player.level]?.renown, constructionSlots: config.rules.opening.constructionSlots,
     cities, balances, jobs, command: await readCommand(db, owner, player.world_timezone, now) }

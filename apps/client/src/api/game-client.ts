@@ -1,11 +1,18 @@
 /// <reference types="vite/client" />
-import type { BuildingAction, ShelterAction, QuestAction, MilitaryAction, HeroAction, FormationAction, PlayerSnapshot, WorldCell, WorldConfig } from '@kingdom/shared'
+import type { BattleReportPayload } from '@kingdom/shared/combat'
+import type { FieldAction, FieldDetail, BuildingAction, ShelterAction, QuestAction, MilitaryAction, HeroAction, FormationAction, PlayerSnapshot, WorldCell, WorldConfig } from '@kingdom/shared'
 import type { LocalStep } from '../designer-panel'
 import { camera, WorldData } from '../pixi/world-map-model'
 import { buildingCopy, militaryCopy, hudCopy, mapCopy, zhTW } from '../i18n/zh-TW'
 import { interpolate } from '../i18n/interpolate'
 import type { HudCity, HudRuler } from '../components/hud/hud-model'
 
+export interface ReportEntry {
+  reportId: string, createdAt: string, targetKind: string, fieldTemplateId: string | null, targetId: string
+  won: boolean, isRead: boolean, perspective: 'attacker' | 'defender'
+}
+type Inbox = { reports: ReportEntry[], nextCursor: string | null }
+export type WorldReader = Pick<ReturnType<typeof createGameClient>, 'field' | 'reports' | 'report' | 'prepareRead'>
 interface Session {
   worldId: string
   playerId: string
@@ -17,7 +24,7 @@ interface Receipt { revision: number, requestId: string }
 interface Check extends Receipt { serverNow: string, snapshot: PlayerSnapshot }
 interface Delta extends Receipt {
   snapshot: PlayerSnapshot
-  serverNow: string, productionDue: boolean, nextRevision: number, events: { kind: string }[]
+  serverNow: string, productionDue: boolean, nextRevision: number, events: { kind: string, feedback?: { wasBoostActive?: boolean } }[]
 }
 interface Guest extends Receipt { guest: { playerId: string }, sessionId: string }
 type StoragePort = Pick<Storage, 'getItem' | 'setItem'>
@@ -77,7 +84,8 @@ function project(snapshot: PlayerSnapshot, playerId: string) {
       consumptionPerMinute: Number(city.consumptionPerMinute), queues, effects: [],
     }
   })
-  return { quests: snapshot.quests, targets: snapshot.targets, command: snapshot.command, ruler, cities, wallet: { gold: shared('gold'), gem: shared('premium') } }
+  return { marches: snapshot.marches, unreadReportCount: snapshot.unreadReportCount, fieldRefresh: shared('fieldRefresh'),
+    quests: snapshot.quests, targets: snapshot.targets, command: snapshot.command, ruler, cities, wallet: { gold: shared('gold'), gem: shared('premium') } }
 }
 
 export function createGameClient(storage: StoragePort = sessionStorage, getGrant = pageGrant, send = fetch) {
@@ -95,7 +103,29 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
     return value
   }
 
-  async function post<T extends Receipt>(route: string, fields: Record<string, unknown>, signal: AbortSignal,
+  // AOI pages can run in parallel. Keep the batch on one side of a revision
+  // change, even when a page load races a withdrawal or a scheduled delta.
+  const pages = new Set<Promise<unknown>>()
+  let barrier = Promise.resolve()
+  function post<T extends Receipt>(route: string, fields: Record<string, unknown>, signal: AbortSignal,
+    admission?: Admission, requestId?: string): Promise<T> {
+    const read = route === 'world/aoi'
+    const ready = read ? barrier : Promise.allSettled([barrier, ...pages])
+    const result = ready.then(async () => {
+      signal.throwIfAborted()
+      const value = await request<T>(route, fields, signal, admission, requestId)
+      if (!read) accept(value.revision)
+      return value
+    })
+    if (read) {
+      pages.add(result)
+      return result.finally(() => pages.delete(result))
+    }
+    barrier = result.then(() => {}, () => {})
+    return result
+  }
+
+  async function request<T extends Receipt>(route: string, fields: Record<string, unknown>, signal: AbortSignal,
     admission?: Admission, requestId: string = admission?.requestId ?? crypto.randomUUID()): Promise<T> {
     const owner = session && { worldId: session.worldId, playerId: session.playerId, expectedRevision: session.expectedRevision }
     const response = await send('/api/' + route, {
@@ -121,14 +151,45 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
     if (session && revision > session.expectedRevision) save({ ...session, expectedRevision: revision })
   }
 
-  function prepare(cityId: string, action: BuildingAction | QuestAction | ShelterAction | MilitaryAction | HeroAction | FormationAction) {
+  async function get<T>(path: string, signal: AbortSignal): Promise<T> {
+    if (!session) throw new GameError('INVALID_SESSION')
+    const response = await send('/api/' + path, {
+      cache: 'no-store', mode: 'same-origin', redirect: 'error', headers: { Authorization: 'Bearer ' + session.sessionId },
+      signal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),
+    })
+    const result = await response.json()
+    signal.throwIfAborted()
+    if (!response.ok) throw new GameError(result.error, result.revision)
+    return result
+  }
+  function prepareRead(reportId: string) {
+    if (!session) throw new GameError('INVALID_SESSION')
+    const { expectedRevision } = session
+    const requestId = crypto.randomUUID()
+    return async (signal: AbortSignal) => {
+      const result = await post<Receipt & { unreadCount: number }>('reports/' + reportId + '/read',
+        { expectedRevision }, signal, undefined, requestId)
+      if (result.revision === session?.expectedRevision) return result.unreadCount
+    }
+  }
+
+  function prepare(cityId: string, action: FieldAction | BuildingAction | QuestAction | ShelterAction | MilitaryAction | HeroAction | FormationAction) {
     if (!session) throw new GameError('INVALID_SESSION')
     const { kind, ...payload } = action
     const { formationId, questId, ...fields } = { questId: undefined, formationId: undefined, ...payload }
     const { expectedRevision } = session
     const city = 'cities/' + cityId + '/'
     let route: string
-    if (kind === 'heal' || kind === 'expand-slots') route = city + 'shelter/' + kind
+    let body: Record<string, unknown> = fields
+    if (kind === 'dispatch') {
+      route = 'marches/dispatch'
+      body = payload
+    } else if (kind === 'field-refresh') route = 'world/fields/refresh'
+    else if (kind === 'withdraw' || kind === 'beneficiary') {
+      route = 'world/fields/' + action.targetId + '/' + kind
+      body = kind === 'withdraw' ? { formationId } :
+        { beneficiaryCityId: action.beneficiaryCityId, replaceTargetId: action.replaceTargetId }
+    } else if (kind === 'heal' || kind === 'expand-slots') route = city + 'shelter/' + kind
     else if (kind === 'claim') route = 'quests/' + questId + '/claim'
     else if (kind === 'view-gold-field') route = 'quests/events/' + kind
     else if (kind === 'recruit' || kind === 'refresh' || kind === 'state') route = 'heroes/' + kind
@@ -138,8 +199,7 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
     const requestId = crypto.randomUUID()
     return async (signal: AbortSignal) => {
       const result = await post<Check>(route,
-        { ...fields, expectedRevision }, signal, undefined, requestId)
-      accept(result.revision)
+        { ...body, expectedRevision }, signal, undefined, requestId)
       return { ...project(result.snapshot, session!.playerId), timestamp: Date.parse(result.serverNow),
         configVersion: result.snapshot.configVersion }
     }
@@ -147,11 +207,10 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
 
   const localControl = import.meta.env.DEV && import.meta.env.VITE_LOCAL_WORLD === 'true'
     ? async (cityId: string, step: LocalStep, signal: AbortSignal) => {
-      const result = await post<Receipt>('local-world/control', { cityId, step }, signal)
-      accept(result.revision)
+      await post<Receipt>('local-world/control', { cityId, step }, signal)
     } : undefined
 
-  async function sync(signal: AbortSignal, action: 'wake' | 'resync' | 'return' = 'wake') {
+  async function sync(signal: AbortSignal, action: 'wake' | 'resync' | 'return' | 'boundary' = 'wake') {
     if (!session) {
       grant ??= getGrant()
       if (!grant) throw new GameError('NO_ADMISSION')
@@ -167,10 +226,9 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
     }
     async function check() {
       const result = await post<Check>('session/check', {}, signal)
-      accept(result.revision)
       return result
     }
-    let current = await check()
+    let current = action === 'boundary' && world && data ? undefined : await check()
     if (!world || action === 'resync') {
       world = await post<WorldConfig & Receipt>('world', {}, signal)
       data = undefined
@@ -188,7 +246,7 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
         const result = await post<Receipt & { chunks: Record<string, WorldCell[]> }>('world/aoi', { ...area }, abort)
         return Object.values(result.chunks).flat()
       })
-      const home = current.snapshot.cities.find(c => c.status === 'on_map')
+      const home = current!.snapshot.cities.find(c => c.status === 'on_map')
       if (home && home.x !== null && home.y !== null) {
         await source.load(camera(world.map, { x: home.x, y: home.y }, 'near'), signal)
       }
@@ -196,24 +254,33 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
     }
     let delta: Delta
     let mapChanged = false
+    const feedback: ('arrival' | 'expired' | 'expiredActive')[] = []
     do {
       delta = await post<Delta>('offline/delta', { sinceRevision: cursor }, signal)
-      accept(delta.revision)
-      mapChanged ||= delta.events.some(event => event.kind.startsWith('map.'))
+      for (const event of delta.events) {
+        if (/^(map\.|FIELD_|GOLD_FIELD_|RESOURCE_|GARRISON_|BATTLE_)/.test(event.kind)) mapChanged = true
+        if (event.kind === 'ARRIVAL_TARGET_EXPIRED') feedback.push('arrival')
+        if (event.kind === 'FIELD_EXPIRED') feedback.push(event.feedback?.wasBoostActive ? 'expiredActive' : 'expired')
+      }
       if (delta.nextRevision <= cursor) break
       cursor = delta.nextRevision
     } while (cursor < delta.revision)
     current = delta
     let time = delta.serverNow
-    if (delta.productionDue) {
+    if (action !== 'boundary' && delta.productionDue) {
       const receipt = await post<Receipt>('offline/catch-up', {}, signal)
       save({ ...session, expectedRevision: receipt.revision })
       current = await check()
       time = current.serverNow
       cursor = current.revision
     }
-    return { ...project(current.snapshot, session.playerId), data, mapChanged, configVersion: current.snapshot.configVersion,
+    return { ...project(current.snapshot, session.playerId), data, mapChanged, feedback, configVersion: current.snapshot.configVersion,
       timestamp: Date.parse(time), timezone: world.world_timezone }
   }
-  return { sync, prepare, localControl }
+  return { sync, prepare, localControl, prepareRead,
+    field: (id: string, signal: AbortSignal) => get<FieldDetail>('world/fields/' + id, signal),
+    reports: (cursor: string | null, signal: AbortSignal) => get<Inbox>('reports?limit=20' +
+      (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), signal),
+    report: (id: string, signal: AbortSignal) => get<BattleReportPayload>('reports/' + id, signal),
+  }
 }

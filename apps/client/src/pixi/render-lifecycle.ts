@@ -30,7 +30,7 @@ export function createCityStage() {
 }
 
 // The renderer has no Application ticker. Only this loop submits frames.
-export function createRenderLoop(draw: (time: number) => void, initiallyCovered: boolean) {
+export function createRenderLoop(draw: (time: number) => void, initiallyCovered: boolean, animating = () => false) {
   let covered = initiallyCovered
   let stopped = false
   let frame: number | undefined
@@ -40,7 +40,7 @@ export function createRenderLoop(draw: (time: number) => void, initiallyCovered:
   function tick(time: number) {
     frame = undefined
     if (stopped || covered || document.hidden) return
-    const interval = 1000 / (time < activeUntil ? 60 : 10)
+    const interval = 1000 / (time < activeUntil || animating() ? 60 : 10)
     const elapsed = time - last
     if (elapsed >= interval - 0.5) {
       last = elapsed >= 2 * interval ? time : last + interval

@@ -61,7 +61,7 @@ export function sameTarget(previous: WorldCell, current?: WorldCell) {
 
 export function fieldKind(cell: WorldCell) {
   if (cell.kind === 'gold') return 'gold'
-  const tokens = cell.template_id?.split(/[.:_-]/)
+  const tokens = cell.template_id?.replace(/\d+$/, '').split(/[.:_-]/)
   return resourceKinds.find(kind => tokens?.includes(kind)) ?? 'resource'
 }
 

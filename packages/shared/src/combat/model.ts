@@ -4,6 +4,8 @@ export type Side = 'attacker' | 'defender'
 export type CombatConfig = { configVersion: string, rules: CombatBalance }
 
 type HeroSnapshot = {
+  name?: string
+  role?: 'guard' | 'admin' | 'vanguard'
   heroId: string
   level: number
   baseAttack: number

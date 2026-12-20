@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import type { HeroState, QuestState, QuestTarget, Treatment, UnitId } from '@kingdom/shared'
+import type { WorldReader } from '../../api/game-client'
+import BattleReportModal from '../modals/BattleReportModal.vue'
+import type { MarchState, HeroState, QuestState, QuestTarget, Treatment, UnitId } from '@kingdom/shared'
 import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { interpolate } from '../../i18n/interpolate'
-import { questCopy as q, shelterCopy as qHeal, buildingCopy, militaryCopy, hudCopy as t } from '../../i18n/zh-TW'
+import { fieldCopy as f, questCopy as q, shelterCopy as qHeal, buildingCopy, militaryCopy, hudCopy as t } from '../../i18n/zh-TW'
 import { camera, previewWorld, type Scale, type WorldData } from '../../pixi/world-map-model'
 import type { Rect } from '../../pixi/asset-loader'
 import WorldMapCanvas from '../WorldMapCanvas.vue'
@@ -49,9 +51,16 @@ const props = defineProps<{
   quests?: QuestState[]
   targets?: QuestTarget[]
   command?: HeroState
+  reader?: WorldReader
+  marches?: MarchState[]
+  feedback?: string[]
+  timezone?: string
+  clock?: () => number
+  unreadReportCount?: number
+  fieldRefresh?: number
   prepareBuilding?: PrepareCityAction
 }>()
-const emit = defineEmits<{ select: [cityId: string], land: [], refreshStock: [], error: [reason: unknown] }>()
+const emit = defineEmits<{ unread: [count: number], select: [cityId: string], land: [], refreshStock: [], error: [reason: unknown] }>()
 
 const scene = ref<Scene>('castle')
 const scenes = [
@@ -153,6 +162,14 @@ function success(message: string) {
 }
 onUnmounted(() => timers.forEach(timer => clearTimeout(timer)))
 
+watch(() => props.feedback, messages => {
+  for (const message of new Set(messages)) notify(message)
+})
+function recover(id: string) {
+  modalOpen.value = false
+  enterCastle(id)
+  void nextTick(() => { slot.value = props.city.sites?.find(s => s.type === 'shelter')?.slotId })
+}
 const cancelledAt = ref<{ id: number, until: number }>()
 function cancelled() {
   cancelledAt.value = { id: notify(buildingCopy.cancelled), until: props.now + 3000 }
@@ -201,14 +218,15 @@ const { send, resend, busy, retry, locked, error } = useMilitaryOrder({
   get city() { return props.city }, get pending() { return props.pending },
   prepare: (id, action) => props.prepareBuilding!(id,action),
 }, action => {
-  if (action.kind === 'claim') success(q.confirmed)
+  if (action.kind === 'claim') success(action.questId === 'B15' ? f.done : q.confirmed)
+  if (action.kind === 'field-refresh') success(f.refreshed)
   if (action.kind === 'view-gold-field') success(q.viewed)
 }, code => {
   if (code === 'INVALID_GOLD_FIELD') emit('refreshStock')
 })
 function inspectGold(targetId: string) {
   const view = props.quests?.find(quest => quest.objective === 'viewGold')
-  if (props.prepareBuilding && view && ['active','locked'].includes(view.status)) send({ kind: 'view-gold-field', targetId })
+  if (props.prepareBuilding && view?.status === 'active') send({ kind: 'view-gold-field', targetId })
 }
 function guide(panel = false) {
   if (locked.value) return
@@ -222,8 +240,11 @@ function guide(panel = false) {
   modalOpen.value = false
   const goal = quest.objective
   if (['viewGold','clearGold','garrison','dispatchAgain'].includes(goal)) {
-    const target = props.targets?.find(t => Date.parse(t.expiresAt) > props.now &&
-      (goal === 'dispatchAgain' || t.kind === (goal === 'garrison' ? 'resource' : 'gold')))
+    const valid = props.targets?.filter(t => Date.parse(t.expiresAt) > props.now) ?? []
+    const target = goal === 'dispatchAgain' ? valid.find(t => t.held) ?? valid[0] :
+      goal === 'garrison' ? valid.find(t => !t.held && t.templateId?.startsWith('wood')) ??
+        valid.find(t => !t.held && t.kind === 'resource') :
+        valid.find(t => t.templateId === 'goldFirst') ?? valid.find(t => t.kind === 'gold')
     scene.value = 'world'
     if (target) void nextTick(() => mapCanvas.value?.inspect(target))
     else { notify(q.noField); emit('refreshStock') }
@@ -284,7 +305,8 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
         <MorningstarCityCanvas v-if="scene === 'castle'" :now="now" :key="city.status" :city="city" :covered="covered"
           :live="live" :pending="pending" @inspect="inspect" @land="emit('land')" />
         <WorldMapCanvas v-else ref="mapCanvas" :key="sceneKey" :data="data" :cities="cities" :home="home"
-          :targets="targets" @inspect-gold="inspectGold" :ruler="ruler.name" :now="now" :covered="covered" :refresh="refresh" :wake="wake"
+          :city="city" :reader="reader" :command="command" :prepare="prepareBuilding" :pending="locked" :marches="marches"
+          :clock="clock" @success="success" @inspect-gold="inspectGold" :ruler="ruler.name" :now="now" :covered="covered" :refresh="refresh" :wake="wake"
           @viewport="viewport" @notify="notify" @error="emit('error', $event)" />
       </slot>
     </section>
@@ -312,6 +334,8 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
     <WorldMapControls v-else-if="scene === 'world'" :city="city" :cities="cities" :map="data.map" :view="view"
       :scale="scale" @zoom="zoom" @locate="(point, jump) => mapCanvas?.locate(point, jump)" @notify="notify" />
 
+    <KsButton v-if="scene === 'world' && live && prepareBuilding" class="field-refresh" :disabled="locked || !fieldRefresh"
+      :title="q.tips.fieldRefresh" @click="send({ kind: 'field-refresh' })">{{ f.refresh }} × {{ fieldRefresh ?? 0 }}</KsButton>
     <QuickQuestCard v-if="current || !quests" :quest="current" :preview="quickQuest" :busy="busy"
       :locked="locked" :countdown="countdown" @activate="guide()" />
     <div v-if="!modalOpen && (retry || error)" class="quest-feedback">
@@ -326,7 +350,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
       <p v-if="message" role="alert">{{ message }}</p>
       <p v-else><span>{{ t.system }}</span>{{ t.noMessages }}</p>
     </KsPanel>
-    <BottomNavBar :gem="wallet.gem" :reward-ready="current?.status === 'claimable'" :active="modalOpen ? destination : undefined" @open="openDestination" />
+    <BottomNavBar :unread-reports="unreadReportCount" :gem="wallet.gem" :reward-ready="current?.status === 'claimable'" :active="modalOpen ? destination : undefined" @open="openDestination" />
 
     <BarracksModal v-if="militaryUnit && prepareBuilding && city.military" :city="city" :initial="militaryUnit"
       :prepare="prepareBuilding" :pending="pending" :now="now" @close="militaryUnit = undefined" @upgrade="upgradeFacility" />
@@ -349,7 +373,10 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
     <FormationModal v-else-if="modalOpen && destination === 'army' && command && prepareBuilding && city.military"
       :command="command" :city="city" :pending="pending" :prepare="prepareBuilding"
       @success="success" @close="modalOpen = false" />
-    <KsModal v-else v-model="modalOpen" :title="t.destinations[destination]">
+    <BattleReportModal v-else-if="modalOpen && destination === 'reports' && reader && timezone" :reader="reader"
+      :cities="cities" :timezone="timezone" @close="modalOpen = false" @error="emit('error', $event)"
+      @shelter="recover" @unread="emit('unread', $event)" />
+    <KsModal v-else-if="modalOpen" v-model="modalOpen" :title="t.destinations[destination]">
       <div v-if="destination === 'shop'" class="wallet">
         <KsResourceBadge resource="gold" :value="wallet.gold">
           <template #icon><HudIcon name="gold" asset-id="ui.resource.gold" /></template>
@@ -451,6 +478,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
 }
 .city-shortcuts .ks-button + .ks-button { border-top: var(--ks-hud-frame) }
 .city-shortcuts .hud-icon { color: var(--ks-gold-bright); font-size: 25px }
+.field-refresh { position: absolute; right: 16px; top: 254px; min-width: 168px; z-index: var(--ks-z-hud) }
 .quest-feedback { position: absolute; left: 17px; bottom: 148px; z-index: var(--ks-z-drawer); max-width: 374px; font-size: var(--ks-font-sm) }
 .quest-feedback button { background: var(--ks-danger-bg); color: var(--ks-danger-text); padding: 10px }
 .messages {

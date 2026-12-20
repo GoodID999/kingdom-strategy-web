@@ -1,5 +1,6 @@
 import { WebGLRenderer } from 'pixi.js'
-import type { WorldCell } from '@kingdom/shared'
+import { marching } from './march-motion'
+import type { MarchState, WorldCell } from '@kingdom/shared'
 import type { HudCity } from '../components/hud/hud-model'
 import { SceneTextures, type Rect } from './asset-loader'
 import { createRenderLoop, createWorldStage } from './render-lifecycle'
@@ -31,6 +32,7 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
   let timer: ReturnType<typeof setTimeout> | undefined
   let query: AbortController | undefined
   let selection: WorldCell | undefined
+  let marches: readonly MarchState[] = []
   let cells: WorldCell[] = []
   let drag: { id: number, point: Point, origin: Point, moved: boolean } | undefined
 
@@ -123,11 +125,18 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
     drag = undefined
   }
   canvas.addEventListener('pointerdown', event => {
+    art?.hover()
     if (event.button !== 0 || drag || covered) return
     canvas.setPointerCapture(event.pointerId)
     drag = { id: event.pointerId, point: position(event), origin: center, moved: false }
   }, { signal })
   canvas.addEventListener('pointermove', event => {
+    if (!drag && !covered && scale !== 'full') {
+      const p = position(event)
+      const x = Math.floor(view.x + p.x * view.width), y = Math.floor(view.y + p.y * view.height)
+      art?.hover(cells.find(c => c.x === x && c.y === y && c.target_id))
+      return
+    }
     if (event.pointerId !== drag?.id || scale === 'full') return
     const p = position(event)
     const dx = p.x - drag.point.x, dy = p.y - drag.point.y
@@ -160,6 +169,7 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
       events.select(target)
     }
   }, { signal })
+  canvas.addEventListener('pointerleave', () => art?.hover(), { signal })
   canvas.addEventListener('pointercancel', cancel, { signal })
   canvas.addEventListener('lostpointercapture', cancel, { signal })
   document.addEventListener('visibilitychange', cancel, { signal })
@@ -194,6 +204,7 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
     const gl = new WebGLRenderer()
     try {
       art = createWorldArt(canvas, layers, textures, map, cities)
+      art.setMarches(marches)
       await gl.init({ canvas, ...screen, background: art.background, skipExtensionImports: true })
     } catch {
       context.getExtension('WEBGL_lose_context')?.loseContext()
@@ -202,12 +213,21 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
     if (signal.aborted) return gl.destroy()
     renderer = gl
     canvas.addEventListener('webglcontextlost', fail, { signal })
-    loop = createRenderLoop(tick, covered)
+    loop = createRenderLoop(tick, covered, () => marches.some(m => marching(m) && events.now() < Date.parse(m.arrivesAt)))
     await load()
   }
   void start().catch(fail)
   return {
     destroy, locate,
+    setMarches(rows: readonly MarchState[]) {
+      const outbound = rows.find(m => m.status === 'marching_outbound' && !marches.some(old => old.marchId === m.marchId))
+      marches = rows
+      art?.setMarches(rows)
+      if (outbound && renderer && !document.hidden) {
+        move({ x: (outbound.originX + outbound.targetX) / 2, y: (outbound.originY + outbound.targetY) / 2 },
+          Math.abs(outbound.targetY-outbound.originY) <= 4 && Math.abs(outbound.targetX-outbound.originX) <= 7 ? 'near' : 'region')
+      }
+    },
     async inspect(point: Point & { targetId: string }) {
       locate(point, true)
       clearTimeout(timer)
@@ -227,7 +247,7 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
     },
     cover(value: boolean) {
       covered = value
-      if (covered) cancel()
+      if (covered) { cancel(); art?.hover() }
       loop?.cover(value)
     },
     refresh() { void load(true).catch(fail) },

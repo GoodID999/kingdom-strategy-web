@@ -54,6 +54,9 @@ export async function readWindow(pool: Pool | PoolClient, clock: GameClock, view
   const { rows } = await pool.query<Cell>(
     `SELECT c.cell_id, c.region_id, c.region_x, c.region_y, c.chunk_x, c.chunk_y,
             c.x, c.y, c.terrain_id, c.road_ids, t.city_id, f.target_id, f.kind, f.template_id, f.tier, f.expires_at,
+            CASE WHEN f.owner_player_id=$2 THEN 'mine' WHEN f.owner_player_id IS NOT NULL THEN 'other' END AS ownership,
+            CASE WHEN f.target_id IS NOT NULL THEN EXISTS (SELECT 1 FROM battles b
+              WHERE b.world_id=c.world_id AND b.target_id=f.target_id AND b.status='active') END AS in_combat,
             coalesce(t.revision, f.revision) AS revision
        FROM open_map_cells c
        LEFT JOIN cities t ON t.world_id = c.world_id AND t.cell_id = c.cell_id AND t.player_id = $2

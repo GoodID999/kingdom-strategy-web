@@ -10,7 +10,7 @@ import { CityActionError, inTransaction, readWorld, type PlayerRequest } from '.
 import { guardCombat } from './formations.ts'
 import { lockSession, StaleRevision } from './identity.ts'
 import type { BuildingType } from '@kingdom/shared/config'
-import { readPlayerDelta } from './offline.ts'
+import { lockProjection, readPlayerDelta } from './offline.ts'
 import { createGuestService, createWorldCommands } from './world-commands.ts'
 import { readWindow } from './world-map.ts'
 import type { worldPolicy } from './world-policy.ts'
@@ -270,7 +270,7 @@ export function registerGameApi(
 
   function query(request: PlayerRequest, area?: Area) {
     return inTransaction(pool, async db => {
-      const current = await lockSession(db, request, clock, request.expectedRevision)
+      const current = await lockProjection(db, request, clock, request.expectedRevision)
       const meta = { requestId: request.requestId, revision: current.revision, serverNow: clock.now().toISOString() }
       if (area) return { ...meta, chunks: await readWindow(db, clock, request, area), marches: await readMarches(db,request) }
       return { ...meta, ...await readWorld(db, clock, request.worldId) }

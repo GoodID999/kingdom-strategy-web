@@ -10,6 +10,7 @@ const amount = z.number().nonnegative()
 const deadline = z.int().min(120).max(480 * 60)
 const side = z.enum(['attacker', 'defender'])
 const hero = z.strictObject({
+  name: id.optional(), role: z.enum(['guard','admin','vanguard']).optional(),
   heroId: id, level: positive, baseAttack: count, baseDefense: count,
   skills: z.array(skill.pick({ family: true, tier: true }).nullable()),
   visibleEquipment: z.array(id.nullable()).optional(),

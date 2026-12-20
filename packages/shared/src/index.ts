@@ -117,6 +117,8 @@ export interface WorldCell {
   target_id: string | null
   kind: 'gold' | 'resource' | null
   template_id: string | null
+  ownership?: 'mine' | 'other' | null
+  in_combat?: boolean | null
   tier: number | null
   expires_at: string | null
 }
@@ -130,6 +132,7 @@ export interface QuestState {
 }
 export interface QuestTarget {
   targetId: string, kind: 'resource' | 'gold', x: number, y: number, tier: number, expiresAt: string
+  templateId?: string, held?: boolean
   guards: Troops, gold?: number
 }
 type Resource = keyof BuildingLevel['hourly']
@@ -140,7 +143,32 @@ export interface FieldBoosts {
     primaryResource: Resource, primaryPercent: number, secondaryResource: Resource, secondaryPercent: number
   }[]
 }
+export interface MarchState {
+  marchId: string, formationId: string, cityId: string, expectedTargetId: string
+  status: 'marching_outbound' | 'returning' | 'battling' | 'garrisoned'
+  originX: number, originY: number, targetX: number, targetY: number
+  departedAt: string, arrivesAt: string, battleDeadline: string | null
+}
+export type Mission = 'attack' | 'occupy' | 'garrison' | 'reinforce'
+export type FieldAction =
+  | { kind: 'dispatch', cityId: string, formationId: string, missionType: Mission, targetId: string, beneficiaryCityId?: string }
+  | { kind: 'withdraw', targetId: string, formationId: string }
+  | { kind: 'beneficiary', targetId: string, beneficiaryCityId: string, replaceTargetId?: string }
+  | { kind: 'field-refresh' }
+
+export interface FieldDetail {
+  targetId: string, expiresAt: string, level: number, x: number, y: number
+  kind: 'gold' | 'resource', guardStyle: 'attack' | 'defense', gold: number
+  guards: { unitId: string, count: number }[], resources: Record<Resource, number>
+  boost: Pick<FieldBoosts['sources'][number], 'primaryResource' | 'secondaryResource' | 'primaryPercent' | 'secondaryPercent'> | null
+  ownerPlayerId: string | null, beneficiaryCityId: string | null, battleId: string | null
+  intelVisible: boolean, missions: Mission[]
+  garrisons: { formationId: string, boostActive: boolean }[]
+  formations: (Formation & { eligible: boolean })[]
+  cities: (FieldBoosts & { cityId: string, onMap: boolean })[]
+}
 export interface PlayerSnapshot {
+  marches: MarchState[]
   unreadReportCount: number
   quests: QuestState[]
   targets: QuestTarget[]

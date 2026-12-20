@@ -3,7 +3,7 @@ import type { HeroProfile } from '@kingdom/shared'
 import { commandCopy as t } from '../../i18n/zh-TW'
 import HudIcon from '../hud/HudIcon.vue'
 
-defineProps<{ hero?: HeroProfile }>()
+defineProps<{ hero?: Pick<HeroProfile, 'name' | 'role'> }>()
 </script>
 
 <template>

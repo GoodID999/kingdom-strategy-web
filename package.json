@@ -13,6 +13,7 @@
   "scripts": {
     "config:sync": "node tools/config-sync.ts",
     "combat:sim": "node tools/combat-sim.ts",
+    "audit:world": "node --env-file-if-exists=.env tools/phase4-browser.ts",
     "audit:play": "node --env-file-if-exists=.env tools/phase3-acceptance.ts",
     "audit:performance": "node --env-file-if-exists=.env tools/phase3-performance.ts",
     "verify:hud": "node --env-file-if-exists=.env tools/verify-hud.ts",
