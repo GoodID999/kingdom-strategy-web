@@ -1,0 +1,12 @@
+{
+  "metadata": "地圖與來源",
+  "points": "出生與野地落點",
+  "occupancy": "占用資料",
+  "mapId": "地圖 ID",
+  "version": "地圖版本",
+  "bounds": "邊界",
+  "excluded": "禁區",
+  "distance": "算法與取整",
+  "origin": "出生點",
+  "available": "可用"
+}

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import columns from './area-columns.json' with { type: 'json' }
 import { baseUnits, manifestSchema, parseRules, type BuildingType, type Rules } from './schema.ts'
 
 export { resources, type BuildingType } from './schema.ts'
@@ -14,6 +15,26 @@ function freeze<T>(object: T): T {
 
 const digest = (data: string) => createHash('sha256').update(data).digest('hex')
 
+// Adapt the verified supplement only after validation of the combined release digest.
+function areaA(data: Record<string, (string | number | null)[][]>) {
+  const value = (key: string) => String(data[columns.metadata]!.find(row => row[0] === key)?.[1])
+  const mapId = value(columns.mapId), version = value(columns.version)
+  const [left, top, right, bottom] = value(columns.bounds).split(',').map(Number) as [number,number,number,number]
+  const excluded = value(columns.excluded)
+  const banned = excluded === 'none' ? [] : excluded.split('|').map(pair => {
+    const [x,y] = pair.split(',').map(Number)
+    return { x: x!, y: y! }
+  })
+  const points = data[columns.points]!.flatMap(([type,id,map,x,y,status,refs]) => {
+    if (map !== mapId || typeof x !== 'number' || typeof y !== 'number') throw new Error('Invalid area A point')
+    const occupied = data[columns.occupancy]!.some(([,key,px,py,state]) =>
+      (key == null ? x === px && y === py : id === key) && state !== columns.available)
+    if (status !== columns.available || occupied) return []
+    return [{ id: String(id), x, y, city: type === columns.origin, templates: refs ? String(refs).split(',') : [] }]
+  })
+  return freeze({ mapId, version, left, top, right, bottom, distance: value(columns.distance), banned, points })
+}
+
 export function loadConfig(profile: Rules['configProfile'], root = new URL('./generated/', import.meta.url)) {
   function read(path: string) {
     return readFileSync(new URL(path, root), 'utf8').replaceAll('\r\n', '\n')
@@ -25,7 +46,8 @@ export function loadConfig(profile: Rules['configProfile'], root = new URL('./ge
   if (digest(raw) !== manifest.sha256 || digest(extra) !== supplementSha256) throw new Error('Balance checksum mismatch')
   const asset = JSON.parse(raw)
   const parsed = freeze(parseRules(asset.rules))
-  const hash = digest(JSON.stringify({ rules: parsed, sources, supplemental: JSON.parse(extra), status }))
+  const supplemental = JSON.parse(extra)
+  const hash = digest(JSON.stringify({ rules: parsed, sources, supplemental, status }))
   const combat = 'combatRules' in parsed ? parsed : undefined
   const prefix = combat ? 'p4-release-' : profile === 'release' ? 'p3-release-' : 'p3-local-'
   if (asset.configVersion !== configVersion || parsed.configProfile !== profile || !!combat !== !!status ||
@@ -36,7 +58,7 @@ export function loadConfig(profile: Rules['configProfile'], root = new URL('./ge
   const buildings = new Map(rules.buildings.map(row => [row.type + ':' + row.level, row]))
   const units = new Map<string, Rules['units'][number]>(rules.units.map(row => [row.id, row]))
   return Object.freeze({
-    configVersion, rules, combat, supplementStatus: freeze(status),
+    configVersion, rules, combat, supplementStatus: freeze(status), areaA: status?.areaReady ? areaA(supplemental) : undefined,
     building(type: BuildingType, level: number) {
       const row = buildings.get(type + ':' + level)
       if (!row) throw new Error('Unknown completed building level')

@@ -12,6 +12,8 @@ import { bindGuest, checkGuest, checkInactivity, insertGuest, lockOfflinePlayer,
   type Binding, type GuestChecks, type GuestIntent, type IdlePolicy } from './identity.ts'
 import { configFor } from './balance.ts'
 import { grantOpening } from './economy.ts'
+import { ensureStarterFields } from './fields.ts'
+import { advanceTimeline, playerTimeline } from './world-time.ts'
 import { readSnapshot } from './snapshot.ts'
 import { changeBuilding, type BuildingIntent, type BuildingJob } from './buildings.ts'
 import { changeMilitary, type MilitaryIntent } from './military.ts'
@@ -73,6 +75,8 @@ export function createGuestService(pool: Pool, redis: Redis, clock: GameClock, c
         ...await grantOpening(db, { worldId, playerId, cityId }, now, uuid),
         guest: { playerId, cityId, cellId },
       }
+      const fields = await ensureStarterFields(db, request, now, uuid)
+      if (fields) Object.assign(result, { targetIds: fields.targetIds })
       await recordEvent(db, request, worldId, result, [cityId], 'guest.created')
       await saveReceipt(db, request, worldId, hash, result, uuid(), now)
       return { ...result, revision: result.committedRevision }
@@ -95,9 +99,14 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
     const { worldId, playerId, requestId, expectedRevision } = request
     const key = 'kingdom:request:' + digest([worldId, playerId, requestId])
     return guarded(pool, redis, key, uuid(), options.connectRedis, async (db, acquire) => {
+      const now = clock.now()
+      const context = await playerTimeline(db,request,uuid,now)
       const player = await lockSession(db, request, clock, expectedRevision)
       await acquire()
-      const now = clock.now()
+      if (context) {
+        context.tx.players.set(playerId,player)
+        await advanceTimeline(context.tx,context.battles,now,acquire)
+      }
       await settleCityEvents(db, request, player, now, uuid, 'view')
       await ensureRoster(db, request, player, now, uuid, options.draw)
       return { requestId, revision: player.revision, serverNow: now.toISOString(),
@@ -119,6 +128,8 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
     const legacyHash = 'troops' in intent ? digest([expectedRevision, intent]) : undefined
     const key = 'kingdom:request:' + digest([worldId, playerId, requestId])
     const outcome = await guarded(pool, redis, key, uuid(), options.connectRedis, async (db, acquire) => {
+      const now = clock.now()
+      const context = await playerTimeline(db,request,uuid,now,'targetId' in intent ? intent.targetId : undefined)
       const player = 'policy' in op
         ? await lockOfflinePlayer(db, request)
         : await lockSession(db, op.request, clock)
@@ -137,10 +148,14 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
       const heroes = intent.kind === 'recruit' || intent.kind === 'refresh'
       const formation = intent.kind === 'create' || intent.kind === 'update' || intent.kind === 'disband'
       const withSnapshot = quest || shelter || heroes || formation || building || military || intent.kind === 'catchUp'
-      const now = clock.now()
       if (!previous && (intent.kind === 'update' || intent.kind === 'disband')) await guardCombat(db, request, intent)
       if (!previous && heroes) await checkRoster(db, request, player, now, intent.snapshotId)
       if (!previous && player.revision !== expectedRevision) throw new StaleRevision(player.revision)
+      let advanced = 0
+      if (context && (!previous || building || intent.kind === 'catchUp')) {
+        context.tx.players.set(playerId,player)
+        advanced = await advanceTimeline(context.tx,context.battles,now,acquire)
+      }
       if (previous) {
         if (building || intent.kind === 'catchUp') await settleCityEvents(db, request, player, now, uuid, 'view', acquire)
         return { receipt: previous as Result, revision: player.revision,
@@ -193,6 +208,10 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
           throw error
         }
         cityIds = [intent.cityId]
+        if (building && intent.kind !== 'cancel') {
+          const fields = await ensureStarterFields(db, request, now, uuid)
+          if (fields) Object.assign(result, { targetIds: fields.targetIds })
+        }
       } else if (intent.kind === 'bind') {
         kind = 'guest.bound'
         await bindGuest(db, player.account_id, worldId, intent, now, uuid)
@@ -200,7 +219,7 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
         configFor(player.config_version)
         kind = 'resources.produced'
         const batch = await catchUp(db, request, now, uuid)
-        if (!completed && !batch.cityIds.length) throw new Error('No production due')
+        if (!advanced && !completed && !batch.cityIds.length) throw new Error('No production due')
         cityIds = batch.cityIds
         result.lines = batch.lines
         result.production = batch.production
@@ -208,6 +227,9 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
         if (intent.kind === 'hibernate') {
           if (!('policy' in op)) throw new Error('Worker only')
           await checkInactivity(db, request, player, op.policy, now)
+          const busy = await db.query("SELECT 1 FROM marches WHERE world_id=$1 AND player_id=$2 AND status<>'completed' LIMIT 1",
+            [worldId,playerId])
+          if (busy.rowCount) throw new CityActionError('MARCH_IN_PROGRESS')
         }
         kind = 'map.' + intent.kind
         result.map = await changeMap(db, worldId, playerId, intent, now, uuid, options.landing)

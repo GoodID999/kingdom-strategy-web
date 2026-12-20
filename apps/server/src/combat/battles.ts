@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg'
 import { configFor } from '../balance.ts'
 import { lockOfflinePlayer } from '../identity.ts'
 import { refreshFoodConsumption } from '../economy.ts'
+import { handleBattleResolution } from '../march-resolution.ts'
 import { counts, persistParticipants, publishReport, settleSupply, type Transaction } from './settlement.ts'
 
 type BattleRow = {
@@ -33,21 +34,36 @@ export function view(battle: Battle) {
     deadlineAt: time(deadlineSeconds), nextSegmentAt: winner ? null : time(elapsedSeconds + config.rules.combatRules.segmentSeconds) }
 }
 
-// Include earlier deadlines sharing a lord, since a city's job can affect its next supply calculation.
-// The full lock set is ordered globally, including cities of different lords, before any asset mutation.
-export async function lockContext(db: PoolClient, worldId: string, uuid: () => string, now: Date,
-  battleId?: string, playerId?: string, targetId?: string) {
-  const { rows } = await db.query<BattleRow>(`WITH RECURSIVE related(id) AS (
-    SELECT b.battle_id FROM battles b WHERE b.world_id=$1 AND (b.battle_id=$2 OR
-      (b.status='active' AND (b.target_id=$4 OR (least(b.next_segment_at,b.deadline_at)<=$5 AND EXISTS (
-        SELECT 1 FROM battle_participants p WHERE p.battle_id=b.battle_id AND p.player_id=$3 AND p.exited_segment IS NULL)))))
-    UNION
-    SELECT b.battle_id FROM related r JOIN battle_participants p ON p.battle_id=r.id AND p.exited_segment IS NULL
-      JOIN battle_participants q ON q.player_id=p.player_id AND q.exited_segment IS NULL
-      JOIN battles b ON b.battle_id=q.battle_id
-      WHERE b.world_id=$1 AND b.status='active' AND least(b.next_segment_at,b.deadline_at)<=$5
-  ) SELECT b.* FROM battles b JOIN related r ON b.battle_id=r.id
-      WHERE b.world_id=$1 ORDER BY b.battle_id ASC FOR UPDATE OF b`, [worldId,battleId,playerId,targetId,now])
+// A private field touches one lord. Contested fields connect the affected lords through their
+// live marches and battles. Lock that component, never unrelated private worlds or idle cities.
+export async function lockContext(db: PoolClient, worldId: string, uuid: () => string,
+  battleId?: string, playerId?: string, targetId?: string, scheduled: string[] = []) {
+  const params = [worldId, playerId ? [playerId] : scheduled, targetId, battleId]
+  const { rows: related } = await db.query<{ id: string }>(`WITH RECURSIVE edges AS (
+    SELECT player_id,expected_target_id AS target_id FROM marches WHERE world_id=$1 AND status<>'completed'
+    UNION ALL SELECT p.player_id,b.target_id FROM battles b JOIN battle_participants p USING(world_id,battle_id)
+      WHERE b.world_id=$1 AND b.status='active' AND p.player_id IS NOT NULL
+    UNION ALL SELECT player_id,target_id FROM fields WHERE world_id=$1 AND contested AND retired_at IS NULL
+  ), owners(id) AS (
+    (SELECT unnest($2::uuid[])
+     UNION SELECT player_id::uuid FROM fields WHERE world_id=$1 AND target_id=$3 AND contested
+     UNION SELECT player_id::uuid FROM battle_participants WHERE world_id=$1 AND battle_id=$4 AND player_id IS NOT NULL)
+    UNION SELECT e.player_id::uuid FROM owners o JOIN edges p ON o.id=p.player_id JOIN edges e USING(target_id)
+  ) SELECT id FROM owners ORDER BY id`, params)
+  const owners = new Set(related.map(r => r.id))
+  const ids = [...owners]
+  await db.query(`SELECT target_id FROM world_fields f WHERE world_id=$1 AND
+    ((player_id=ANY($2::uuid[]) AND retired_at IS NULL) OR (target_id=$3 AND player_id=ANY($2::uuid[]))
+      OR target_id IN (SELECT expected_target_id FROM marches WHERE world_id=$1 AND player_id=ANY($2::uuid[]) AND status<>'completed')
+      OR target_id IN (SELECT target_id FROM battles WHERE world_id=$1 AND battle_id=$4))
+    ORDER BY target_id ASC FOR UPDATE`, [worldId, ids, targetId, battleId])
+  const { rows } = await db.query<BattleRow>(`SELECT b.* FROM battles b WHERE world_id=$1 AND
+    (battle_id=$2 OR (status='active' AND (target_id IN (SELECT target_id FROM fields WHERE target_id=$4
+        AND player_id=ANY($3::uuid[])) OR EXISTS (
+      SELECT 1 FROM battle_participants p WHERE p.battle_id=b.battle_id AND p.player_id=ANY($3::uuid[])))))
+    ORDER BY battle_id ASC FOR UPDATE`, [worldId,battleId,ids,targetId])
+  await db.query(`SELECT march_id FROM marches WHERE world_id=$1 AND player_id=ANY($2::uuid[])
+    AND status<>'completed' ORDER BY march_id ASC FOR UPDATE`, [worldId,ids])
   if (battleId && !rows.some(row => row.battle_id === battleId)) throw new Error('BATTLE_NOT_FOUND')
   const { rows: [world] } = await db.query<{ config_version: string, allow_player_hostility: boolean, origin_world_id: string }>(
     'SELECT config_version,allow_player_hostility,origin_world_id FROM worlds WHERE world_id=$1 FOR SHARE', [worldId])
@@ -56,10 +72,10 @@ export async function lockContext(db: PoolClient, worldId: string, uuid: () => s
   if (!registry.combat) throw new Error('COMBAT_CONFIG_REQUIRED')
   const config = { configVersion: registry.configVersion, rules: registry.combat }
   const battles = new Map<string, Battle>()
-  const owners = new Set<string>(playerId ? [playerId] : [])
   for (const row of rows) {
     const state = parseBattleState(row.engine_state_json, config)
-    if (row.battle_id !== state.battleId || row.target_id !== state.targetId || state.templateId !== row.field_template_id ||
+    if (row.battle_id !== state.battleId || row.target_id !== state.targetId ||
+        (state.templateId ? state.templateId !== row.field_template_id : state.teams.some(t => t.participantType === 'npc')) ||
         state.segment !== row.current_segment || state.winner !== row.winner_side ||
         row.deadline_at.getTime() !== row.started_at.getTime() + state.deadlineSeconds * 1000) throw new Error('BATTLE_MISMATCH')
     let reportId: string | null = null
@@ -80,16 +96,16 @@ export async function lockContext(db: PoolClient, worldId: string, uuid: () => s
   return { tx, battles, world }
 }
 
-export async function save(tx: Transaction, battle: Battle, opening = false) {
+export async function save(tx: Transaction, battle: Battle, openingTemplate?: string) {
   const { state, origin, startedAt } = battle
   const { config, ...snapshot } = state
   const v = view(battle)
   const params = [state.battleId, v.status, config.configVersion, v.deadlineAt, v.nextSegmentAt, state.segment, snapshot, state.winner]
-  if (opening) {
+  if (openingTemplate) {
     await tx.db.query(`INSERT INTO battles(battle_id,status,config_version,deadline_at,next_segment_at,current_segment,
       engine_state_json,winner_side,world_id,origin_world_id,target_id,target_kind,field_template_id,battle_seed,started_at)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'field',$12,$13,$14)`,
-    [...params, tx.worldId, origin, state.targetId, state.templateId, state.battleSeed, startedAt])
+    [...params, tx.worldId, origin, state.targetId, openingTemplate, state.battleSeed, startedAt])
   } else {
     const result = await tx.db.query(`UPDATE battles SET status=$2,config_version=$3,deadline_at=$4,next_segment_at=$5,
       current_segment=$6,engine_state_json=$7,winner_side=$8,revision=revision+1
@@ -106,14 +122,14 @@ export async function join(tx: Transaction, battle: Battle, team: BattleSession[
     side,participant_type,player_id,city_id,formation_id,joined_segment,initial_troops_json,current_troops_json)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11)`, [tx.uuid(), origin, tx.worldId,
     battle.state.battleId, team.side, team.participantType, player ? team.lordId : null, player ? team.cityId : null,
-    player ? team.teamId : null, team.enteredSegment, counts(team, 'initialCount')])
+    player ? team.teamId : null, team.enteredSegment ?? 1, counts(team, 'initialCount')])
   if (player) {
     await tx.db.query(`UPDATE teams SET status='battling',revision=revision+1,updated_at=$2 WHERE team_id=$1`, [team.teamId, at])
     await refreshFoodConsumption(tx.db, { worldId: tx.worldId, playerId: team.lordId }, team.cityId)
   }
 }
 
-function due(battle: Battle) {
+export function due(battle: Battle) {
   const { state, startedAt } = battle
   return state.winner ? Infinity : startedAt.getTime() + 1000 * Math.min(state.deadlineSeconds,
     state.elapsedSeconds + state.config.rules.combatRules.segmentSeconds)
@@ -139,5 +155,8 @@ export async function advanceDue(tx: Transaction, battles: Map<string, Battle>, 
     battle.state = next
     await save(tx, battle)
     if (next.winner) battle.reportId = await publishReport(tx, next, at, battle.origin)
+    if (next.winner || next.teams.some(t => t.exitedSegment === next.segment)) {
+      await handleBattleResolution(tx,next,at)
+    }
   }
 }

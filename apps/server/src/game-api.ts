@@ -2,7 +2,9 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { activeConfig } from './balance.ts'
 import type { GameClock, Troops, UnitId } from '@kingdom/shared'
 import { createAdmissions } from './admissions.ts'
-import { createReportInbox } from './combat/reports.ts'
+import { createReportInbox, inboxOwner } from './combat/reports.ts'
+import { createMarchService, type Dispatch } from './marches.ts'
+import { fieldDetails, readMarches } from './march-target.ts'
 import type { openConnections } from './connections.ts'
 import { CityActionError, inTransaction, readWorld, type PlayerRequest } from './database.ts'
 import { guardCombat } from './formations.ts'
@@ -175,6 +177,56 @@ export function registerGameApi(
   const inbox = createReportInbox(game, clock)
   type Scope = Partial<Pick<Owner, 'worldId' | 'playerId'>>
   const scope = { worldId: id, playerId: id }
+  const marches = createMarchService(pool,redis,clock,connectRedis)
+  type Order = Scope & Pick<Owner,'requestId' | 'expectedRevision'>
+  const orderFields = { ...owner }
+  const orderKeys = ['requestId','expectedRevision']
+  // Resolve scope from the bearer before any multi-lord lock. Existing clients may repeat their
+  // world/player as assertions. The transaction rechecks the session under lock.
+  async function marchRequest(req: FastifyRequest<{ Body: Order }>): Promise<PlayerRequest> {
+    const sessionId = bearer(req)
+    const { worldId,playerId,requestId,expectedRevision } = req.body
+    const { rows: [actor] } = await pool.query<{ worldId: string,playerId: string }>(
+      `SELECT world_id AS "worldId",player_id AS "playerId" FROM player_sessions
+        WHERE session_id=$1 AND revoked_at IS NULL AND expires_at>$2`,[sessionId,clock.now()])
+    if (!actor || worldId && actor.worldId !== worldId || playerId && actor.playerId !== playerId) {
+      throw new Error('Invalid session')
+    }
+    return { ...actor,requestId,expectedRevision,sessionId }
+  }
+  const queryScope = { type: 'object', additionalProperties: false, properties: scope }
+  const fieldParams = { type: 'object', required: ['targetId'], properties: { targetId: id } }
+  const fields = '/world/fields/'
+  api.get<{ Querystring: Scope }>('/marches',{ schema: { querystring: queryScope } },async req =>
+    inTransaction(pool,async db => {
+      const viewer = await inboxOwner(db,{ ...req.query,sessionId: bearer(req) },clock)
+      return { revision: viewer.revision,serverNow: clock.now().toISOString(),marches: await readMarches(db,viewer) }
+    }))
+  api.get<{ Querystring: Scope, Params: { targetId: string } }>(fields + ':targetId',
+    { schema: { querystring: queryScope,params: fieldParams } },async req => inTransaction(pool,async db => {
+      const viewer = await inboxOwner(db,{ ...req.query,sessionId: bearer(req) },clock)
+      const now = clock.now()
+      return { revision: viewer.revision,serverNow: now.toISOString(),...await fieldDetails(db,viewer,req.params.targetId,now) }
+    }))
+  const dispatchFields = { cityId: id,formationId: id,targetId: id,
+    missionType: { type: 'string',enum: ['attack','occupy','garrison','reinforce'] } }
+  api.post<{ Body: Order & Dispatch }>('/marches/dispatch',
+    schema({ ...orderFields,...dispatchFields,beneficiaryCityId: id },[...orderKeys,...Object.keys(dispatchFields)]),async req => {
+      const { cityId,formationId,targetId,missionType,beneficiaryCityId } = req.body
+      return marches.submit(await marchRequest(req),{ kind: 'dispatch',cityId,formationId,targetId,missionType,beneficiaryCityId })
+    })
+  api.post<{ Body: Order }>(fields+'refresh',schema(orderFields,orderKeys),async req =>
+    marches.submit(await marchRequest(req),{ kind: 'field-refresh' }))
+  type FieldRoute<T> = { Body: Order & T, Params: { targetId: string } }
+  const withdraw = schema({ ...orderFields,formationId: id },[...orderKeys,'formationId'])
+  api.post<FieldRoute<{ formationId: string }>>(fields+':targetId/withdraw',
+    { ...withdraw,schema: { ...withdraw.schema,params: fieldParams } },async req =>
+      marches.submit(await marchRequest(req),{ kind: 'withdraw',...req.params,formationId: req.body.formationId }))
+  const change = schema({ ...orderFields,beneficiaryCityId: id,replaceTargetId: id },[...orderKeys,'beneficiaryCityId'])
+  api.post<FieldRoute<{ beneficiaryCityId: string,replaceTargetId?: string }>>(fields+':targetId/beneficiary',
+    { ...change,schema: { ...change.schema,params: fieldParams } },async req =>
+      marches.submit(await marchRequest(req),{ kind: 'beneficiary',...req.params,beneficiaryCityId: req.body.beneficiaryCityId,
+        replaceTargetId: req.body.replaceTargetId }))
   const reportParams = { type: 'object', required: ['reportId'], properties: { reportId: id } }
   const read = schema(owner)
   const limit = { type: 'string', pattern: '^([1-9]|[1-4][0-9]|50)$' }
@@ -220,7 +272,7 @@ export function registerGameApi(
     return inTransaction(pool, async db => {
       const current = await lockSession(db, request, clock, request.expectedRevision)
       const meta = { requestId: request.requestId, revision: current.revision, serverNow: clock.now().toISOString() }
-      if (area) return { ...meta, chunks: await readWindow(db, clock, request, area) }
+      if (area) return { ...meta, chunks: await readWindow(db, clock, request, area), marches: await readMarches(db,request) }
       return { ...meta, ...await readWorld(db, clock, request.worldId) }
     })
   }

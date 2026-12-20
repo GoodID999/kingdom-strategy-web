@@ -1,13 +1,11 @@
 import { healTroops, treatments } from './shelter.ts'
 import { deliver, trainingQueue, weeklyDeadlines, weeklyGrant } from './military.ts'
 import type { PoolClient } from 'pg'
-import { resources } from '@kingdom/shared/config'
 import { configFor } from './balance.ts'
 import { activeBuilds, type BuildingJob } from './buildings.ts'
 import { lockCities, type PlayerRequest } from './database.ts'
-import { readEconomies } from './economy.ts'
 import type { lockSession } from './identity.ts'
-import { catchUp } from './production.ts'
+import { catchUp, refreshFieldProduction } from './production.ts'
 import { digest, saveReceipt } from './request-lock.ts'
 import { recordEvent } from './settlement.ts'
 
@@ -29,14 +27,8 @@ async function finish(db: PoolClient, owner: Owner, origin: string, job: Buildin
     [targetLevel, finishesAt, buildingId, cityId, slotId, buildingType])
     if (changed.rowCount !== 1) throw new Error('Unexpected building level')
   }
-  const economy = (await readEconomies(db, owner)).get(cityId)!
+  const economy = await refreshFieldProduction(db, owner, cityId, new Date(finishesAt))
   await db.query('UPDATE cities SET population_capacity=$2 WHERE city_id=$1', [cityId, economy.populationCap])
-  for (const key of resources) {
-    await db.query(`UPDATE resource_production r SET capacity=$3, rate_numerator=$4 * (rate_denominator / 60),
-      revision=r.revision+1, updated_at=$5 FROM assets a
-      WHERE r.asset_id=a.asset_id AND a.city_id=$1 AND a.asset_key=$2 AND a.bucket='resource'`,
-    [cityId, key, economy.capacity[key], economy.hourly[key], finishesAt])
-  }
 }
 
 // Player lock first. Lock the entire affected city set once, before any per-deadline work.

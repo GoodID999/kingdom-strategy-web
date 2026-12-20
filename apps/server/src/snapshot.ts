@@ -9,10 +9,17 @@ import type { PoolClient } from 'pg'
 import { configFor } from './balance.ts'
 import { readSites } from './buildings.ts'
 import { readEconomies } from './economy.ts'
+import { emptyFieldBoosts } from './field-boosts.ts'
 import { unreadReportCount } from './combat/reports.ts'
 
 type City = PlayerSnapshot['cities'][number]
 type Balance = PlayerSnapshot['balances'][number]
+
+function formatHundredths(value: bigint) {
+  const absolute = value < 0n ? -value : value
+  const fraction = String(absolute % 100n).padStart(2, '0').replace(/0+$/, '')
+  return (value < 0n ? '-' : '') + String(absolute / 100n) + (fraction ? '.' + fraction : '')
+}
 
 export async function readSnapshot(db: PoolClient, owner: { worldId: string, playerId: string },
   player: { level: number, config_version: string, world_timezone: string }, now: Date): Promise<PlayerSnapshot> {
@@ -66,6 +73,7 @@ export async function readSnapshot(db: PoolClient, owner: { worldId: string, pla
         ({ id, facility, trainMinutes, trainCost, populationCost, standby: amount(id) })),
     }
     const economy = economies.get(city.id)
+    city.fieldBoosts = economy?.fieldBoosts ?? emptyFieldBoosts()
     city.badge = city.status === 'dormant' ? 'hibernating' :
       jobs.some(job => job.city === city.id && job.kind === 'construction') ? 'building' : 'idle_build'
     if (economy) {
@@ -80,7 +88,8 @@ export async function readSnapshot(db: PoolClient, owner: { worldId: string, pla
       }
       if (economy) {
         row.capacity = String(economy.capacity[key])
-        row.hourly = String(BigInt(economy.hourly[key]) - (key === 'food' ? economy.consumptionHourly : 0n))
+        const net = BigInt(economy.hundredths[key]) - (key === 'food' ? economy.consumptionHourly * 100n : 0n)
+        row.hourly = formatHundredths(net)
       }
     }
     return city

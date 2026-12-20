@@ -45,7 +45,7 @@ export async function readTarget(pool: Pool, clock: GameClock, viewer: Viewer, t
 }
 
 // The open-cell view clips the half-open viewport to this world's playable area.
-// Until vision is available, only the viewer's own objects accompany public terrain.
+// The public map never exposes private NPC fields or an opponent's troops.
 export async function readWindow(pool: Pool | PoolClient, clock: GameClock, viewer: Viewer, area: Window) {
   const { x, y, width, height } = area
   if (![x, y, width, height, x + width, y + height].every(Number.isSafeInteger) || width <= 0 || height <= 0) {
@@ -57,7 +57,9 @@ export async function readWindow(pool: Pool | PoolClient, clock: GameClock, view
             coalesce(t.revision, f.revision) AS revision
        FROM open_map_cells c
        LEFT JOIN cities t ON t.world_id = c.world_id AND t.cell_id = c.cell_id AND t.player_id = $2
-       LEFT JOIN fields f ON f.world_id = c.world_id AND f.cell_id = c.cell_id AND f.player_id = $2
+       LEFT JOIN fields f ON f.world_id = c.world_id AND f.cell_id = c.cell_id
+         AND (coalesce(f.owner_player_id,f.player_id) = $2 OR (f.contested AND EXISTS (
+           SELECT 1 FROM worlds w WHERE w.world_id=c.world_id AND w.allow_player_hostility)))
          AND f.retired_at IS NULL AND f.expires_at > $4
       WHERE c.world_id = $1 AND c.x >= $5::bigint AND c.x < $6::bigint
         AND c.y >= $7::bigint AND c.y < $8::bigint
@@ -121,7 +123,10 @@ export async function changeMap(
   if (intent.kind === 'retire') {
     const { rows: [field] } = await db.query<{ origin_city_id: string }>(
       `SELECT origin_city_id FROM fields WHERE world_id = $1 AND player_id = $2
-         AND target_id = $3 AND retired_at IS NULL FOR UPDATE`, [worldId, playerId, intent.targetId])
+         AND target_id = $3 AND retired_at IS NULL AND guard_style IS NULL
+         AND NOT EXISTS (SELECT 1 FROM marches WHERE expected_target_id=$3 AND status<>'completed')
+         AND NOT EXISTS (SELECT 1 FROM battles WHERE target_id=$3 AND status='active') FOR UPDATE`,
+      [worldId, playerId, intent.targetId])
     if (!field) throw new Error('Stale target')
     const cityIds = await lockCities(db, worldId, playerId, [field.origin_city_id])
     await db.query('UPDATE fields SET retired_at = $2, revision = revision + 1 WHERE target_id = $1',

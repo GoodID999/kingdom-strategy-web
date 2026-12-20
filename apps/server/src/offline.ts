@@ -7,6 +7,7 @@ import { settleCityEvents } from './building-settlement.ts'
 import { digest, guarded } from './request-lock.ts'
 import type { PlayerRequest } from './database.ts'
 import { lockSession } from './identity.ts'
+import { advanceTimeline, playerTimeline } from './world-time.ts'
 
 type Viewer = Pick<PlayerRequest, 'worldId' | 'playerId' | 'sessionId'>
 
@@ -18,15 +19,23 @@ export async function readPlayerDelta(
   const uuid = createUuidV7(clock)
   const key = 'kingdom:request:' + digest([viewer.worldId, viewer.playerId, requestId ?? uuid()])
   return guarded(pool, redis, key, uuid(), connectRedis, async (db, acquire) => {
+    const now = clock.now()
+    const context = await playerTimeline(db,viewer,uuid,now)
     const player = await lockSession(db, viewer, clock, expectedRevision)
     if (!Number.isSafeInteger(sinceRevision) || sinceRevision < 0 || sinceRevision > player.revision) {
       throw new RangeError('Invalid revision cursor')
     }
     const { worldId, playerId } = viewer
-    const now = clock.now()
+    if (context) {
+      context.tx.players.set(playerId,player)
+      await advanceTimeline(context.tx,context.battles,now,acquire)
+    }
     await settleCityEvents(db, viewer, player, now, uuid, 'view', acquire)
     const { rows: events } = await db.query<{ event_id: string, kind: string, committed_revision: number }>(
-      `SELECT event_id, kind, committed_revision FROM domain_events
+      `SELECT event_id, kind, committed_revision, CASE WHEN kind IN ('ARRIVAL_TARGET_EXPIRED','FIELD_EXPIRED',
+          'FIELD_WITHDRAWN','FIELD_BENEFICIARY_CHANGED','MARCH_RETURNING','FIELD_REFILLED')
+          THEN result_snapshot - ARRAY['lines','requestId','eventId','configVersion','committedRevision'] END AS feedback
+        FROM domain_events
         WHERE world_id = $1 AND player_id = $2 AND committed_revision > $3
         ORDER BY committed_revision LIMIT 50`, [worldId, playerId, sinceRevision])
     const { rows: dueJobs } = await db.query<{ job_id: string, ends_at: Date }>(

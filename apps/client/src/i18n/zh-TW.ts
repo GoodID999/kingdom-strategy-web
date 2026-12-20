@@ -157,7 +157,7 @@ export const commandCopy = {
   confirm: '確認解散', cancel: '取消', release: '解散後，帶隊英雄將恢復閒置。', returned: '歸回本城待命兵池',
   unsaved: '編隊尚未儲存', leave: '離開前要儲存變更嗎？', discard: '放棄變更', stay: '繼續編輯',
   fixed: '不可直接替換英雄，如需換將請先解散編隊', readOnly: '部隊收隊後才可整編或解散',
-  status: { idle: '在城', marching: '行軍中', returning: '返程中', garrisoned: '駐守中', battling: '交戰中' },
+  status: { idle: '在城', marching: '行軍中', marching_outbound: '行軍中', returning: '返程中', garrisoned: '駐守中', battling: '交戰中' },
   pool: '本城待命兵池', members: '部隊成員', cost: '每名 {cost} 人口', remaining: '編組後待命 {count}',
   errors: {
     INVITATION_REQUIRED: '需要英雄邀請函', HERO_SNAPSHOT_EXPIRED: '名單已過期，請重新選擇候選人。',

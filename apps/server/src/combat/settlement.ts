@@ -37,14 +37,14 @@ export async function post<T extends object>(tx: Transaction, playerId: string, 
 }
 
 // Split at the logical boundary, including the partial minute before the healthy population changes.
-export async function settleSupply(tx: Transaction, at: Date, cities: Map<string, string>) {
+export async function settleSupply(tx: Transaction, at: Date, cities: Map<string, string>, split: 'delivery' | 'field' = 'delivery') {
   const { db, worldId, uuid, players } = tx
   for (const playerId of new Set(cities.values())) {
     await settleCityEvents(db, { worldId, playerId }, players.get(playerId)!, at, uuid, 'view')
   }
   const shortages = new Set<string>()
   for (const [cityId, playerId] of cities) {
-    const { lines, production } = await catchUp(db, { worldId, playerId }, at, uuid, cityId, 'delivery')
+    const { lines, production } = await catchUp(db, { worldId, playerId }, at, uuid, cityId, split)
     if (lines.length) await post(tx, playerId, [cityId], at, 'resources.produced', { cityId, production }, lines, 'NATURAL_PRODUCTION')
     const stock = await db.query(`SELECT 1 FROM cities c JOIN asset_balances a USING(world_id,player_id,city_id)
       WHERE c.city_id=$1 AND a.bucket='resource' AND a.asset_key='food' AND (c.food_debt>0 OR a.balance=0)`, [cityId])

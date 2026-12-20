@@ -56,7 +56,7 @@ export async function auditWorld(clock: GameClock, seed = 42) {
     await pool.query('CREATE SCHEMA '+schema)
     created = true
     const migrations = await migrate(pool,clock)
-    if (migrations.length!==9 || migrations[8]!=='0009_combat_and_reports.sql') throw new Error('Migration mismatch')
+    if (migrations.length!==10 || migrations[9]!=='0010_marches_and_fields.sql') throw new Error('Migration mismatch')
     const worldId = await createTestWorld(pool)
     await connectRedis()
     const requestId = uuid()

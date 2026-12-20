@@ -59,7 +59,7 @@ export interface Hero extends HeroProfile {
 }
 export interface Formation {
   formationId: string, heroId: string | null, cityId: string, troops: Troops, capacity: number
-  status: 'idle' | 'marching' | 'returning' | 'garrisoned' | 'battling'
+  status: 'idle' | 'marching' | 'marching_outbound' | 'returning' | 'garrisoned' | 'battling'
 }
 export interface HeroState {
   heroes: Hero[], maxLevel: number, invitations: number, leaderlessCapacity: number, formations: Formation[]
@@ -132,6 +132,14 @@ export interface QuestTarget {
   targetId: string, kind: 'resource' | 'gold', x: number, y: number, tier: number, expiresAt: string
   guards: Troops, gold?: number
 }
+type Resource = keyof BuildingLevel['hourly']
+export interface FieldBoosts {
+  used: number, cap: number, percentCap: number, percent: Record<Resource, number>
+  sources: {
+    targetId: string, fieldTemplateId: string, expiresAt: string, formationIds: string[]
+    primaryResource: Resource, primaryPercent: number, secondaryResource: Resource, secondaryPercent: number
+  }[]
+}
 export interface PlayerSnapshot {
   unreadReportCount: number
   quests: QuestState[]
@@ -146,6 +154,7 @@ export interface PlayerSnapshot {
     sites: BuildingSite[]
     military: MilitaryState
     shelter: ShelterState
+    fieldBoosts: FieldBoosts
     badge: 'idle_build' | 'building' | 'hibernating', foodDebt: string, consumptionPerMinute: string
     x: number | null, y: number | null, population: number, capacity: number
   }[]

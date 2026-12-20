@@ -55,6 +55,9 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
     'heroes/state': {}, 'heroes/recruit': { snapshotId, slotIndex: 0 }, 'heroes/refresh': { snapshotId },
     'quests/events/view-gold-field': { targetId: uuid() }, 'quests/:questId/claim': { entrySource: 'quick-quest' },
     'reports/:reportId/read': {}, 'battles/:battleId/retreat': { formationId: uuid() },
+    'marches/dispatch': { cityId: f.cityId, formationId: uuid(), targetId: uuid(), missionType: 'attack' },
+    'world/fields/:targetId/beneficiary': { beneficiaryCityId: f.cityId },
+    'world/fields/:targetId/withdraw': { formationId: uuid() }, 'world/fields/refresh': {},
     'offline/catch-up': {}, 'offline/delta': { sinceRevision: 0 }, 'session/check': {}, world: {},
     'world/aoi': { x: 0, y: 0, width: 1, height: 1 },
   }
@@ -65,7 +68,7 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
     const owner = { worldId, playerId, requestId, expectedRevision }
     const payload = { ...owner, ...(guest && { playerId: undefined }), ...fields }
     const path = route.replace(':cityId',f.cityId).replace(':formationId',uuid()).replace(':questId','B01')
-      .replace(':reportId',uuid()).replace(':battleId',uuid())
+      .replace(':reportId',uuid()).replace(':battleId',uuid()).replace(':targetId',uuid())
     const ticket = guest ? await admissions.guest({ worldId, requestId, expectedRevision: 0, region: 'A', subjectHash }, '127.0.0.1', true)
       : worker ? await admissions.hibernate(owner)
         : bind ? await admissions.bind({ ...owner, sessionId }, { kind: 'bind', provider: 'email', subjectHash }) : undefined

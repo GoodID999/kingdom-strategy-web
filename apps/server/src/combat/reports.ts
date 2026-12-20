@@ -19,7 +19,7 @@ export async function unreadReportCount(db: PoolClient, owner: Owner) {
   return rows[0]!.count
 }
 
-async function inboxOwner(db: PoolClient, viewer: Viewer, clock: GameClock) {
+export async function inboxOwner(db: PoolClient, viewer: Viewer, clock: GameClock) {
   const { rows: [owner] } = await db.query<Owner>(
     'SELECT world_id AS "worldId", player_id AS "playerId" FROM player_sessions WHERE session_id=$1', [viewer.sessionId])
   if (!owner || viewer.worldId && owner.worldId !== viewer.worldId || viewer.playerId && owner.playerId !== viewer.playerId) {

@@ -26,6 +26,7 @@
 | WO-014 | COMPLETE（本機工程稽核） | 2026-12-18。Phase 3 安全、頻寬、顯存、41 項實機總稽核及[交接](PHASE_3_AUDIT_REPORT.md)。 | 220/220，59/59，14 PASS、27 PENDING。正式 A 區 45 筆、自然首輪與 Phase 4 待驗。 |
 | WO-015 | COMPLETE（本機工程驗收） | 2026-12-19。Phase 4 [戰鬥配置](WO-015_COMBAT_BALANCE.md)、分段純函式引擎、共用戰報及無頭模擬。限 01，無新增資料表、行軍 API、前端或素材變更。 | 310/310、59/59。6,000 場試算守恆 100%。正式玩法維持 14 PASS / 27 PENDING。待 v2 母表及補件。 |
 | WO-016 | COMPLETE（本機工程驗收） | 2026-12-19。p4-release-8f52778d4ed2ed4e、0009、戰鬥交易、併發增援、即時傷兵、糧耗及戰報收件匣。 | 330/330、59/59。104 筆併發增援，98 入場、6 額滿。正式配置模擬 6,000 場守恆 100%。41 項維持 14 PASS / 27 PENDING。 |
+| WO-017 | COMPLETE（本機後端工程驗收） | 2026-12-19。0010、正式 A 區配發、行軍與戰鬥排程、折返、駐守雙增產、刷新、B01–B15。 | 356/356、59/59。41 項維持 14 PASS / 27 PENDING。前端留 WO-018／019，全端實機判定留 WO-020。 |
 
 ## WO-001 追溯
 
@@ -679,6 +680,32 @@ Chrome 158.0.8127.108，WebGL 2，ANGLE D3D11，NVIDIA GeForce RTX 3080 Ti。視
 [createBattleService](../../apps/server/src/combat/service.ts) 的 startFieldBattle 接收 targetId 與 fieldTemplateId，reinforceBattle 接收 battleId 與 side。兩者皆需 worldId、playerId、cityId、formationId、requestId、expectedRevision。工作階段附 sessionId，伺服器抵達排程使用 `source: 'arrival'` 及派出時的編隊修訂。advanceBattleSegments 與 resolveBattleByClock 接收 worldId、battleId，按 GameClock 到期補算，advanceBattleByClock 可指定世界掃描。收件匣 GET /api/reports 接受 limit 1–50、cursor，詳情 GET /api/reports/:reportId，已讀 POST /api/reports/:reportId/read。POST /api/battles/:battleId/retreat 僅作守門。
 
 41 項正式玩法維持 **14 PASS / 27 PENDING**。WO-017 再接行軍、折返、收隊、野地歸屬、獎勵、雙增產及補位，WO-018／019 處理前端，WO-020 統一實機驗收。本單不導入參考圖或彈窗。
+
+## WO-017 行軍排程、野地循環與 B12–B15（2026-12-19）
+
+### 施工邊界與資料
+
+沿用正式 `p4-release-8f52778d4ed2ed4e`（areaReady 與 ready 均為 true）及 WO-016 戰鬥。PostgreSQL 16.16 套用 [0010](../../apps/server/migrations/0010_marches_and_fields.sql) 新增 1 版，重跑新增 0 版，累計 10 版。Redis 7.4.12 實跑 BullMQ 喚醒。行軍、AOI、離線追平、雙增產、刷新及四表鎖序見 [決策紀錄](DECISION_LOG.md)。前端只補既有狀態字典，未導入圖或改版彈窗。
+
+[A 區](../../tests/field-spawn.database.test.ts) 三個起點各測原狀與逐一占用 8 個候選格，共 27 組成功。主城 (14,8) 的金、木、石、鐵、糧距離依序 2、3、4、4、5 格，攻守兼具，兩個備援距離各 5 格。8 人同時競爭同組落點，1 人完整配發，7 人回滾，無重疊。16 路補位僅成功 1 次。現有 8 格無法容納第二組完整 5+2，擴容需製作人核定更多合法格。
+
+### 真實後端流程與實測樣本
+
+[主線整合](../../tests/march-quests.database.test.ts) 以 Fastify、實體資料庫和可控 GameClock 跑兩輪 B01–B15，不注入主線事件。以下記一輪戰鬥樣本，傷亡依戰鬥種子而異。B12 看首金，第 113 分鐘英雄帶 7 弓出發，5 段勝，4 生還、2 入避難所、1 陣亡。戰利 300 金與 B13 手領 300 金、20 聲望、刷新道具 1 份分帳。刷新同請求 12 路並發再重送，僅 1 筆扣款，同格由 `01a28549-81e9-76ca-b048-e5e78af73566` 換為 8 人補金 `01a285b3-1fad-75d1-86e8-80e131121581`。B14 占木地 (12,7)，7 弓中 6 生還、0 傷、1 亡，另得 20 木。B15 合格再派遣，15/15 領完，主線累計 1,500 金、100 聲望、刷新 1 份已消耗。
+
+木地駐守 319,719 ms。木材時產 590 → 649 → 590，期間產出約 57.63823083，增量約 5.23983917。糧食毛時產 340 → 357 → 340，期間毛產約 31.70546750，增量約 1.50978417。供糧城各段每分鐘糧耗依序為 12.5、12.5、12.5、11、11、8、8.5、8、11、8、8.5、8，按毫秒核對餘額。兩隊共一槽，首隊撤後加成在，末隊撤時立即停。第 300 秒同格 `01a28549-81e9-76ca-b048-eb287483b275` 換為 `01a285d8-9633-740f-9795-f1a8b228fd9e`。另測全滅釋放英雄與空隊槽、駐守寫入故障全交易回滾後重試。
+
+### 隔離競態與邊界測試
+
+- [到期折返](../../tests/arrival.database.test.ts)　(31,15) 至 (14,6) 為 20 格，最慢弓兵 3.6 格／分，單程 333,334 ms。8 路重送、12 路推進。原目標 `01a284bb-57ff-7630-8d1a-2ec7dfe532dd` 在 UTC 17:59:59.999 到期，18:04:59.999 同格補出 `01a2852d-c8df-724c-83e4-698506c8f686`。18:05:23.333 抵達折返，18:10:56.667 收隊，1 筆 ARRIVAL_TARGET_EXPIRED、0 開戰、0 戰報、6/6 回城。另測同刻到期、離線 4 小時追平與途中 4 次讀取無寫入。
+- [混合競態](../../tests/march-races.database.test.ts)　24 路 HTTP、4 路世界推進、4 路戰鬥推進交叉抵達、到期、雙向換城及撤軍。0 死鎖、0 重複收益，65/65 兵、8/8 資源餘額含餘數一致。8 路補位只建 1 處，補金戰利 250 只發 1 次。[受益城](../../tests/beneficiary.database.test.ts) 24 路中同請求 12 路只產 1 事件，另 12 路舊版拒絕，反向重試成功，32/32 兵、8/8 餘額一致。
+- [增援](../../tests/reinforce.database.test.ts)　51 隊競爭，1 開戰、49 增援、1 額滿折返，50/50 參戰兵對帳，51 隊均結清。另以 [增產邊界](../../tests/field-boosts.database.test.ts) 與 [世界時鐘](../../tests/world-clock.database.test.ts) 驗證每城 3 處、單項 40%、顯式替換、小數毛產、同圖 1.5 倍與跨圖 2.5 倍、排程不早觸發及情報遮蔽。跨圖倍率與高階上限用隔離資料驗證，未開放新區。
+
+### 工程門禁與清場
+
+實跑 `npm run typecheck`、`lint`、`deadcode`、`test`、`build` 全過。型別、ESLint、Knip 零問題。Vitest 35 檔 356/356，原 330 加 A 區 11、抵達 3、受益城 1、增產 3、主線 4、混合競態 1、增援 1、世界時鐘 2，0 失敗、0 跳過。S01 涵蓋 30 條異動路由。授權圖 59/59 摘要相符。正式包伺服器 45 檔、前端 37 檔，兩端各掃 27 項排除標記，0 命中。無 .old、.bak。只施工 01，02／03／99 零存取。
+
+本單測試 schema 殘留 0，公開 schema 的世界、行軍、野地、補位、駐軍、刷新、戰報皆 0，Redis DBSIZE 0。保留 12 月 16 日既有且僅套用至 0003 的 1 個 kingdom_map_* schema。依本單末隊撤空即回收、滿 5 分鐘符合資格即補位、全滅解散釋將。玩法判定維持 **14 PASS / 27 PENDING**。
 
 ## 41 項自動化防作弊／實機驗收總表
 

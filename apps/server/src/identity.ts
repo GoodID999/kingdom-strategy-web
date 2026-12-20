@@ -3,6 +3,7 @@ import type { GameClock } from '@kingdom/shared'
 import type { PlayerRequest } from './database.ts'
 import { activeConfig } from './balance.ts'
 import { selectLanding } from './world-map.ts'
+import { selectAreaLanding } from './fields.ts'
 
 type Owner = Pick<PlayerRequest, 'worldId' | 'playerId'>
 type Viewer = Owner & { sessionId: string }
@@ -117,7 +118,7 @@ export async function checkGuest(guest: GuestIntent, checks: GuestChecks) {
 export async function insertGuest(db: PoolClient, guest: GuestIntent, now: Date, uuid: () => string) {
   const { worldId, region, subjectHash, ipHash } = guest
   const account = uuid(), playerId = uuid(), cityId = uuid()
-  const [cellId] = await selectLanding(db, worldId, region, 1)
+  const cellId = await selectAreaLanding(db, worldId, region, uuid) ?? (await selectLanding(db, worldId, region, 1))[0]!
   await db.query(
     `INSERT INTO accounts (account_id, world_id, origin_world_id, creation_ip_hash, turnstile_verified_at, updated_at)
      VALUES ($1,$2,$2,$3,$4,$4)`, [account, worldId, ipHash, now])
