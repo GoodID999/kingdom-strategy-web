@@ -2,10 +2,11 @@ import { WebGLRenderer } from 'pixi.js'
 import { marching } from './march-motion'
 import type { MarchState, WorldCell } from '@kingdom/shared'
 import type { HudCity } from '../components/hud/hud-model'
-import { SceneTextures, type Rect } from './asset-loader'
+import { SceneTextures, worldFrames, type Rect } from './asset-loader'
 import { createRenderLoop, createWorldStage } from './render-lifecycle'
 import { createWorldArt } from './world-map-art'
-import { camera, key, sameTarget, screen, validPoint, type Point, type Scale, type WorldData } from './world-map-model'
+import { project, screen, tileAt, unproject } from './projection'
+import { camera, key, sameTarget, validPoint, type Point, type Scale, type WorldData } from './world-map-model'
 
 interface Events {
   now: () => number
@@ -27,11 +28,12 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
   let loop: ReturnType<typeof createRenderLoop> | undefined
   let scale: Scale = 'near'
   let center: Point = { x: home.x, y: home.y }
-  let view = camera(map, center, scale)
+  let view: Rect = camera(map, center, scale)
   let goal = view, from = view, started = 0
   let timer: ReturnType<typeof setTimeout> | undefined
   let query: AbortController | undefined
   let selection: WorldCell | undefined
+  let focus: Point | undefined
   let marches: readonly MarchState[] = []
   let cells: WorldCell[] = []
   let drag: { id: number, point: Point, origin: Point, moved: boolean } | undefined
@@ -59,6 +61,7 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
       selection = current
     } else {
       selection = undefined
+      focus = undefined
       art?.highlight()
       events.changed()
     }
@@ -80,7 +83,7 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
       if (request.signal.aborted) return
       request.abort()
       cells = []
-      art.rebuild(cells, scale)
+      art.rebuild(cells, scale, goal, center)
       reconcile()
       events.state('error')
       events.error(error)
@@ -88,7 +91,8 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
     }
     if (request.signal.aborted) return
     cells = result.filter(cell => !cell.expires_at || Date.parse(cell.expires_at) > events.now())
-    art.rebuild(cells, scale)
+    art.rebuild(cells, scale, goal, center)
+    if (scale !== 'full') art.highlight(selection ?? focus)
     if (city) {
       selection = cells.find(cell => cell.city_id === city.id && cell.x === city.x && cell.y === city.y)
       if (!selection) events.changed()
@@ -100,6 +104,7 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
 
   function move(point: Point, mode: Scale, instant = false) {
     center = { x: Math.min(map.width - 1, Math.max(0, point.x)), y: Math.min(map.height - 1, Math.max(0, point.y)) }
+    art?.hover()
     scale = mode
     from = view
     goal = camera(map, center, scale)
@@ -113,12 +118,21 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
   }
   function locate(point: Point, jump: boolean) {
     if (!validPoint(map, point)) return
+    focus = point
     art?.highlight(point)
     move(point, jump ? 'near' : scale === 'full' ? 'region' : scale, jump)
   }
   function position(event: MouseEvent) {
     const bounds = canvas.getBoundingClientRect()
-    return { x: (event.clientX - bounds.left) / bounds.width, y: (event.clientY - bounds.top) / bounds.height }
+    return { x: (event.clientX - bounds.left) * screen.width / bounds.width,
+      y: (event.clientY - bounds.top) * screen.height / bounds.height }
+  }
+  function pick(p: Point) {
+    const at = tileAt(view, p)
+    const cell = cells.find(c => c.x === at.x && c.y === at.y)
+    if (cell?.city_id || cell?.target_id) return cell
+    // Include the upper part of tall sprites and the corners of 32px markers.
+    return art?.hit(view, p) ?? cell
   }
   function cancel() {
     if (drag && canvas.hasPointerCapture(drag.id)) canvas.releasePointerCapture(drag.id)
@@ -132,16 +146,24 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
   }, { signal })
   canvas.addEventListener('pointermove', event => {
     if (!drag && !covered && scale !== 'full') {
-      const p = position(event)
-      const x = Math.floor(view.x + p.x * view.width), y = Math.floor(view.y + p.y * view.height)
-      art?.hover(cells.find(c => c.x === x && c.y === y && c.target_id))
+      const cell = pick(position(event))
+      art?.hover(cell?.target_id ? cell : undefined)
       return
     }
-    if (event.pointerId !== drag?.id || scale === 'full') return
+    if (event.pointerId !== drag?.id) return
     const p = position(event)
-    const dx = p.x - drag.point.x, dy = p.y - drag.point.y
-    if (Math.hypot(dx * screen.width, dy * screen.height) > 4) drag.moved = true
-    if (drag.moved) move({ x: drag.origin.x - dx * goal.width, y: drag.origin.y - dy * goal.height }, scale, true)
+    if (Math.hypot(p.x - drag.point.x, p.y - drag.point.y) > 4) drag.moved = true
+    if (!drag.moved) return
+    if (scale === 'full') {
+      const at = tileAt(view, p)
+      if (validPoint(map, at)) {
+        center = at
+        art?.frame(center)
+      }
+    } else {
+      const start = unproject(goal, drag.point), end = unproject(goal, p)
+      move({ x: drag.origin.x + start.x - end.x, y: drag.origin.y + start.y - end.y }, scale, true)
+    }
   }, { signal })
   canvas.addEventListener('pointerup', event => {
     if (drag?.id !== event.pointerId || covered) return
@@ -149,21 +171,25 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
     cancel()
     events.viewport(goal, scale)
     const p = position(event)
-    if (moved || Math.hypot((p.x - point.x) * screen.width, (p.y - point.y) * screen.height) > 4) return
-    const at = { x: Math.floor(view.x + p.x * view.width), y: Math.floor(view.y + p.y * view.height) }
-    if (!validPoint(map, at)) return
+    if (moved && scale === 'full') return move(center, 'near')
+    if (moved || Math.hypot(p.x - point.x, p.y - point.y) > 4) return
+    const at = tileAt(view, p)
     if (scale === 'full') {
-      const distance = (city: HudCity) => Math.hypot(
-        city.x + 0.5 - (view.x + p.x * view.width), city.y + 0.5 - (view.y + p.y * view.height))
+      const distance = (city: HudCity) => {
+        const pin = project(view, city)
+        return Math.hypot(pin.x - p.x, pin.y - p.y)
+      }
       const closest = cities.filter(city => city.status === 'on_map').sort((a, b) => distance(a) - distance(b))[0]
-      if (closest && distance(closest) <= Math.max(0.72, map.height / 36)) {
+      if (closest && distance(closest) <= 16) {
         clearTimeout(timer)
         void load(false, closest).catch(fail)
       } else locate(at, false)
       return
     }
-    const target = cells.find(cell => key(cell) === key(at))
-    art?.highlight(at)
+    const target = pick(p)
+    if (!target && !validPoint(map, at)) return
+    focus = target ?? at
+    art?.highlight(focus)
     if (target?.city_id || target?.target_id && Date.parse(target.expires_at!) > events.now()) {
       selection = target
       events.select(target)
@@ -201,9 +227,10 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
     const options = { alpha: false, stencil: true }
     const context = canvas.getContext('webgl2', options) ?? canvas.getContext('webgl', options)
     if (!context || !('getExtension' in context)) return fail()
+    const frames = await worldFrames(signal)
     const gl = new WebGLRenderer()
     try {
-      art = createWorldArt(canvas, layers, textures, map, cities)
+      art = createWorldArt(canvas, layers, textures, map, cities, frames)
       art.setMarches(marches)
       await gl.init({ canvas, ...screen, background: art.background, skipExtensionImports: true })
     } catch {
@@ -237,11 +264,12 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
       if (!cell) return events.changed()
       selection = cell
       art?.highlight(cell)
-      tick(performance.now())
+      if (!covered && !document.hidden) tick(performance.now())
       events.select(cell)
     },
     zoom: (mode: Scale) => move(center, mode),
     close() {
+      focus = undefined
       selection = undefined
       art?.highlight()
     },
@@ -257,7 +285,7 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
     expire(now: number) {
       if (document.hidden || !cells.some(cell => cell.expires_at && Date.parse(cell.expires_at) <= now)) return
       cells = cells.filter(cell => !cell.expires_at || Date.parse(cell.expires_at) > now)
-      art?.rebuild(cells, scale)
+      art?.rebuild(cells, scale, goal, center)
       reconcile()
       void load(true).catch(fail)
     },

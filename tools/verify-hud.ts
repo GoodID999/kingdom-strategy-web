@@ -267,7 +267,7 @@ try {
       await page.locator('.scenes button').first().click()
       await page.locator('.city canvas[data-state="ready"]').waitFor()
       await control(designerCopy.grant)
-      for (const [x,y,type] of [[742,385,'range'],[698,536,'seminary']] as const) {
+      for (const [x,y,type] of [[608,478,'range'],[521,132,'seminary']] as const) {
         await page.mouse.click(x,y)
         assert.equal((await submit('construct')).job.buildingType,type)
       }
@@ -275,11 +275,11 @@ try {
       await open(282,230,'政務廳')
       assert.equal((await submit('upgrade')).job.targetLevel,4)
       await control(designerCopy.forwardHour)
-      await open(523,512,'空地施工 · 避難所')
+      await open(775,490,'空地施工 · 避難所')
       assert.equal((await submit('construct')).job.buildingType,'shelter')
       await control(designerCopy.forwardHour)
       const shelter = async () => {
-        await page.mouse.click(523,512)
+        await page.mouse.click(775,490)
         await modal.locator('.shelter').waitFor()
       }
       await shelter()
@@ -370,7 +370,7 @@ try {
     assert.equal(hiredEvidence.balances.gold, 1000)
     console.log('recruitment', JSON.stringify({ day: roster.dayKey, bracket: roster.bracketId,
       count: roster.slots.length, hero: roster.slots[0], gold: hiredEvidence.balances.gold, audit: hiredEvidence.audit }))
-    await open(607, 436, '空地施工 · 步兵營地')
+    await open(485, 493, '空地施工 · 步兵營地')
     assert(await confirm.isDisabled())
     assert.match(await modal.innerText(), /需要政務廳 Lv.3/)
     await snap('requirements')
@@ -481,11 +481,11 @@ try {
     assert.equal((await submit('upgrade')).job.targetLevel, 3)
     await control(designerCopy.forwardHour)
     await idle()
-    await open(607, 436, '空地施工 · 步兵營地')
+    await open(485, 493, '空地施工 · 步兵營地')
     assert.equal((await submit('construct')).job.buildingType, 'barracks')
     await control(designerCopy.forwardFive)
     await idle()
-    await open(607, 436, '軍營')
+    await open(485, 493, '軍營')
     assert.equal(await modal.getByRole('tab').count(), 4)
     assert.match(await modal.getByRole('tab', { selected: true }).innerText(), /步兵/)
     const food = () => page.locator('.resources .ks-resource').last().getAttribute('title')

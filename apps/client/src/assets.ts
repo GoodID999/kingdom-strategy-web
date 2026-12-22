@@ -22,7 +22,7 @@ function validIconFrame({ x, y, size, width, height }: IconFrame) {
     x + size <= width && y + size <= height
 }
 
-export function validateManifest(data: Omit<typeof manifest, 'assets'> & { assets: readonly ManifestAsset[] }) {
+export function validateManifest(data: Omit<typeof manifest, 'assets' | 'worldMap'> & { assets: readonly ManifestAsset[] }) {
   if (data.schemaVersion !== 1 || data.collection !== 'morningstar-castle' ||
       data.artTier !== 'prototype' || !/^\d{4}-\d{2}-\d{2}$/.test(data.version) ||
       !Array.isArray(data.assets)) throw new Error('Invalid prototype manifest')
@@ -34,7 +34,7 @@ export function validateManifest(data: Omit<typeof manifest, 'assets'> & { asset
     const painted = id.startsWith('ui.')
     const validPath = painted
       ? /^\/assets\/ui\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.(png|webp)$/.test(path)
-      : /^\/assets\/prototype\/morningstar-castle\/[a-z0-9-]+\.(png|webp|json)$/.test(path)
+      : /^\/assets\/(?:prototype\/)?morningstar-castle\/[a-z0-9-]+\.(png|webp|json)$/.test(path)
     const previous = files.get(path)
     const sharedAtlas = frame && previous?.frame && previous.sha256 === sha256 && previous.bytes === bytes &&
       frame.width === previous.frame.width && frame.height === previous.frame.height
@@ -55,6 +55,16 @@ const paths = validateManifest(manifest)
 
 export function buildingArt(id: string) {
   return paths.get(id)?.url
+}
+
+export function resolveBuildingStageAsset(type: string, level: number, lookup = buildingArt) {
+  const stage = level >= 20 ? 'lv3' : level >= 10 ? 'lv2' : 'lv1'
+  const prefix = 'morningstar.building.' + type + '.'
+  function pair(id: string) {
+    const body = lookup(id), shadow = lookup(id + '.shadow')
+    if (body && shadow) return { id, body, shadow }
+  }
+  return { stage, art: pair(prefix + stage) ?? (stage === 'lv1' ? undefined : pair(prefix + 'lv1')) }
 }
 
 export function assetUrl(id: string) {

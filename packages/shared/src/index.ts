@@ -103,6 +103,7 @@ export interface WorldConfig {
     chunkWidth: number
     chunkHeight: number
     openRegions: readonly string[]
+    banned?: readonly { x: number, y: number }[]
     regions: readonly { id: string, x: number, y: number }[]
   }
 }

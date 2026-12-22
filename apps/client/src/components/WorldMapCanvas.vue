@@ -21,6 +21,7 @@ const emit = defineEmits<{
 }>()
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
 const state = ref<'ready' | 'loading' | 'webgl' | 'error'>('loading')
+const scale = ref<Scale>('near')
 const selection = shallowRef<WorldCell>()
 const queued = shallowRef<QuestTarget>()
 watch([queued,state], ([point,status]) => {
@@ -46,7 +47,10 @@ watch(canvas, async element => {
     if (element !== canvas.value) return
     scene = mountWorld(element, props.data, props.cities, props.home, {
       now: props.clock ?? (() => props.now),
-      viewport: (view, scale) => emit('viewport', view, scale),
+      viewport: (view, mode) => {
+        scale.value = mode
+        emit('viewport', view, mode)
+      },
       select: cell => { selection.value = cell },
       state: value => { state.value = value },
       changed: () => emit('notify', t.changed),
@@ -81,7 +85,7 @@ defineExpose({
       <KsButton @click="state = 'loading'">{{ zhTW.retry }}</KsButton>
     </div>
     <template v-else>
-      <canvas ref="canvas" :aria-label="t.control" :data-state="state" />
+      <canvas ref="canvas" :aria-label="t.control" :data-state="state" :data-scale="scale" />
       <p v-if="state !== 'ready'" class="world-status" role="status">{{ t[state] }}</p>
     </template>
     <FieldDetailModal v-if="selection?.target_id && selection.expires_at && reader && command && prepare && city"

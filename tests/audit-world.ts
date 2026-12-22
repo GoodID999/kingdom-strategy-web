@@ -4,6 +4,8 @@ import type { GameClock } from '@kingdom/shared'
 type Pool = ReturnType<typeof openConnections>['game']['pool']
 import { createAdmissions } from '../apps/server/src/admissions.ts'
 import { createApp } from '../apps/server/src/app.ts'
+import { createMarchService } from '../apps/server/src/marches.ts'
+import { createBattleService } from '../apps/server/src/combat/service.ts'
 import { activeConfig } from '../apps/server/src/balance.ts'
 import { openConnections, postgresOptions } from '../apps/server/src/connections.ts'
 import { migrate } from '../apps/server/src/migrations.ts'
@@ -20,7 +22,9 @@ export async function monitorWrites(pool: Pool) {
   await pool.query(`CREATE TABLE audit_writes (relation text, op text);
     CREATE FUNCTION count_write() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN INSERT INTO audit_writes VALUES (TG_TABLE_NAME,TG_OP); RETURN NULL; END $$`)
-  for (const table of ['assets','asset_ledger','resource_production','cities','city_buildings','city_jobs']) {
+  const { rows } = await pool.query<{ name: string }>(`SELECT quote_ident(tablename) AS name FROM pg_tables
+    WHERE schemaname=current_schema() AND tablename NOT IN ('audit_writes','schema_migrations')`)
+  for (const {name:table} of rows) {
     await pool.query('CREATE TRIGGER count_write AFTER INSERT OR UPDATE OR DELETE ON '+table+
       ' FOR EACH STATEMENT EXECUTE FUNCTION count_write()')
   }
@@ -40,6 +44,13 @@ export async function auditWorld(clock: GameClock, seed = 42, area = false) {
   const connections = openConnections(process.env,{ ...options,options: options.options+' -c search_path='+schema })
   const { pool,redis,connectRedis } = connections.game
   const app = createApp(clock,connections,undefined,undefined,seededDraw(seed))
+  const packets: {path:string,bytes:number,status:number}[] = []
+  app.addHook('onSend', async (request,reply,payload) => {
+    if (request.url.startsWith('/api/') && typeof payload === 'string') {
+      packets.push({path:request.routeOptions.url ?? 'unknown',bytes:Buffer.byteLength(payload),status:reply.statusCode})
+    }
+    return payload
+  })
   const admissions = createAdmissions(redis,clock)
   let ticket: string | undefined
   let created = false
@@ -98,7 +109,9 @@ export async function auditWorld(clock: GameClock, seed = 42, area = false) {
       await createSettlementService(pool,redis,clock,()=>[])({...owner,requestId:uuid()},
         {kind:'post',reasonCode:'AUDIT_INVITATIONS',changes:[{assetId,delta:2}]})
     }
-    return { url, pool, close, versions, uuid, invitations }
+    const advance = () => createMarchService(pool,redis,clock).advanceWorldByClock(worldId)
+    const fight = (battleId:string) => createBattleService(pool,redis,clock).advanceBattleSegments({worldId,battleId})
+    return { url, pool, close, versions, uuid, invitations, packets, advance, fight }
   } catch (error) {
     await close()
     throw error

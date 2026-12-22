@@ -9,7 +9,11 @@ import { app, start } from './city-fixture.ts'
 import { clock, fixture, pool, redis, uuid } from './database-fixture.ts'
 
 const routes: string[] = []
-app.addHook('onRoute', route => { if (route.method === 'POST') routes.push(route.url) })
+app.addHook('onRoute', route => {
+  for (const method of [route.method].flat()) {
+    if (['POST','PUT','PATCH','DELETE'].includes(method)) routes.push(method+' '+route.url)
+  }
+})
 let base: string
 beforeAll(async () => { base = await app.listen({ host: '127.0.0.1', port: 0 }) })
 
@@ -61,7 +65,7 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
     'offline/catch-up': {}, 'offline/delta': { sinceRevision: 0 }, 'session/check': {}, world: {},
     'world/aoi': { x: 0, y: 0, width: 1, height: 1 },
   }
-  expect(routes.sort()).toEqual(Object.keys(matrix).map(p => '/api/'+p).sort())
+  expect(routes.sort()).toEqual(Object.keys(matrix).map(p => 'POST /api/'+p).sort())
   for (const [route, fields] of Object.entries(matrix)) {
     const guest = route === 'guests', worker = route === 'internal/cities/hibernate', bind = route === 'guests/bind'
     const requestId = uuid(), expectedRevision = guest ? 0 : 1
@@ -85,6 +89,7 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
       for (const change of [{ requestId: undefined }, { expectedRevision: undefined }, { gold: 1 }, { expectedRevision: -1 }]) {
         await check(400,change)
       }
+      await check(400,{winnerSide:'attacker',loot:{gold:300}})
       if (ticket) await check(403,{},sessionId,'')
       if (!guest && !worker) await check(401,{},'')
       await check(ticket ? 403 : 401,{ worldId: uuid() })
@@ -113,6 +118,24 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
   }
   expect((await pool.query('SELECT 1 FROM domain_events WHERE world_id=$1',[worldId])).rowCount).toBe(2)
 }, 30000)
+
+it('S09 rejects malformed and out-of-bounds quantities before military settlement', async () => {
+  const f=await start()
+  const before=await pool.query('SELECT 1 FROM domain_events WHERE player_id=$1',[f.playerId])
+  for (const quantity of [-1,0,1.5,NaN,'NaN','1',2147483648]) {
+    for (const [path,body] of [
+      ['plaza/purchase-manpower',{quantity}],
+      ['training/enqueue',{quantity,unitId:'infantry'}],
+      ['formations/create',{heroId:null,troops:{infantry:quantity}}],
+    ] as const) {
+      const result=await f.send('cities/'+f.cityId+'/'+path,1,body)
+      if (path==='formations/create' && quantity===0) {
+        expect(result).toMatchObject({status:409,error:'FORMATION_EMPTY'})
+      } else expect(result.status,path+' '+quantity).toBe(400)
+    }
+  }
+  expect((await pool.query('SELECT 1 FROM domain_events WHERE player_id=$1',[f.playerId])).rowCount).toBe(before.rowCount)
+})
 
 it('S02 locks both directions on the same two cities in ascending order and conserves the ledger', async () => {
   const f = await fixture()

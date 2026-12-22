@@ -21,7 +21,7 @@ it('matches the camera, ordered anchors and actual image headers against both as
   expect(new Set(images.map(entry => entry.url)).size).toBe(17)
   for (const entry of images) expect(dimensions(cityFile(entry.url))).toEqual(entry.size)
   expect(city.buildings.map(b => [b.x, b.y])).toEqual([
-    [835, 231], [600, 257], [696, 290], [282, 292], [841, 296], [205, 433], [1101, 445], [747, 674],
+    [843, 206], [601, 255], [704, 271], [326, 278], [843, 292], [205, 420], [1081, 429], [747, 674],
   ])
   const files = manifest.assets.filter(file => file.id.startsWith('morningstar.') && !file.path.endsWith('.json'))
   expect(files).toHaveLength(26)

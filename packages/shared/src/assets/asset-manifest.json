@@ -172,5 +172,243 @@
       "bytes": 541174,
       "sha256": "e9550c2d623321d0a3fa7c3c80bf2ee17397be612da6d3a9045efa46438e1e73"
     }
-  ]
+  ],
+  "worldMap": {
+    "atlases": {
+      "world-w1": {
+        "scene": "world-map",
+        "artTier": "production",
+        "mipmap": false,
+        "width": 1024,
+        "height": 512,
+        "bytes": 234412,
+        "sha256": "3c7f85798d9f8c358d8ecb67062a11105b458e0663a232c7854e3c794fae6caf",
+        "vramMiB": 2,
+        "path": "/assets/world-map/world-w1-atlas.png",
+        "json": {
+          "path": "/assets/world-map/world-w1-atlas.json",
+          "bytes": 2772,
+          "sha256": "2a460b19d1df3f375ca25477cd6abc17cc9952122851c861640f5a23426c5279"
+        }
+      },
+      "world-w2": {
+        "scene": "world-map",
+        "artTier": "production",
+        "mipmap": false,
+        "width": 1024,
+        "height": 1024,
+        "bytes": 353567,
+        "sha256": "ec781d40c1a047d2f641da53fec73c582c15104217a918272b931baa045dd91f",
+        "vramMiB": 4,
+        "path": "/assets/world-map/world-w2-atlas.png",
+        "json": {
+          "path": "/assets/world-map/world-w2-atlas.json",
+          "bytes": 5295,
+          "sha256": "a5b7a832cb60a71a2d2bc994f3561cd66108ba1c4b0ea8ece82ed49232a53889"
+        }
+      },
+      "world-w3": {
+        "scene": "world-map",
+        "artTier": "production",
+        "mipmap": false,
+        "width": 1024,
+        "height": 1024,
+        "bytes": 299561,
+        "sha256": "e2d654e1ea80433c3f4e51ace7bdb967c4a1df71ccd4f10c99af09d8c36dfbdf",
+        "vramMiB": 4,
+        "path": "/assets/world-map/world-w3-atlas.png",
+        "json": {
+          "path": "/assets/world-map/world-w3-atlas.json",
+          "bytes": 5308,
+          "sha256": "2f962c144ec3039584b743a114806a97463b395fc464ba79e11c18238fd1d9f6"
+        }
+      },
+      "world-w4": {
+        "scene": "world-map",
+        "artTier": "production",
+        "mipmap": false,
+        "width": 1024,
+        "height": 512,
+        "bytes": 168361,
+        "sha256": "24a819e16452c26c3a4102995718fb97a3e24d6633a33fda991572b6e73d35fe",
+        "vramMiB": 2,
+        "path": "/assets/world-map/world-w4-atlas.png",
+        "json": {
+          "path": "/assets/world-map/world-w4-atlas.json",
+          "bytes": 5256,
+          "sha256": "5162919d39764a51c59a0ffd4c0d8a210b36ac47efde155c174a35fac4c41400"
+        }
+      }
+    },
+    "frames": {
+      "world.terrain.grass": {
+        "atlas": "world-w1",
+        "frame": "world.terrain.grass"
+      },
+      "world.terrain.forest-edge": {
+        "atlas": "world-w1",
+        "frame": "world.terrain.forest-edge"
+      },
+      "world.terrain.road": {
+        "atlas": "world-w1",
+        "frame": "world.terrain.road"
+      },
+      "world.terrain.mountain": {
+        "atlas": "world-w1",
+        "frame": "world.terrain.mountain"
+      },
+      "world.castle.lv1": {
+        "atlas": "world-w1",
+        "frame": "world.castle.lv1"
+      },
+      "world.castle.lv1.shadow": {
+        "atlas": "world-w1",
+        "frame": "world.castle.lv1.shadow"
+      },
+      "world.field.gold.lv1": {
+        "atlas": "world-w2",
+        "frame": "world.field.gold.lv1"
+      },
+      "world.field.gold.lv2": {
+        "atlas": "world-w2",
+        "frame": "world.field.gold.lv2"
+      },
+      "world.field.gold.lv3": {
+        "atlas": "world-w2",
+        "frame": "world.field.gold.lv3"
+      },
+      "world.field.wood.lv1": {
+        "atlas": "world-w2",
+        "frame": "world.field.wood.lv1"
+      },
+      "world.field.wood.lv2": {
+        "atlas": "world-w2",
+        "frame": "world.field.wood.lv2"
+      },
+      "world.field.wood.lv3": {
+        "atlas": "world-w2",
+        "frame": "world.field.wood.lv3"
+      },
+      "world.field.gold.lv1.shadow": {
+        "atlas": "world-w2",
+        "frame": "world.field.gold.lv1.shadow"
+      },
+      "world.field.gold.lv2.shadow": {
+        "atlas": "world-w2",
+        "frame": "world.field.gold.lv2.shadow"
+      },
+      "world.field.gold.lv3.shadow": {
+        "atlas": "world-w2",
+        "frame": "world.field.gold.lv3.shadow"
+      },
+      "world.field.wood.lv1.shadow": {
+        "atlas": "world-w2",
+        "frame": "world.field.wood.lv1.shadow"
+      },
+      "world.field.wood.lv2.shadow": {
+        "atlas": "world-w2",
+        "frame": "world.field.wood.lv2.shadow"
+      },
+      "world.field.wood.lv3.shadow": {
+        "atlas": "world-w2",
+        "frame": "world.field.wood.lv3.shadow"
+      },
+      "world.field.stone.lv1": {
+        "atlas": "world-w3",
+        "frame": "world.field.stone.lv1"
+      },
+      "world.field.stone.lv2": {
+        "atlas": "world-w3",
+        "frame": "world.field.stone.lv2"
+      },
+      "world.field.stone.lv3": {
+        "atlas": "world-w3",
+        "frame": "world.field.stone.lv3"
+      },
+      "world.field.iron.lv1": {
+        "atlas": "world-w3",
+        "frame": "world.field.iron.lv1"
+      },
+      "world.field.iron.lv2": {
+        "atlas": "world-w3",
+        "frame": "world.field.iron.lv2"
+      },
+      "world.field.iron.lv3": {
+        "atlas": "world-w3",
+        "frame": "world.field.iron.lv3"
+      },
+      "world.field.stone.lv1.shadow": {
+        "atlas": "world-w3",
+        "frame": "world.field.stone.lv1.shadow"
+      },
+      "world.field.stone.lv2.shadow": {
+        "atlas": "world-w3",
+        "frame": "world.field.stone.lv2.shadow"
+      },
+      "world.field.stone.lv3.shadow": {
+        "atlas": "world-w3",
+        "frame": "world.field.stone.lv3.shadow"
+      },
+      "world.field.iron.lv1.shadow": {
+        "atlas": "world-w3",
+        "frame": "world.field.iron.lv1.shadow"
+      },
+      "world.field.iron.lv2.shadow": {
+        "atlas": "world-w3",
+        "frame": "world.field.iron.lv2.shadow"
+      },
+      "world.field.iron.lv3.shadow": {
+        "atlas": "world-w3",
+        "frame": "world.field.iron.lv3.shadow"
+      },
+      "world.field.food.lv1": {
+        "atlas": "world-w4",
+        "frame": "world.field.food.lv1"
+      },
+      "world.field.food.lv2": {
+        "atlas": "world-w4",
+        "frame": "world.field.food.lv2"
+      },
+      "world.field.food.lv3": {
+        "atlas": "world-w4",
+        "frame": "world.field.food.lv3"
+      },
+      "world.field.food.lv1.shadow": {
+        "atlas": "world-w4",
+        "frame": "world.field.food.lv1.shadow"
+      },
+      "world.field.food.lv2.shadow": {
+        "atlas": "world-w4",
+        "frame": "world.field.food.lv2.shadow"
+      },
+      "world.field.food.lv3.shadow": {
+        "atlas": "world-w4",
+        "frame": "world.field.food.lv3.shadow"
+      },
+      "ui.icon.map-marker.castle": {
+        "atlas": "world-w4",
+        "frame": "ui.icon.map-marker.castle"
+      },
+      "ui.icon.map-marker.gold": {
+        "atlas": "world-w4",
+        "frame": "ui.icon.map-marker.gold"
+      },
+      "ui.icon.map-marker.wood": {
+        "atlas": "world-w4",
+        "frame": "ui.icon.map-marker.wood"
+      },
+      "ui.icon.map-marker.stone": {
+        "atlas": "world-w4",
+        "frame": "ui.icon.map-marker.stone"
+      },
+      "ui.icon.map-marker.iron": {
+        "atlas": "world-w4",
+        "frame": "ui.icon.map-marker.iron"
+      },
+      "ui.icon.map-marker.food": {
+        "atlas": "world-w4",
+        "frame": "ui.icon.map-marker.food"
+      }
+    }
+  }
 }

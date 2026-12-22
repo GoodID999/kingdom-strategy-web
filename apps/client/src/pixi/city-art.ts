@@ -1,4 +1,6 @@
-import { Sprite, type Texture } from 'pixi.js'
+import { Graphics, Sprite, type Texture } from 'pixi.js'
+import { resolveBuildingStageAsset } from '../assets'
+import { cityPlot, wallPlot } from './city-layout'
 import { paintSite } from './site-art'
 import { interpolate } from '../i18n/interpolate'
 import { formatDuration } from '../display-format'
@@ -17,107 +19,124 @@ function sprite(texture: Texture, rect: Rect) {
   return item
 }
 
+function wallPlan(layer: Layers['roads'], color: string) {
+  const outline = layer.addChild(new Graphics())
+  const points = [[812, 590], [761, 610], [680, 648], [534, 671], [400, 660], [288, 677],
+    [156, 635], [100, 555], [128, 450], [132, 346], [110, 243], [165, 166], [273, 113],
+    [397, 97], [488, 118], [588, 105], [712, 138], [756, 193], [780, 335],
+    [848, 425], [856, 510], [812, 590]] as const
+  for (let i = 1; i < points.length; i++) {
+    const [x, y] = points[i - 1]!, [u, v] = points[i]!
+    const steps = Math.ceil(Math.hypot(u - x, v - y) / 10)
+    const dx = (u - x) / steps, dy = (v - y) / steps
+    for (let j = 0; j < steps; j++) {
+      outline.moveTo(x + j * dx, y + j * dy).lineTo(x + (j + .55) * dx, y + (j + .55) * dy)
+    }
+  }
+  outline.stroke({ color, width: 1.5, alpha: .85 })
+}
+
 export function buildCitySprites(layers: Layers, textures: SceneTextures,
   parts: { building: Building, body: Texture, shadow: Texture }[]) {
   const styles = getComputedStyle(document.documentElement)
   const token = (name: string) => styles.getPropertyValue('--ks-' + name).trim()
-  const gold = token('gold-bright')
-  const font = token('font-body')
-  const targets: { building: Plot, label: Rect, plaque?: Sprite }[] = parts.map(({ building, body, shadow }) => {
-    layers.roads.addChild(sprite(shadow, building.shadow.rect))
-    const item = layers.buildings.addChild(sprite(body, building.body.rect))
-    item.label = building.id
-    item.zIndex = building.y
-
-    const name = zhTW.buildings[building.id]
-    const level = interpolate(hudCopy.level, { level: building.level })
-    const width = 44 + name.length * 12
-    const label = { x: building.x - width / 2, y: building.y + 2, width, height: 22 }
-    const plaque = textures.paint(1, width * 2, label.height * 2, ctx => {
-      ctx.scale(2, 2)
-      ctx.beginPath()
-      ctx.moveTo(4, 0.5)
-      ctx.lineTo(width - 4, 0.5)
-      ctx.lineTo(width - 0.5, 4)
-      ctx.lineTo(width - 0.5, 18)
-      ctx.lineTo(width - 4, 21.5)
-      ctx.lineTo(4, 21.5)
-      ctx.lineTo(0.5, 18)
-      ctx.lineTo(0.5, 4)
-      ctx.closePath()
-      ctx.fillStyle = token('bg-hud-glass')
-      ctx.fill()
-      ctx.strokeStyle = token('gold-primary')
-      ctx.stroke()
-      ctx.textBaseline = 'middle'
-      ctx.font = 'bold 12px ' + font
-      ctx.fillStyle = token('text-primary')
-      ctx.fillText(name, 8, 11.5)
-      ctx.fillStyle = gold
-      ctx.font = 'bold 11px ' + font
-      ctx.fillText(level, width - 32, 11.5)
-    })
-    return { building, label, plaque: layers.labels.addChild(sprite(plaque, label)) }
-  })
-
-  // Additional fixed plots share the opening camera's pixel coordinate system.
-  const anchors: Record<string, [number, number]> = {
-    plaza: [470, 360], 'house.02': [190, 515], 'house.03': [310, 509],
-    'house.04': [315, 599], 'house.05': [435, 602], barracks: [607, 457],
-    range: [742, 405], stable: [902, 427], tower: [1030, 321], shelter: [523, 532],
-    seminary: [698, 556], arena: [862, 550],
-  }
-  const marks: Sprite[] = []
+  const gold = token('gold-bright'), font = token('font-body')
+  const targets: { building: Plot, bounds: Rect }[] = []
   const countdowns: ((at: number) => void)[] = []
+  const temporary: Texture[] = []
+  const decoded = new Map<string, Promise<Texture>>()
+  function image(url: string) {
+    if (!decoded.has(url)) decoded.set(url, textures.image(1, { url }))
+    return decoded.get(url)!
+  }
+
+  function label(plot: ReturnType<typeof cityPlot>, text: string, color: string, job?: HudCity['queues']['construction'][number]) {
+    const w = Math.min(plot.label.width, Math.max(78, text.length * 12 + 16))
+    const plate = textures.paint(1, w * 2, 48, ctx => {
+      ctx.scale(2, 2)
+      const paint = (seconds?: number) => {
+        ctx.clearRect(0, 0, w, 24)
+        ctx.fillStyle = token('bg-hud-glass')
+        ctx.beginPath()
+        ctx.roundRect(.5, .5, w - 1, 23, 4)
+        ctx.fill()
+        ctx.strokeStyle = token(job ? 'gold-primary' : 'gold-muted')
+        ctx.stroke()
+        ctx.font = 'bold 12px ' + font
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillStyle = color
+        if (!job || seconds === undefined) return ctx.fillText(text, w / 2, 12, w - 8)
+        const clock = formatDuration(seconds, (days, time) => interpolate(zhTW.ui.durationDays, { days, time }))
+        ctx.fillText(clock, w / 2, 10, w - 8)
+        const fraction = Math.max(0, 1 - seconds * 1000 / Math.max(1, job.endsAt - job.startedAt))
+        ctx.fillRect(4, 18, (w - 8) * fraction, 3)
+      }
+      paint()
+      if (job) {
+        let last = -1
+        countdowns.push(at => {
+          const seconds = remainingSeconds(job.endsAt, at)
+          if (seconds === last) return
+          last = seconds
+          paint(seconds)
+          plate.source.update()
+        })
+      }
+    })
+    temporary.push(plate)
+    layers.labels.addChild(sprite(plate, { ...plot.label, x: plot.x - w / 2, width: w }))
+  }
+
+  const opening = parts.map(({ building }) => ({
+    slotId: building.slotId, type: building.id.split('.')[2] as keyof typeof buildingCopy.names,
+    current: { level: building.level }, target: undefined,
+  }))
   let signature = ''
   function sync(city: HudCity) {
-    const sites = city.sites ?? []
+    const sites = city.sites?.length ? city.sites : opening
     const busy = new Map(city.queues.construction.map(j => [j.slotId, j]))
     const key = sites.map(s => [s.slotId, s.current?.level, busy.get(s.slotId)?.id].join(':')).join()
     if (signature === key) return
     signature = key
     countdowns.length = 0
-    targets.splice(parts.length)
-    for (const mark of marks.splice(0)) mark.destroy({ texture: true, textureSource: true })
-    for (const part of targets) part.plaque!.visible = true
+    targets.length = 0
+    for (const layer of [layers.buildings, layers.roads, layers.labels]) {
+      for (const child of layer.removeChildren()) child.destroy()
+    }
+    for (const texture of temporary.splice(0)) texture.destroy(true)
+    const level = (type: string) => sites.find(s => s.type === type)?.current?.level ?? 0
     for (const site of sites) {
-      const working = busy.get(site.slotId)
+      const { slotId, type } = site
+      const plot = cityPlot(slotId)
+      const working = busy.get(slotId)
       const built = site.current?.level
-      const base = targets.find(t => t.building.slotId === site.slotId)
       const vacant = !built && !working
-      const ready = (site.target?.hallRequired ?? 0) <= (sites.find(s => s.type === 'town-hall')?.current?.level ?? 0)
-        && (site.target?.plazaRequired ?? 0) <= (sites.find(s => s.type === 'plaza')?.current?.level ?? 0)
-      const labelText = buildingCopy.names[site.type] + ' ' + (working ? buildingCopy.working :
-        built ? interpolate(hudCopy.level, { level: built }) : site.type === 'house' ? site.slotId.slice(-2) : buildingCopy.site)
-      const w = Math.max(82, labelText.length * 12 + (working ? 86 : 14))
-      let x: number, y: number
-      if (base) {
-        if (!working && built === 1) continue
-        base.plaque!.visible = false
-        x = base.building.body.rect.x + base.building.body.rect.width / 2
-        y = base.label.y - 2
+      const ready = (site.target?.hallRequired ?? 0) <= level('town-hall') &&
+        (site.target?.plazaRequired ?? 0) <= level('plaza')
+      const part = parts.find(p => p.building.slotId === slotId)
+      const { width, height } = plot.body
+      const art = resolveBuildingStageAsset(type, built ?? 1).art
+      let body: Sprite
+      let shadow: Sprite | undefined
+      if (part) {
+        shadow = layers.roads.addChild(sprite(part.shadow, part.building.shadow.rect))
+        body = sprite(part.body, part.building.body.rect)
       } else {
-        const point = anchors[site.type === 'house' ? 'house.' + site.slotId.slice(-2) : site.type]
-        if (!point) continue
-        x = point[0]
-        y = point[1]
-        const wide = site.type === 'plaza' || site.type === 'arena'
-        const width = wide ? 112 : 64, height = wide ? 84 : 53
-        const rect = { x: x - width / 2, y: y - height, width, height }
-        const art = textures.paint(1, width * 2, height * 2, ctx => {
+        const fallback = textures.paint(1, width * 2, height * 2, ctx => {
           ctx.scale(2, 2)
-          const cx = width / 2, cy = height * .72
           if (vacant) ctx.filter = 'grayscale(1)'
-          if (site.type === 'house') {
+          if (type === 'house') {
             const house = parts.find(p => p.building.id === 'morningstar.building.house.lv1')!
-            ctx.drawImage(house.body.source.resource, 6, 9, 52, 43)
-          } else paintSite(ctx, site.type, width, height)
+            ctx.drawImage(house.body.source.resource, (width - 53) / 2, height - 44, 53, 44)
+          } else paintSite(ctx, type, width, height)
           ctx.filter = 'none'
+          const cx = width / 2
           if (working) {
             ctx.fillStyle = token('gold-primary')
-            for (const px of [cx - 17, cx + 14]) ctx.fillRect(px, cy - 29, 3, 34)
-            ctx.fillRect(cx - 20, cy - 25, 40, 3)
-            ctx.fillRect(cx - 20, cy - 8, 40, 3)
+            for (const px of [cx - 17, cx + 14]) ctx.fillRect(px, height - 39, 3, 34)
+            ctx.fillRect(cx - 20, height - 35, 40, 3)
+            ctx.fillRect(cx - 20, height - 18, 40, 3)
           } else if (vacant && ready) {
             ctx.beginPath()
             ctx.moveTo(cx - 6, 1)
@@ -129,53 +148,42 @@ export function buildCitySprites(layers: Layers, textures: SceneTextures,
             ctx.stroke()
           }
         })
-        const body = layers.buildings.addChild(sprite(art, rect))
-        body.zIndex = y
-        body.alpha = vacant && !ready ? .55 : 1
-        marks.push(body)
-        targets.push({ building: { slotId: site.slotId, body: { rect } },
-          label: { x: x - w / 2, y: y + 2, width: w, height: 22 } })
+        temporary.push(fallback)
+        body = sprite(fallback, plot.body)
       }
-      // Repaint the same small canvas once per displayed second. Keep the hit area and texture stable.
-      const paint = (ctx: CanvasRenderingContext2D, seconds?: number) => {
-        ctx.clearRect(0, 0, w, 22)
-        ctx.fillStyle = token('bg-hud-glass')
-        ctx.fillRect(0, 0, w, 22)
-        ctx.strokeStyle = token(working ? 'gold-primary' : 'gold-muted')
-        ctx.strokeRect(.5, .5, w - 1, 21)
-        ctx.font = 'bold 12px ' + font
-        ctx.textAlign = 'center'
-        ctx.textBaseline = 'middle'
-        ctx.fillStyle = working ? gold : token(vacant && ready ? 'success-text' : 'text-primary')
-        ctx.fillText(labelText, working ? (w - 70) / 2 : w / 2, working ? 9 : 11)
-        if (working && seconds !== undefined) {
-          const text = formatDuration(seconds, (days, time) => interpolate(zhTW.ui.durationDays, { days, time }))
-          ctx.fillText(text, w - 37, 9)
-          const duration = working.endsAt - working.startedAt
-          const fraction = Math.max(0, 1 - seconds * 1000 / Math.max(1, duration))
-          ctx.fillStyle = token('bg-obsidian')
-          ctx.fillRect(4, 16, w - 8, 4)
-          ctx.fillStyle = gold
-          ctx.fillRect(4, 16, (w - 8) * fraction, 4)
-        }
+      body.label = slotId
+      body.zIndex = plot.y
+      body.alpha = vacant && !ready ? .55 : 1
+      layers.buildings.addChild(body)
+      // Swap the pair together. Late responses cannot change a different city or stage.
+      if (built && art && art.id !== part?.building.id) {
+        void Promise.all([image(art.body), image(art.shadow)]).then(([front, ground]) => {
+          if (body.destroyed || textures.signal.aborted) return
+          const ratio = Math.min(.5, width / front.width, height / front.height, width / ground.width)
+          body.texture = front
+          body.scale.set(ratio)
+          body.position.set(plot.x - body.width / 2, plot.y - body.height)
+          shadow?.destroy()
+          const shade = layers.roads.addChild(new Sprite(ground))
+          shade.scale.set(ratio)
+          shade.position.set(plot.x - shade.width / 2, plot.y - shade.height / 2)
+        }).catch(() => { decoded.delete(art.body); decoded.delete(art.shadow) })
       }
-      const plate = textures.paint(1, w * 2, 44, ctx => {
-        ctx.scale(2, 2)
-        paint(ctx)
-        if (working) {
-          let last = -1
-          countdowns.push(at => {
-            const seconds = remainingSeconds(working.endsAt, at)
-            if (seconds === last) return
-            last = seconds
-            paint(ctx, seconds)
-            plate.source.update()
-          })
-        }
-      })
-      const label = { x: x - w / 2, y: y + 2, width: w, height: 22 }
-      if (base) base.label = label
-      marks.push(layers.labels.addChild(sprite(plate, label)))
+      targets.push({ building: part?.building ?? { slotId, body: { rect: plot.body } }, bounds: plot.bounds })
+      const text = buildingCopy.names[type] + ' ' + (working ? buildingCopy.working :
+        built ? interpolate(hudCopy.level, { level: built }) : type === 'house' ? slotId.slice(-2) : buildingCopy.site)
+      label(plot, text, working ? gold : token(vacant && ready ? 'success-text' : 'text-primary'), working)
+    }
+    if (level('town-hall') >= 3) {
+      wallPlan(layers.roads, gold)
+      const { x, y } = wallPlot
+      const gate = layers.buildings.addChild(new Graphics())
+      gate.zIndex = y
+      gate.circle(x, y - 16, 14).fill(token('bg-obsidian')).stroke({ color: gold, width: 1.5 })
+        .moveTo(x - 7, y - 16).lineTo(x + 7, y - 16).moveTo(x, y - 23).lineTo(x, y - 9)
+        .stroke({ color: gold, width: 2 })
+      label(wallPlot, zhTW.innerCity.wall, gold)
+      targets.push({ building: { slotId: wallPlot.slotId, body: { rect: wallPlot.body } }, bounds: wallPlot.bounds })
     }
   }
 

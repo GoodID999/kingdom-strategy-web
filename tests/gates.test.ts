@@ -43,10 +43,32 @@ it('isolates the 55 WO-018 PNGs from sequence frames and the discarded field inb
   expect(files.filter(name=>/(^|[\\/])(frames|08-pc-wood-battle-inbox\.png)($|[\\/])/i.test(name))).toEqual([])
 })
 
-it('locks the WO-018 reference directory to the 114 approved PNG and SVG files and their recorded digests', async () => {
+it('locks the WO-019 reference directory to the 136 approved PNG and SVG files and their recorded digests', async () => {
   const root = 'docs/ui-references'
   const expected = [
     'README.md',
+    'scenes/castle-layout-three-stages.png',
+    'scenes/castle-stage3-warehouse.png',
+    'scenes/castle-stage3-military-map.png',
+    'scenes/castle-stage3-military-spacing.png',
+    'scenes/castle-stage3-plaza.png',
+    'scenes/castle-stage3-market.png',
+    'scenes/castle-stage3-monastery.png',
+    'scenes/castle-stage3-academy.png',
+    'scenes/castle-stage3-arena.png',
+    'scenes/castle-stage3-housing.png',
+    'scenes/castle-stage3-refuge.png',
+    'scenes/castle-stage3-wall.png',
+    'scenes/castle-stage3-quarry.png',
+    'scenes/castle-stage3-spy-tower.png',
+    'scenes/castle-stage3-resources-review.png',
+    'scenes/castle-stage3-resources-growth.png',
+    'scenes/castle-stage3-wall-unlock.png',
+    'scenes/world-resource-fields-three-stages.png',
+    'scenes/world-resource-stage3-stock.png',
+    'scenes/world-near-castle-junction.png',
+    'scenes/world-regional-map.png',
+    'scenes/world-overview-map.png',
     'modals/gold-field-public-details.png',
     'modals/gold-field-attack-dispatch.png',
     'modals/wood-field-attack-template.png',
@@ -162,7 +184,7 @@ it('locks the WO-018 reference directory to the 114 approved PNG and SVG files a
   const readme = await readFile(join(root, 'README.md'), 'utf8')
   expect(readme).toContain('WO-006B')
   const rows = readme.split('\n').filter(line => line.startsWith('| ['))
-  expect(rows).toHaveLength(114)
+  expect(rows).toHaveLength(136)
   expect(readme).not.toContain('08-pc-wood-battle-inbox.png')
   expect(readme).toContain('WO-013')
   expect(readme).not.toContain('frames/')
@@ -175,7 +197,7 @@ it('locks the WO-018 reference directory to the 114 approved PNG and SVG files a
   // Pin destination, approved source and digest independently of the descriptive text.
   const approved = rows.map(line => line.split(' | ').slice(0, 3).join(' | ')).sort().join('\n')
   expect(createHash('sha256').update(approved).digest('hex'))
-    .toBe('664a1133382ea2280938dcdc15122eef2ec316d802155a92145e27606760a86b')
+    .toBe('c63a95dd242245a1a351f7853cc73a6aff974e94a6c1ed9cc62fb2a313aadc8f')
   for (const file of expected.filter(path => path !== 'README.md')) {
     const bytes = await readFile(join(root, file))
     if (file.endsWith('.svg')) expect(bytes.toString('utf8')).toContain('<svg')

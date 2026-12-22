@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 import { chromium, type Page } from 'playwright-core'
 import { ManualGameClock } from '../apps/server/src/game-time.ts'
@@ -14,12 +15,12 @@ export async function runCase(id: string, work: (s: {
   wake: (ms: number) => Promise<void>, nav: (name: 'heroes'|'army'|'quests') => Promise<void>,
   close: () => Promise<void>, capture: (step: string) => Promise<void>, record: (step: string,data: object) => void,
   begin: () => Promise<void>
-}) => Promise<void>, live = false, seed = 42, opening = '2026-12-17T16:00:00Z', area = false) {
+}) => Promise<void>, live = false, seed = 42, opening = '2026-12-17T16:00:00Z', area = false, output = area ? '.cache/wo-019' : '.cache/wo-014') {
   const system = new SystemGameClock()
   const time = new ManualGameClock(new Date(opening))
   const start = system.now().getTime()
   const now = () => new Date(time.now().getTime()+(live ? system.now().getTime()-start : 0))
-  const dir = resolve(area ? '.cache/wo-018' : '.cache/wo-014',id)
+  const dir = resolve(output,id)
   mkdirSync(dir,{recursive:true})
   const world = await auditWorld({now},seed,area)
   try {
@@ -63,11 +64,15 @@ export async function runCase(id: string, work: (s: {
         await modal.waitFor({state:'hidden'})
       }
       async function capture(step: string) {
-        await page.screenshot({ path: resolve(dir,step+'.png') })
+        const png = await page.screenshot({ path: resolve(dir,step+'.png') })
+        assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[1440,810])
+        record('screen',{file:step+'.png',sha256:createHash('sha256').update(png).digest('hex')})
       }
       try {
         await work({page,world,dir,time,wake,nav,close,capture,record,begin})
         assert.deepEqual(failures,[])
+        const largest = world.packets.reduce((a,b)=>a.bytes>b.bytes?a:b,{path:'',bytes:0,status:0})
+        record('traffic',{largest,count:world.packets.length,packets:world.packets})
         record('complete',{failures})
       } catch (error) {
         await capture('failed').catch(()=>{})

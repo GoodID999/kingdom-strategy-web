@@ -44,7 +44,8 @@ it('starts a scoped guest, loads bounded chunks, restores HUD, settles once and 
     expect(first.cities[0]).toMatchObject({ isCapital: true, x: 18, y: 14 })
     expect(first.data.map).toMatchObject({ width: 64, height: 48, openRegions: ['A', 'B', 'C'] })
     expect(first.data.map.regions).toHaveLength(3)
-    expect(first.data.count).toBe(6)
+    // The 128x64 diamond viewport spans more chunks than the former square grid.
+    expect(first.data.count).toBe(10)
     expect(storage.getItem()).not.toContain(ticket)
     expect(calls[0]?.path).toBe('/api/guests')
     expect(calls.at(-1)?.path).toBe('/api/offline/delta')

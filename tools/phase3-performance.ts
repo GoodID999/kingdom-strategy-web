@@ -95,7 +95,7 @@ await runCase('P03',async ({page,world,begin,nav,close,record,capture,wake})=>{
     SELECT $1,world_id,origin_world_id,player_id,city_id,'morningstar.shelter.01','shelter',
       'morningstar.building.shelter.lv1',1,updated_at FROM cities`,[world.uuid()])
   await wake(0)
-  await page.mouse.click(523,512)
+  await page.mouse.click(775,490)
   await modal.locator('.shelter').waitFor()
   await pause('shelter')
   for (let round=1;round<=3;round++) {

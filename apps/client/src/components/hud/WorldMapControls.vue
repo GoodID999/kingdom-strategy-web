@@ -2,7 +2,8 @@
 import { computed, ref, watch } from 'vue'
 import { hudCopy as t, mapCopy as m } from '../../i18n/zh-TW'
 import { interpolate } from '../../i18n/interpolate'
-import { clip, regionRect, validPoint, type MapConfig, type Point, type Scale } from '../../pixi/world-map-model'
+import { viewportCorners } from '../../pixi/projection'
+import { regionRect, validPoint, type MapConfig, type Point, type Scale } from '../../pixi/world-map-model'
 import type { Rect } from '../../pixi/asset-loader'
 import KsButton from '../ui/KsButton.vue'
 import KsPanel from '../ui/KsPanel.vue'
@@ -12,6 +13,7 @@ import { cityCoordinates, type HudCity } from './hud-model'
 const props = defineProps<{ city: HudCity, cities: readonly HudCity[], map: MapConfig, view: Rect, scale: Scale }>()
 const emit = defineEmits<{ locate: [at: Point, jump: boolean], zoom: [scale: Scale], notify: [message: string] }>()
 const scaleIcon = { near: 'zoomIn', region: 'zoomOut', full: 'fullView' } as const
+const windowPoints = computed(() => viewportCorners(props.view).map(p => [p.x + .5, p.y + .5].join(',')).join(' '))
 const pins = computed(() => props.cities.filter(c => c.status === 'on_map'))
 const regions = computed(() => props.map.regions.filter(r => props.map.openRegions.includes(r.id)))
 const x = ref(''), y = ref('')
@@ -64,7 +66,9 @@ function navigate(event: globalThis.PointerEvent) {
     <div class="minimap" :data-scale="scale" :title="m.mini + ' · ' + cityCoordinates(city)"
       @pointerdown.prevent="navigate" @pointermove="navigate">
       <span v-for="area in regions" :key="[area.id, area.x, area.y].join()" class="region" :style="style(regionRect(map, area))" />
-      <span class="map-window" :style="style(clip(map, view))" />
+      <svg class="map-window" :viewBox="[0,0,map.width,map.height].join(' ')" preserveAspectRatio="none" aria-hidden="true">
+        <polygon :points="windowPoints" vector-effect="non-scaling-stroke" />
+      </svg>
       <span v-for="pin in pins" :key="pin.id" class="map-center" :class="{ capital: pin.isCapital }" :style="style(pin)" />
     </div>
     <form class="coordinates ks-numeric" @submit.prevent="locate">
@@ -119,5 +123,6 @@ function navigate(event: globalThis.PointerEvent) {
 .region { background: var(--ks-map-pine); border: var(--ks-hud-frame); opacity: .74 }
 .map-center { transform: translate(-50%, -50%); width: 5px; height: 5px; border-radius: 50%; background: var(--ks-info-text) }
 .capital { background: var(--ks-gold-bright); width: 7px; height: 7px; box-shadow: var(--ks-hud-highlight) }
-.map-window { border: var(--ks-hud-rim); background: var(--ks-gold-glow); min-width: 2px; min-height: 2px }
+.map-window { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
+.map-window polygon { stroke: var(--ks-gold-primary); fill: var(--ks-gold-glow) }
 </style>

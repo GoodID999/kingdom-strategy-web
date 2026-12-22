@@ -3,7 +3,7 @@ import { computed, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'v
 import type { BuildingAction, BuildingSite } from '@kingdom/shared'
 import { GameError } from '../../api/game-client'
 import { paintSite } from '../../pixi/site-art'
-import { buildingArt } from '../../assets'
+import { resolveBuildingStageAsset } from '../../assets'
 import { formatFullNumber as number } from '../../display-format'
 import { interpolate } from '../../i18n/interpolate'
 import { buildingCopy as t, militaryCopy, hudCopy as hud, zhTW } from '../../i18n/zh-TW'
@@ -24,7 +24,7 @@ const job = computed(() => props.city.queues.construction.find(j => j.slotId ===
 const empty = computed(() => !props.site.current && !job.value)
 const target = computed(() => props.site.target)
 const level = (n: number) => interpolate(t.level, { level: n })
-const preview = computed(() => buildingArt(props.site.assetId))
+const preview = computed(() => resolveBuildingStageAsset(props.site.type, props.site.current?.level ?? 1).art?.body)
 const miniature = useTemplateRef<HTMLCanvasElement>('miniature')
 watchEffect(() => {
   const element = miniature.value

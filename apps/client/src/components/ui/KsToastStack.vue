@@ -60,3 +60,14 @@ p { overflow-wrap: anywhere }
 .ks-toast[data-tone="warning"] { --ks-toast-color: var(--ks-warning-text) }
 .ks-toast[data-tone="danger"] { --ks-toast-color: var(--ks-danger-text) }
 </style>
+
+<style>
+/* Both the dialog and the notification region are teleported to the body. */
+@media (min-width: 1320px) {
+  body:has(.ks-modal-scrim) .ks-toasts[role="status"] {
+    inset: 50% 12px auto auto;
+    transform: translateY(-50%);
+    inline-size: min(304px, calc((100vw - 976px) / 2 - 24px));
+  }
+}
+</style>

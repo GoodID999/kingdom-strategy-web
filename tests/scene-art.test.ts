@@ -1,0 +1,257 @@
+import { createHash } from 'node:crypto'
+import { readdir, readFile } from 'node:fs/promises'
+import { Assets, Graphics, Sprite } from 'pixi.js'
+import { expect, it, vi } from 'vitest'
+import type { BuildingSite, MarchState, WorldCell } from '@kingdom/shared'
+import manifest from '@kingdom/shared/asset-manifest.json'
+import { buildingArt, resolveBuildingStageAsset } from '../apps/client/src/assets.ts'
+import { loadScene, SceneTextures, worldFrames, type Rect } from '../apps/client/src/pixi/asset-loader.ts'
+import { activeConfig } from '../apps/server/src/balance.ts'
+import { createHudPreview } from '../apps/client/src/components/hud/hud-model.ts'
+import { buildCitySprites } from '../apps/client/src/pixi/city-art.ts'
+import { cityPlots, wallPlot } from '../apps/client/src/pixi/city-layout.ts'
+import { marchRoute } from '../apps/client/src/pixi/march-motion.ts'
+import { project, tileAt, tileWidth, unproject } from '../apps/client/src/pixi/projection.ts'
+import { createCityStage, createWorldStage } from '../apps/client/src/pixi/render-lifecycle.ts'
+import { createWorldArt, terrainAt } from '../apps/client/src/pixi/world-map-art.ts'
+import { camera, pages, previewMap } from '../apps/client/src/pixi/world-map-model.ts'
+import { dimensions, installCityHost, mockCityCanvas } from './city-host.ts'
+
+const { frames, atlases } = manifest.worldMap
+const sha = (value: Buffer | string) => createHash('sha256').update(value).digest('hex')
+const root = 'apps/client/public'
+const kinds = ['gold','wood','stone','iron','food']
+
+it('preserves every original Morningstar entry and the lookup contract', () => {
+  const original = manifest.assets.filter(a => a.id.startsWith('morningstar.'))
+  expect(original).toHaveLength(28)
+  expect(sha(JSON.stringify(original))).toBe('fff6bdaed8def2b97e46ec2918c0246a95afe11af25f9e59879765d948a01d7b')
+  for (const file of original) expect(buildingArt(file.id)).toBe(file.path + '?hash=' + file.sha256.slice(0, 12))
+})
+
+it('verifies four RGBA8 pages, both digests per page, 42 anchored frames and 12 MiB with mipmaps off', async () => {
+  expect(Object.keys(atlases)).toEqual(['world-w1','world-w2','world-w3','world-w4'])
+  const files: string[] = [], index: Record<string, { atlas: string, frame: string }> = {}
+  let total = 0
+  for (const [atlas, page] of Object.entries(atlases)) {
+    expect(page).toMatchObject({ scene: 'world-map', artTier: 'production', mipmap: false })
+    for (const file of [page, page.json]) {
+      const content = await readFile(root + file.path)
+      expect(sha(content)).toBe(file.sha256)
+      expect(content.length).toBe(file.bytes)
+      files.push(file.path.split('/').at(-1)!)
+    }
+    const image = await readFile(root + page.path)
+    expect(image.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a')
+    const [w,h] = dimensions(image)
+    expect([w,h]).toEqual([page.width,page.height])
+    expect(Math.max(w,h)).toBeLessThanOrEqual(2048)
+    expect(w*h*4 / 1024 ** 2).toBe(page.vramMiB)
+    total += page.vramMiB
+    const sheet = JSON.parse(await readFile(root + page.json.path,'utf8'))
+    expect(sheet.meta).toMatchObject({ size: { w,h }, image: page.path.split('/').at(-1), mipmap: false, format: 'RGBA8888' })
+    for (const frame of Object.keys(sheet.frames)) {
+      expect(index[frame]).toBeUndefined()
+      const { frame: rect, anchor } = sheet.frames[frame]
+      expect(rect.x >= 0 && rect.y >= 0 && rect.x + rect.w <= w && rect.y + rect.h <= h).toBe(true)
+      expect(anchor.x >= 0 && anchor.x <= 1 && anchor.y >= 0 && anchor.y <= 1).toBe(true)
+      index[frame] = { atlas,frame }
+    }
+  }
+  expect(total).toBe(12)
+  expect((await readdir(root + '/assets/world-map')).sort()).toEqual(files.sort())
+  expect(index).toEqual(frames)
+  expect(Object.keys(index)).toHaveLength(42)
+})
+
+it('pins the 17 approved city source numbers and five world views without process drafts', async () => {
+  const rows = (await readFile('docs/ui-references/README.md','utf8')).split('\n')
+    .filter(row=>row.startsWith('| [') && row.includes('WO-019'))
+  expect(rows).toHaveLength(22)
+  expect(rows.every(row=>row.includes('](scenes/') && row.includes('.png)'))).toBe(true)
+  expect(rows.flatMap(row=>row.match(/city-building-style-a-v2\/(\d+)-/)?.slice(1) ?? []))
+    .toEqual('05 10 23 25 34 39 41 49 51 60 62 68 74 75 76 78 80'.split(' '))
+  expect(rows.filter(row=>row.includes('](scenes/world-'))).toHaveLength(5)
+})
+
+const home = { x: 18, y: 24 }
+
+it('projects 2:1 tile centres, clicks, drag offsets, AOI corners and marching endpoints through one camera', () => {
+  const m: MarchState = { marchId:'m', formationId:'a', cityId:'c', expectedTargetId:'t',
+    originX:18, originY:24, targetX:22, targetY:26, departedAt:new Date(1000).toISOString(),
+    arrivesAt:new Date(11000).toISOString(), status:'marching_outbound', battleDeadline:null }
+  const near = camera(previewMap,home,'near')
+  expect(project(near,home)).toEqual({x:720,y:405})
+  expect(project(near,{x:19,y:24})).toEqual({x:784,y:437})
+  expect(project(near,{x:18,y:25})).toEqual({x:656,y:437})
+  for (const mode of ['near','region','full'] as const) {
+    const view = camera(previewMap,home,mode)
+    const route = marchRoute(view,m,6000)
+    expect(route.origin).toEqual(project(view,home))
+    expect(route.target).toEqual(project(view,{x:22,y:26}))
+    expect(route.position).toEqual(project(view,{x:20,y:25}))
+    const position = unproject(view,route.position)
+    expect(position.x).toBeCloseTo(20,10)
+    expect(position.y).toBeCloseTo(25,10)
+    const chunks = pages(previewMap,view)
+    for (let x = 0; x < previewMap.width; x++) for (let y = 0; y < previewMap.height; y++) {
+      const p = project(view,{x,y})
+      if (p.x < 0 || p.x > 1440 || p.y < 0 || p.y > 810) continue
+      expect(tileAt(view,p)).toEqual({x,y})
+      expect(chunks.some(r=>r.x<=x && r.y<=y && r.x+r.width>x && r.y+r.height>y)).toBe(true)
+    }
+  }
+})
+
+it('recreates the identical terrain on reverse traversal and gives banned coordinates priority', () => {
+  const points = Array.from({length:400},(_,i)=>({x:i%20,y:Math.floor(i/20)}))
+  const first = points.map(p=>terrainAt(p))
+  expect(points.reverse().map(p=>terrainAt(p)).reverse()).toEqual(first)
+  expect(new Set(first)).toEqual(new Set(['grass','forest-edge','road']))
+  expect(terrainAt({x:14,y:8},undefined,true)).toBe('mountain')
+})
+
+it('switches real parsed frames between painted pairs, six markers and a sprite-free overview', async () => {
+  const host = installCityHost()
+  const textures = new SceneTextures('world'), layers = createWorldStage()
+  try {
+    const resolve = await worldFrames(textures.signal)
+    const art = createWorldArt(mockCityCanvas() as unknown as HTMLCanvasElement,layers,textures,previewMap,[],resolve)
+    const cells: WorldCell[] = []
+    for (const [i,kind] of ['castle',...kinds].entries()) {
+      for (const tier of (kind === 'castle' ? [1] : [1,2,3])) {
+        cells.push({ x: home.x + i, y: home.y + tier * 2, region_id: 'C', terrain_id: 'plain', road_ids: [],
+          city_id: kind === 'castle' ? 'city' : null, target_id: kind === 'castle' ? null : kind + tier,
+          template_id: kind + tier, kind: kind === 'gold' ? 'gold' : 'resource',tier, expires_at: null })
+      }
+    }
+    const near = camera(previewMap,home,'near')
+    art.rebuild(cells,'near',near,home)
+    art.paint(near,0)
+    const bodies = layers.entities.children as Sprite[]
+    expect(bodies).toHaveLength(16)
+    expect(layers.shadows.children).toHaveLength(16)
+    expect(new Set(bodies.map(b=>b.label))).toEqual(new Set(Object.keys(frames)
+      .filter(id=>/^world\.(field|castle)\..*lv[123]$/.test(id))))
+    expect(new Set(bodies.map(b=>b.texture.source)).size).toBe(4)
+    for (const [i,b] of bodies.entries()) {
+      const shadow = layers.shadows.children[i]!
+      expect(shadow.label).toBe(b.label+'.shadow')
+      expect([shadow.x,shadow.y]).toEqual([b.x,b.y])
+      expect([b.anchor.x,b.anchor.y]).toEqual([b.texture.defaultAnchor!.x,b.texture.defaultAnchor!.y])
+      expect(b.texture.source.autoGenerateMipmaps).toBe(false)
+      expect(b.zIndex).toBeGreaterThanOrEqual(bodies[i-1]?.zIndex ?? 0)
+    }
+    const grass = layers.terrain.children.find(child=>child.label==='world.terrain.grass') as Sprite
+    expect([grass.width*tileWidth(near),grass.height*tileWidth(near)]).toEqual([128,64])
+    const region = camera(previewMap,home,'region')
+    art.rebuild(cells,'region',region,home)
+    art.paint(region,0)
+    expect(layers.shadows.children).toHaveLength(0)
+    expect(new Set(layers.entities.children.map(b=>b.label))).toEqual(
+      new Set(['castle',...kinds].map(kind=>'ui.icon.map-marker.'+kind)))
+    for (const marker of layers.entities.children as Sprite[]) {
+      expect([marker.width*tileWidth(region),marker.height*tileWidth(region)]).toEqual([32,32])
+    }
+    expect(art.hit(region,project(region,cells[1]!))).toBe(cells[1])
+    const full = camera(previewMap,home,'full')
+    art.rebuild(cells,'full',full,home)
+    art.paint(full,0)
+    for (const layer of [layers.terrain,layers.roads,layers.shadows,layers.entities,layers.selection]) {
+      expect(layer.children.every(c=>c instanceof Graphics)).toBe(true)
+    }
+    expect(layers.selection.children[0]!.width).toBeGreaterThan(0)
+  } finally {
+    layers.stage.destroy({children:true})
+    textures.destroy()
+    host.dispose()
+  }
+})
+
+it('unloads every source across immediate reentry and a cancelled atlas load', async () => {
+  const host = installCityHost()
+  try {
+    const abort = new AbortController()
+    const pending = worldFrames(abort.signal)
+    abort.abort()
+    const next = new AbortController()
+    const second = worldFrames(next.signal)
+    await expect(pending).rejects.toThrow()
+    const resolve = await second
+    const sources = Object.keys(frames).map(id=>resolve(id as keyof typeof frames).source)
+    expect(sources.every(source=>!source.destroyed)).toBe(true)
+    next.abort()
+    await vi.waitFor(()=>expect(sources.every(source=>source.destroyed)).toBe(true))
+    expect(Assets.unload).toHaveBeenCalledTimes(2)
+    for (const [urls] of vi.mocked(Assets.unload).mock.calls) expect(urls).toHaveLength(4)
+  } finally { host.dispose() }
+})
+
+it('locks all 53 planned envelopes, including labels, clear of one another and the permanent HUD', () => {
+  const hud = [[0,0,230,360],[244,0,1180,84],[1375,130,48,143],[17,672,262,123],[360,740,260,60],[737,722,686,72]]
+    .map(([x,y,width,height])=>({x:x!,y:y!,width:width!,height:height!}))
+  const overlaps = (a:Rect,b:Rect) => a.x < b.x+b.width && b.x < a.x+a.width && a.y < b.y+b.height && b.y < a.y+a.height
+  expect(new Set(cityPlots.map(p=>p.slotId)).size).toBe(53)
+  for (const [i,{slotId,bounds:r}] of cityPlots.entries()) {
+    expect(r.x>=0 && r.y>=0 && r.x+r.width<=1440 && r.y+r.height<=810,slotId).toBe(true)
+    expect(hud.filter(box=>overlaps(r,box)),slotId).toEqual([])
+    expect(cityPlots.slice(i+1).filter(other=>overlaps(r,other.bounds)),slotId).toEqual([])
+  }
+})
+
+it('selects complete body/shadow pairs at the three thresholds and falls back atomically', () => {
+  const prefix = 'morningstar.building.house.'
+  for (const [level,stage] of [[1,'lv1'],[9,'lv1'],[10,'lv2'],[19,'lv2'],[20,'lv3'],[30,'lv3']] as const) {
+    const current = resolveBuildingStageAsset('house',level)
+    expect(current.stage).toBe(stage)
+    expect(current.art?.id).toBe(prefix+'lv1')
+    const delivered = resolveBuildingStageAsset('house',level,id=>id)
+    expect(delivered.art).toEqual({id:prefix+stage,body:prefix+stage,shadow:prefix+stage+'.shadow'})
+    expect(resolveBuildingStageAsset('house',level,id=>id.endsWith('.shadow') ? buildingArt(id) : id).art?.id)
+      .toBe(prefix+'lv1')
+  }
+  expect(resolveBuildingStageAsset('arena',30).art).toBeUndefined()
+})
+
+it('keeps live and empty hit boxes fixed, unlocks the wall only after hall completion and sorts all city depths', async () => {
+  const host = installCityHost(), layers = createCityStage(), textures = new SceneTextures()
+  try {
+    const { buildings } = await loadScene(textures.signal)
+    const parts = await Promise.all(buildings.map(async building => ({
+      building, body:await textures.image(1,building.body), shadow:await textures.image(1,building.shadow),
+    })))
+    const art = buildCitySprites(layers,textures,parts)
+    const city = createHudPreview(0).cities[0]!
+    const siteTypes = activeConfig.rules.buildings.filter(row=>row.level===1).map(row=>row.type)
+    city.sites = [...siteTypes,'house','house','house','house'].map((name,i)=>{
+      const type = name as BuildingSite['type']
+      const n = i < siteTypes.length ? 1 : 2+i-siteTypes.length
+      const slotId = type === 'town-hall' ? type : 'morningstar.'+type+'.0'+n
+      return { type,slotId,assetId:'morningstar.building.'+type+'.lv1',target:activeConfig.building(type,1),
+        current:buildings.some(b=>b.slotId===slotId) ? activeConfig.building(type,1) : undefined }
+    })
+    const hall = city.sites.find(s=>s.type==='town-hall')!
+    hall.current = activeConfig.building('town-hall',2)
+    city.queues.construction.push({slotId:hall.slotId,name:'upgrade',id:'j',startedAt:0,endsAt:60000})
+    art.sync(city)
+    const boxes = art.targets.map(t=>t.bounds)
+    expect(boxes).toHaveLength(20)
+    expect(art.targets.some(t=>t.building.slotId==='wall')).toBe(false)
+    city.queues.construction = []
+    for (const level of [3,10,20,30]) {
+      for (const site of city.sites) site.current = { ...site.target!,level }
+      art.sync(city)
+      expect(art.targets.map(t=>t.bounds)).toEqual([...boxes,wallPlot.bounds])
+      layers.buildings.sortChildren()
+      const depth = layers.buildings.children.map(c=>c.zIndex)
+      expect(depth).toEqual([...depth].sort((a,b)=>a-b))
+    }
+    hall.current = activeConfig.building('town-hall',1)
+    art.sync(city)
+    expect(art.targets.map(t=>t.bounds)).toEqual(boxes)
+  } finally {
+    layers.stage.destroy({children:true})
+    textures.destroy()
+    host.dispose()
+  }
+})

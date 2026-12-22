@@ -117,7 +117,7 @@ function controls({page,world,record,nav,capture,close}: Session) {
   return { quick,modal,confirm,check,guide,claim,sql,act,recruit }
 }
 
-async function route(s: Session,resource: 'lumberyard'|'quarry'|'forge'|'farm') {
+export async function route(s: Session,resource: 'lumberyard'|'quarry'|'forge'|'farm', area=false) {
   const {page,world,nav,close,capture,wake,record} = s
   const {quick,modal,confirm,check,guide,claim,sql,act,recruit} = controls(s)
   const early = resource==='quarry'
@@ -129,7 +129,7 @@ async function route(s: Session,resource: 'lumberyard'|'quarry'|'forge'|'farm') 
     const labels: string[] = []
     Object.assign(window,{labels})
     CanvasRenderingContext2D.prototype.fillText = function(text,x,y,maxWidth) {
-      if (this.canvas.height===44 && /^\d+:\d+:\d+$/.test(text)) labels.push(text)
+      if (this.canvas.height===48 && /^\d+:\d+:\d+$/.test(text)) labels.push(text)
       draw.call(this,text,x,y,maxWidth)
     }
   })
@@ -242,7 +242,13 @@ async function route(s: Session,resource: 'lumberyard'|'quarry'|'forge'|'farm') 
   await modal.locator('.costs .missing').first().waitFor()
   await capture('B06-shortage')
   await close()
-  await wake(180*minute)
+  if (area) {
+    const elapsed = s.time.now().getTime() - Date.parse('2026-12-19T16:00:00Z')
+    await wake(180*minute-elapsed)
+    await capture('minute-180')
+    record('minute-180',await sql())
+    await wake(elapsed)
+  } else await wake(180*minute)
   await build(6,'town-hall',3)
   await wake(120*minute)
   async function train(unit: 'infantry'|'archer'|'scout',quantity: number) {
@@ -250,6 +256,13 @@ async function route(s: Session,resource: 'lumberyard'|'quarry'|'forge'|'farm') 
     assert.equal(await modal.locator('.unit h3').innerText(),militaryCopy.names[unit])
     await modal.locator('input').fill(String(quantity))
     const before = (await sql()).assets
+    if (area) {
+      const clear=await modal.locator('.confirm-train').evaluate(button=>{
+        const rect=button.getBoundingClientRect()
+        return button.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2))
+      })
+      assert(clear,'Recruit action obscured')
+    }
     const r = await act('training/enqueue','.confirm-train')
     assert.equal(r.batch.unitId,unit)
     const after = (await sql()).assets
@@ -259,14 +272,14 @@ async function route(s: Session,resource: 'lumberyard'|'quarry'|'forge'|'farm') 
     await modal.locator('.batch.active .portrait').waitFor()
   }
   if (primary || early) {
-    await page.mouse.click(742,385)
+    await page.mouse.click(608,478)
     await submitRange()
   }
   async function submitRange() {
     await wake((await submit('range','range'))*minute)
     await check(7)
     if (early) {
-      await page.mouse.click(742,385)
+      await page.mouse.click(608,478)
       await train('archer',2)
       await close()
       await wake(2*minute)
@@ -307,7 +320,7 @@ async function route(s: Session,resource: 'lumberyard'|'quarry'|'forge'|'farm') 
     await wake(minute)
     assert.equal((await sql()).assets.infantry,2)
     if (primary) {
-      await page.mouse.click(607,436)
+      await page.mouse.click(485,493)
       await modal.locator('.batch.active .portrait').waitFor()
       assert.equal(await modal.locator('.batch:not(.active) .portrait').count(),3)
       await capture('C4-next')
@@ -376,17 +389,42 @@ async function route(s: Session,resource: 'lumberyard'|'quarry'|'forge'|'farm') 
   assert.deepEqual([end.assets.gold,end.assets.renown],[1700,40])
   const audit = (await world.pool.query(`SELECT kind,count(*)::int AS n,sum(line_count)::int AS lines
     FROM domain_events JOIN outbox USING(event_id) GROUP BY kind ORDER BY kind`)).rows
-  assert(audit.every(r=>['guest.created','resources.produced','BUILDING_STARTED','BUILDING_COMPLETED','HERO_RECRUITED',
+  if (area) {
+    assert.deepEqual(audit.filter(r=>r.kind.startsWith('FIELD_')),[
+      {kind:'FIELD_EXPIRED',n:6,lines:0},{kind:'FIELD_REFILLED',n:5,lines:0}])
+  }
+  assert(audit.every(r=>[...(area?['FIELD_EXPIRED','FIELD_REFILLED']:[]),
+    'guest.created','resources.produced','BUILDING_STARTED','BUILDING_COMPLETED','HERO_RECRUITED',
     'TRAINING_ENQUEUED','TROOPS_TRAINED','FORMATION_CREATED','FORMATION_SAVED','QUEST_CLAIMED'].includes(r.kind)))
   record('reconciled',{unit,audit})
 }
 
 const only = process.argv.slice(2)
+const selected = (id:string) => import.meta.main && (!only.length || only.includes(id))
 for (const [id,resource] of [['T1','lumberyard'],['T2','quarry'],['T3','forge'],['T4','farm']] as const) {
-  if (!only.length || only.includes(id)) await runCase(id,s=>route(s,resource))
+  if (selected(id)) await runCase(id,s=>route(s,resource))
 }
 
-if (!only.length || only.includes('D2')) await runCase('D2',async s=>{
+if (selected('D2')) await runCase('D2',relogin,false,5,'2026-12-18T15:00:00Z')
+
+export async function rotateSession({page,world,time}:Session) {
+  // The trusted test login adapter rotates the session, never the player, balances or revision.
+  const sessionId = world.uuid()
+  await world.pool.query(`WITH retired AS (
+    UPDATE player_sessions SET revoked_at=$1 WHERE revoked_at IS NULL RETURNING world_id,origin_world_id,player_id)
+    INSERT INTO player_sessions(session_id,world_id,origin_world_id,player_id,expires_at,updated_at)
+    SELECT $2,world_id,origin_world_id,player_id,$3,$1 FROM retired`,
+    [time.now(),sessionId,new Date(time.now().getTime()+86400000)])
+  await page.evaluate(id=>{
+    const key = 'kingdom.session'
+    const old = JSON.parse(sessionStorage.getItem(key)!)
+    sessionStorage.setItem(key,JSON.stringify({...old,sessionId:id}))
+  },sessionId)
+  await page.reload()
+  await page.locator('.shell-status__connection[data-status=online]').waitFor()
+}
+
+export async function relogin(s: Session) {
   const {page,world,time,nav,capture,record} = s
   const {modal,sql,recruit} = controls(s)
   await s.begin()
@@ -411,20 +449,7 @@ if (!only.length || only.includes('D2')) await runCase('D2',async s=>{
   const paid = await sql()
   assert.deepEqual([paid.assets.gold,paid.claims,paid.heroes,paid.lines-before.lines],[1000,0,1,1])
   record('H3',{ before,paid,replays:2 })
-  // The trusted test login adapter rotates the session, never the player, balances or revision.
-  const sessionId = world.uuid()
-  await world.pool.query(`WITH retired AS (
-    UPDATE player_sessions SET revoked_at=$1 WHERE revoked_at IS NULL RETURNING world_id,origin_world_id,player_id)
-    INSERT INTO player_sessions(session_id,world_id,origin_world_id,player_id,expires_at,updated_at)
-    SELECT $2,world_id,origin_world_id,player_id,$3,$1 FROM retired`,
-    [time.now(),sessionId,new Date(time.now().getTime()+86400000)])
-  await page.evaluate(id=>{
-    const key = 'kingdom.session'
-    const old = JSON.parse(sessionStorage.getItem(key)!)
-    sessionStorage.setItem(key,JSON.stringify({...old,sessionId:id}))
-  },sessionId)
-  await page.reload()
-  await page.locator('.shell-status__connection[data-status=online]').waitFor()
+  await rotateSession(s)
   await nav('heroes')
   await modal.locator('.hero-row').waitFor()
   assert.equal(await modal.locator('.hero-row').count(),1)
@@ -439,9 +464,9 @@ if (!only.length || only.includes('D2')) await runCase('D2',async s=>{
   assert.deepEqual([after.assets.gold,after.heroes,after.claims],[1000,1,0])
   assert.equal((await world.pool.query("SELECT 1 FROM domain_events WHERE kind='HERO_RECRUITED'")).rowCount,1)
   record('relogin',after)
-},false,5,'2026-12-18T15:00:00Z')
+}
 
-if (!only.length || only.includes('C2')) await runCase('C2',async s=>{
+if (selected('C2')) await runCase('C2',async s=>{
   const {page,world,wake,capture,record,close} = s
   const {quick,modal,sql,act,confirm} = controls(s)
   await s.begin()
@@ -482,13 +507,13 @@ if (!only.length || only.includes('C2')) await runCase('C2',async s=>{
     await capture('population-'+population)
     await close()
   }
-  await page.mouse.click(310,488)
+  await page.mouse.click(280,485)
   assert(await confirm.isEnabled())
   const house = await act('buildings/construct','.confirm-work')
   assert.equal(house.job.populationCost,0)
   await modal.waitFor({state:'hidden'})
   await capture('house-at-cap')
-  await page.mouse.click(315,575)
+  await page.mouse.click(202,575)
   const fourth = await act('buildings/construct','.confirm-work')
   assert.equal(fourth.job.populationCost,0)
   await modal.waitFor({state:'hidden'})
@@ -503,9 +528,8 @@ if (!only.length || only.includes('C2')) await runCase('C2',async s=>{
   record('full-and-restored',{busy,full})
 })
 
-if (!only.length || only.includes('C5-D7')) await runCase('C5-D7',async s=>{
-  const {page,world,wake,nav,capture,record,close} = s
-  const {modal,sql,act,recruit} = controls(s)
+if (selected('C5-D7')) await runCase('C5-D7',async s=>{
+  const {world,wake} = s
   await s.begin()
   // Only provision facilities in this edge-case world. All troops and purchases use the normal UI.
   for (const type of ['plaza','barracks']) await world.pool.query(`INSERT INTO city_buildings
@@ -513,8 +537,14 @@ if (!only.length || only.includes('C5-D7')) await runCase('C5-D7',async s=>{
     SELECT $1,world_id,origin_world_id,player_id,city_id,$2,$3,$4,1,updated_at FROM cities`,
   [world.uuid(),'morningstar.'+type+'.01',type,'morningstar.building.'+type+'.lv1'])
   await wake(0)
+  await supplyEdges(s)
+},false,42,'2026-12-18T05:00:00Z')
+
+export async function supplyEdges(s:Session) {
+  const {page,wake,nav,capture,record,close} = s
+  const {modal,sql,act,recruit} = controls(s)
   const plaza = async () => {
-    await page.mouse.click(470,337)
+    await page.mouse.click(496,350)
     await modal.locator('.stock').waitFor()
     assert((await modal.innerText()).includes(militaryCopy.left))
     assert((await modal.innerText()).includes('+8'))
@@ -523,7 +553,7 @@ if (!only.length || only.includes('C5-D7')) await runCase('C5-D7',async s=>{
   const buy = modal.locator('.buy')
   const number = modal.locator('input')
   const train = async (amount = 10) => {
-    await page.mouse.click(607,436)
+    await page.mouse.click(485,493)
     await number.fill(String(amount))
     await act('training/enqueue','.confirm-train')
     await close()
@@ -600,7 +630,7 @@ if (!only.length || only.includes('C5-D7')) await runCase('C5-D7',async s=>{
   assert(await modal.locator('.confirm-buy').isEnabled())
   await capture('affordable')
   record('edges',{remaining:await sql()})
-},false,42,'2026-12-18T05:00:00Z')
+}
 
 function firstDraw(seed: number) {
   const candidates = activeConfig.rules.candidates.filter(c=>c.bracket==='ORD_L1')
@@ -613,7 +643,7 @@ function firstDraw(seed: number) {
 const qualifies = (r: {gold:number,attack:number,defense:number,capacity:number}) =>
   r.gold<=8000 && r.attack>=5 && r.defense>=5 && r.capacity>=20
 
-if (!only.length || only.includes('C3')) await runCase('C3b',async s=>{
+if (selected('C3')) await runCase('C3b',async s=>{
   const {world,page,record,nav,wake,capture,close} = s
   const {modal,sql,recruit} = controls(s)
   await s.begin()
@@ -663,7 +693,7 @@ if (!only.length || only.includes('C3')) await runCase('C3b',async s=>{
   record('skill-display-fixture',{held:2,slots:10})
 })
 
-if (!only.length || only.includes('C3')) await runCase('C3',async s=>{
+if (selected('C3')) await runCase('C3',async s=>{
   const {world,page,record,nav,wake,capture,close} = s
   const {modal,sql,act} = controls(s)
   await s.begin()

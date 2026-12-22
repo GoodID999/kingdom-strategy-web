@@ -273,7 +273,11 @@ export function registerGameApi(
       const current = await lockProjection(db, request, clock, request.expectedRevision)
       const meta = { requestId: request.requestId, revision: current.revision, serverNow: clock.now().toISOString() }
       if (area) return { ...meta, chunks: await readWindow(db, clock, request, area), marches: await readMarches(db,request) }
-      return { ...meta, ...await readWorld(db, clock, request.worldId) }
+      const world = await readWorld(db, clock, request.worldId)
+      const a = activeConfig.areaA
+      if (a && world.configVersion === activeConfig.configVersion && world.map.openRegions.includes('A') &&
+          world.map.width === a.right && world.map.height === a.bottom) world.map.banned = a.banned
+      return { ...meta, ...world }
     })
   }
   api.post<{ Body: Owner }>('/session/check', schema(owner), async req => {

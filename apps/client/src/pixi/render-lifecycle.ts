@@ -3,7 +3,7 @@ import { Container } from 'pixi.js'
 function createLayers() {
   const stage = new Container({ sortableChildren: true })
   function layer(label: string, zIndex: number) {
-    return stage.addChild(new Container({ label, zIndex, sortableChildren: label === 'buildings' }))
+    return stage.addChild(new Container({ label, zIndex, sortableChildren: ['buildings', 'entities', 'shadows'].includes(label) }))
   }
   return { stage, layer }
 }
@@ -11,8 +11,8 @@ function createLayers() {
 export function createWorldStage() {
   const { stage, layer } = createLayers()
   return {
-    stage, terrain: layer('terrain', 0), grid: layer('grid', 1), entities: layer('entities', 2),
-    selection: layer('selection', 3), vfx: layer('vfx', 4), labels: layer('labels', 5),
+    stage, terrain: layer('terrain', 0), roads: layer('roads', 1), shadows: layer('shadows', 2),
+    entities: layer('entities', 3), selection: layer('selection', 4), vfx: layer('vfx', 5), labels: layer('labels', 6),
   }
 }
 

@@ -4,7 +4,7 @@ import type { Rect } from './asset-loader'
 interface Point { x: number, y: number }
 interface View extends Point { scale: number }
 export interface Building { slotId: string, body: { rect: Rect } }
-interface Target { building: Building, label: Rect }
+interface Target { building: Building, bounds: Rect }
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 function contains(box: Rect, point: Point) {
@@ -36,8 +36,7 @@ export function bindCamera(canvas: HTMLCanvasElement, stage: Container, targets:
 
   function hit(p: Point) {
     const point = { x: (p.x - view.x) / view.scale, y: (p.y - view.y) / view.scale }
-    return (targets.findLast(t => contains(t.label, point)) ??
-      targets.findLast(t => contains(t.building.body.rect, point)))?.building
+    return targets.find(t => contains(t.bounds, point))?.building
   }
 
   function highlight() {

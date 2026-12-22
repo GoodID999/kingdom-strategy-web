@@ -60,11 +60,11 @@ it('separates field identity from its coordinates and keeps the remaining time t
   expect(zhTW.offline).toBe('離線預覽模式')
 })
 
-it('pins all six world layers and destroys the entire display tree', () => {
+it('pins all seven world layers and destroys the entire display tree', () => {
   const { stage, entities } = createWorldStage()
   stage.sortChildren()
-  expect(stage.children.map(child => child.label)).toEqual(['terrain', 'grid', 'entities', 'selection', 'vfx', 'labels'])
-  expect(stage.children.map(child => child.zIndex)).toEqual([0, 1, 2, 3, 4, 5])
+  expect(stage.children.map(child => child.label)).toEqual(['terrain', 'roads', 'shadows', 'entities', 'selection', 'vfx', 'labels'])
+  expect(stage.children.map(child => child.zIndex)).toEqual([0, 1, 2, 3, 4, 5, 6])
   stage.destroy({ children: true })
   expect(entities.destroyed).toBe(true)
 })

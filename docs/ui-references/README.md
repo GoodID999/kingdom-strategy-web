@@ -1,6 +1,6 @@
 # Phase 2／3／4 拍板 UI 參考圖
 
-來源根目錄為設計庫的 `ui-confirmed/`。WO-006 一次核准前 12 張，WO-006B 一次核准接續 2 張，WO-010 一次核准接續 7 張，WO-011 與 WO-012 各一次核准 11 張，WO-013 核准 16 份，WO-018 核准 55 份，共 114 份。三份獎勵 SVG 可用於任務窗，其餘僅供設計比對。
+來源根目錄為設計庫的 `ui-confirmed/`。WO-006 一次核准前 12 張，WO-006B 一次核准接續 2 張，WO-010 一次核准接續 7 張，WO-011 與 WO-012 各一次核准 11 張，WO-013 核准 16 份，WO-018 核准 55 份，WO-019 核准 22 份，共 136 份。三份獎勵 SVG 可用於任務窗，其餘僅供設計比對。
 
 內城與世界地圖 HUD 排版分別以 [castle-layout-master.png](hud/castle-layout-master.png) 和 [world-map-layout-master.png](hud/world-map-layout-master.png) 為唯一最高權威。其他圖補充元件狀態與場景細節。
 
@@ -120,3 +120,25 @@
 | [modals/flow-expired-field-redeploy-branches.png](modals/flow-expired-field-redeploy-branches.png) | `city-pc-expired-field-redeploy-v1/branches.png` | `ecfc8c54a6b724954a032f2a2d6e811645c3561826e97f2785479b95c31cac73` | WO-018 · 離線與折返總覽 |
 | [modals/flow-reinforce-redeploy-review.png](modals/flow-reinforce-redeploy-review.png) | `city-pc-reinforce-redeploy-v1/review.png` | `3f5b7a06c361b890c64d320077d7ae023ace3a38dbf5b7da128b81a7cd88b593` | WO-018 · 離線與折返總覽 |
 | [modals/flow-return-relogin-review.png](modals/flow-return-relogin-review.png) | `city-pc-return-relogin-v1/review.png` | `698358ed6e7a2d3724181038b7d2556b2544f79f509d093c11710f10179f1b68` | WO-018 · 離線與折返總覽 |
+| [scenes/castle-layout-three-stages.png](scenes/castle-layout-three-stages.png) | `city-building-style-a-v2/05-morningstar-confirmed-layout-three-stages.png` | `7dd7a34409a09ad43983d606a8584f8a3c2307676ffda8fd35929294cb3b0c49` | WO-019 · 三階段總圖 |
+| [scenes/castle-stage3-warehouse.png](scenes/castle-stage3-warehouse.png) | `city-building-style-a-v2/10-morningstar-stage3-warehouse-clearance.png` | `16684c399d3ce1493271fa8c78506d674f2ae6e967354841a9d081effade3bc1` | WO-019 · 倉庫淨距 |
+| [scenes/castle-stage3-military-map.png](scenes/castle-stage3-military-map.png) | `city-building-style-a-v2/23-morningstar-cool-military-three-stages-map.png` | `6ed008274f4714bd6c87c4e1025c9cd338658f474008446eb2ed26ca5a4a5ee0` | WO-019 · 軍事區 |
+| [scenes/castle-stage3-military-spacing.png](scenes/castle-stage3-military-spacing.png) | `city-building-style-a-v2/25-morningstar-military-click-spacing.png` | `46a22215cef56febf51daae8f8ec4cf82d869b7dcb540bac1f9fc02ed0ae5640` | WO-019 · 軍事熱區 |
+| [scenes/castle-stage3-plaza.png](scenes/castle-stage3-plaza.png) | `city-building-style-a-v2/34-morningstar-round-city-plaza-stage-3-relocation.png` | `4cd1da7a64ddeff6d68cf5660f4c1cb0dccf192ab97d093f7e181db7f26db307` | WO-019 · 城市廣場 |
+| [scenes/castle-stage3-market.png](scenes/castle-stage3-market.png) | `city-building-style-a-v2/39-morningstar-market-three-stages-east-entrance.png` | `80347b355a3133fdb330a2916a81d1de811a7a16713845a91c6ae80be2d80a2c` | WO-019 · 市場東入口 |
+| [scenes/castle-stage3-monastery.png](scenes/castle-stage3-monastery.png) | `city-building-style-a-v2/41-morningstar-monastery-stone-belfry-three-stage-review.png` | `96b9f4314badb9bc59bff7bc4da6d2b9571b7a02822bb03ad0675e9f8b2e32eb` | WO-019 · 修道院 |
+| [scenes/castle-stage3-academy.png](scenes/castle-stage3-academy.png) | `city-building-style-a-v2/49-morningstar-theology-academy-compact-clearance.png` | `9944bb8a1ed0a2d408964c7ba5be81d584a12c43d2c7067181292b3a64630c04` | WO-019 · 神學院 |
+| [scenes/castle-stage3-arena.png](scenes/castle-stage3-arena.png) | `city-building-style-a-v2/51-morningstar-temple-arena-three-stages-placement.png` | `797a87d21e5ef79a2ca1edd251582015c00223625c1669ef840e717a02e67630` | WO-019 · 競技場 |
+| [scenes/castle-stage3-housing.png](scenes/castle-stage3-housing.png) | `city-building-style-a-v2/60-morningstar-five-stage3-housing-placement.png` | `ef4963a9ee875b9d3f11f878df525b17114a21fb2d8cb11738743be692637dd2` | WO-019 · 民房 |
+| [scenes/castle-stage3-refuge.png](scenes/castle-stage3-refuge.png) | `city-building-style-a-v2/62-morningstar-refuge-three-stages-shared-entrance.png` | `11158fec1c7311222bd8ee3c2a2dd8966ccba874ea2a8226db2461ee8e7b7050` | WO-019 · 避難所 |
+| [scenes/castle-stage3-wall.png](scenes/castle-stage3-wall.png) | `city-building-style-a-v2/68-morningstar-city-wall-wider-stonework.png` | `9b2151ea308afb6b0e1e92fb924787dbe339bd984dc269c2ecb49ff207b27142` | WO-019 · 城牆 |
+| [scenes/castle-stage3-quarry.png](scenes/castle-stage3-quarry.png) | `city-building-style-a-v2/74-morningstar-quarry-six-plus-two.png` | `178e6825c9e7b138573a23d8c33f32dcd060343c58d58c2b965ff72cf2876dcc` | WO-019 · 採石 |
+| [scenes/castle-stage3-spy-tower.png](scenes/castle-stage3-spy-tower.png) | `city-building-style-a-v2/75-morningstar-spy-tower-housing-clearance.png` | `9eb8cb40b1b3ecf141ad82d8b242109bac42cc1d1a461f0475c5bc52ef97ab1e` | WO-019 · 偵察塔 |
+| [scenes/castle-stage3-resources-review.png](scenes/castle-stage3-resources-review.png) | `city-building-style-a-v2/76-morningstar-resource-buildings-three-stage-review.png` | `555794e3804887a3fa261563574a85904a4b58a634d67aac0881f9ab8536d60c` | WO-019 · 資源三階 |
+| [scenes/castle-stage3-resources-growth.png](scenes/castle-stage3-resources-growth.png) | `city-building-style-a-v2/78-morningstar-resource-growth-three-states.png` | `bafc1578a5a04055995c0ebd133348c018fb422353c5ac7c54637265ee1b3563` | WO-019 · 資源成長 |
+| [scenes/castle-stage3-wall-unlock.png](scenes/castle-stage3-wall-unlock.png) | `city-building-style-a-v2/80-morningstar-city-wall-unlock-two-states.png` | `08f57ef4872496714c7f461924fee825fee3b7ff6c3f51bedcf86c98906b8544` | WO-019 · 城牆解鎖 |
+| [scenes/world-resource-fields-three-stages.png](scenes/world-resource-fields-three-stages.png) | `city-world-resource-fields-three-stages-v3/01-four-resource-fields-three-stages.png` | `13996483281d606405f05f3d8ae2a9e26a0f4157b5b973fbbec597dd43937a0e` | WO-019 · 野地三階 |
+| [scenes/world-resource-stage3-stock.png](scenes/world-resource-stage3-stock.png) | `city-world-resource-fields-three-stages-v3/02-stage-3-stock-before-after.png` | `5d2f4769a4ae5f99fbe62787426bda5df83721d434973e6d27fd542ee98db79c` | WO-019 · 庫存變化 |
+| [scenes/world-near-castle-junction.png](scenes/world-near-castle-junction.png) | `city-world-map-style-review-v4/01-pc-near-castle-junction.png` | `ad84b311e1813f6129933f042154f7fe2eaf3535ede0412fe4f6d58b2469f4a5` | WO-019 · 近景 |
+| [scenes/world-regional-map.png](scenes/world-regional-map.png) | `city-world-map-style-review-v4/02-pc-regional-map.png` | `1c9d9122a2ed442e4cf156a1f5a822ec9fa02d0296fc64ec80ef17b17e52d805` | WO-019 · 區域 |
+| [scenes/world-overview-map.png](scenes/world-overview-map.png) | `city-world-map-style-review-v4/03-pc-world-overview.png` | `8aa4a1f12238b184a8d60a0b3cd3498b58a89d99f1b779ac4ae9aa4025309e6a` | WO-019 · 全圖 |

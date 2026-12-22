@@ -2,13 +2,29 @@ import assert from 'node:assert/strict'
 import { readdir,readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
+import manifest from '@kingdom/shared/asset-manifest.json' with { type: 'json' }
+import { createHash } from 'node:crypto'
+
+const world = Object.values(manifest.worldMap.atlases).flatMap(page=>[page,page.json])
+const paths = await readdir('apps/client/dist/assets/world-map')
+assert.deepEqual(paths.sort(),world.map(f=>f.path.split('/').at(-1)!).sort())
+for (const file of world) {
+  const bytes = await readFile('apps/client/dist'+file.path)
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),file.sha256)
+}
+console.log('world-map',world.length,'verified files')
+
 const excluded = ['kingdom-designer-debug-panel','DesignerDebugDrawer','designer-controls','designer--hud',
   'designer-panel','DesignSystemShowcase','showcase__','RightQueueDrawer','queue-drawer','local-world/control',
   'sim-baseline','combat:sim','combat-sim','runSimulation','LOCAL_GRANT','LOCAL_WOUNDED','LOCAL_MARCH','simulateMarch','testInfantry','testArcher','finishHealing',
-  'onClearQueues','onAdvance','onCityCount','VITE_LOCAL_WORLD','VITE_ENABLE_DESIGNER_DEBUG','AUDIT_INVITATIONS']
+  'onClearQueues','onAdvance','onCityCount','VITE_LOCAL_WORLD','VITE_ENABLE_DESIGNER_DEBUG','AUDIT_INVITATIONS',
+  'batch-handoff.json','audit:phase4','phase4-audit','phase4-browser','phase3-acceptance','phase3-browser',
+  'phase4-branches','phase4-evidence','phase4-capacity','phase4-route','phase4-race','phase4-performance',
+  'kingdom_audit_','audit_writes','wo-020','playwright-core']
 for (const root of ['apps/server/dist','apps/client/dist']) {
   const entries = await readdir(root,{ recursive:true,withFileTypes:true })
   const files = entries.filter(e=>e.isFile())
+  assert(!files.some(f=>f.name==='batch-handoff.json'))
   assert(files.some(e=>e.name===(root.includes('server')?'main.js':'index.html')))
   for (const f of files) {
     const bytes = await readFile(join(f.parentPath,f.name))

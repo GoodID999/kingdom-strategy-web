@@ -16,8 +16,9 @@ const emit = defineEmits<{ land: [], inspect: [slotId: string] }>()
 const t = zhTW.innerCity
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
 const state = ref<'loading' | 'ready' | 'assets' | 'webgl'>('loading')
+const wall = ref(false)
 const selection = shallowRef<Building>()
-const covered = computed(() => props.covered || Boolean(selection.value))
+const covered = computed(() => props.covered || wall.value || Boolean(selection.value))
 let scene: ReturnType<typeof mountCity> | undefined
 
 watch(canvas, async element => {
@@ -35,7 +36,8 @@ watch(canvas, async element => {
       now: () => props.now,
       ready: () => { state.value = 'ready' },
       select: (slotId, building) => {
-        if (props.city.sites?.some(s => s.slotId === slotId)) emit('inspect', slotId)
+        if (slotId === 'wall') wall.value = true
+        else if (props.city.sites?.some(s => s.slotId === slotId)) emit('inspect', slotId)
         else selection.value = building
       },
       fail: reason => {
@@ -51,6 +53,7 @@ watch(() => props.city, value => scene?.sync(value))
 watch(covered, value => scene?.cover(value))
 watch(() => props.city.id, () => {
   selection.value = undefined
+  wall.value = false
   scene?.reset()
 })
 onBeforeUnmount(() => scene?.destroy())
@@ -88,6 +91,10 @@ onBeforeUnmount(() => scene?.destroy())
       </div>
     </template>
 
+    <KsModal v-if="wall" :model-value="true" :title="t.wall" @update:model-value="wall = false">
+      {{ t.wallInfo }}
+      <template #actions><KsButton @click="wall = false">{{ t.back }}</KsButton></template>
+    </KsModal>
     <KsModal v-if="selection" :model-value="true" :title="zhTW.buildings[selection.id]"
       @update:model-value="selection = undefined">
       <div class="building">

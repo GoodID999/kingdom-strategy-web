@@ -27,7 +27,7 @@ const displayTime = computed(() => props.remainingSeconds === undefined ? undefi
       </span>
     </div>
     <div class="ks-progress__track"
-      role="progressbar" :aria-label="label" :aria-valuenow="percent" :aria-valuetext="valueText">
+      role="progressbar" :aria-label="label" :aria-valuenow="Math.floor(percent)" :aria-valuetext="valueText">
       <div class="ks-progress__fill" :style="{ width: percent + '%' }" />
     </div>
   </div>

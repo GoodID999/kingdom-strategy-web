@@ -1,9 +1,11 @@
 export function observe() {
   const stats = { frames: 0, created: 0, deleted: 0, peak: 0, maxWidth: 0, maxHeight: 0, maxArea: [0,0],
+    atlasUploads: [] as number[][], atlasDeleted: 0, atlasMipmaps: 0,
     hits: 0, misses: 0, peakPages: 0, debounce: [] as number[], visibility: [] as { hidden: boolean,frames: number,at: number }[] }
   Object.assign(window,{ stats })
   document.addEventListener('visibilitychange',()=>stats.visibility.push({
     hidden: document.hidden,frames: stats.frames,at: performance.now() }))
+  const atlases = new Set<WebGLTexture>()
   const live = new Set<WebGLTexture>()
   const track = (w: number,h: number) => {
     if (!w || !h) return
@@ -22,7 +24,13 @@ export function observe() {
       }
       return texture
     }
+    const mipmap = gl.generateMipmap
+    gl.generateMipmap = function(target) {
+      if (target === this.TEXTURE_2D && atlases.has(this.getParameter(this.TEXTURE_BINDING_2D))) stats.atlasMipmaps++
+      mipmap.call(this,target)
+    }
     gl.deleteTexture = function(texture) {
+      if (texture && atlases.delete(texture)) stats.atlasDeleted++
       if (texture && live.delete(texture)) stats.deleted++
       remove.call(this,texture)
     }
@@ -35,10 +43,16 @@ export function observe() {
       const original = Reflect.get(gl,key)
       Reflect.set(gl,key,function(this: WebGLRenderingContext,...params: unknown[]) {
         const src = params.at(-1) as { width?: number,height?: number } | null
-        if (src?.width && src.height) track(src.width,src.height)
-        else {
-          const offset = key==='texSubImage2D' ? 4 : 3
-          track(Number(params[offset]),Number(params[offset+1]))
+        const offset = key==='texSubImage2D' ? 4 : 3
+        const w = src?.width || Number(params[offset]), h = src?.height || Number(params[offset+1])
+        track(w,h)
+        if (w === 1024 && (h === 512 || h === 1024) && this.canvas instanceof HTMLCanvasElement &&
+            this.canvas.closest('[data-scene=world]')) {
+          const texture = this.getParameter(this.TEXTURE_BINDING_2D)
+          if (texture && !atlases.has(texture)) {
+            atlases.add(texture)
+            stats.atlasUploads.push([w,h])
+          }
         }
         return Reflect.apply(original,this,params)
       })

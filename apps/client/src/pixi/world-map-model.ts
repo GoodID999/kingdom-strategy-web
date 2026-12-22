@@ -3,13 +3,13 @@ import { formatDuration } from '../display-format'
 import { interpolate } from '../i18n/interpolate'
 import { hudCopy, mapCopy, zhTW } from '../i18n/zh-TW'
 import { resourceKinds, type HudCity } from '../components/hud/hud-model'
+import { span, project, midpoint, screen, tileWidth } from './projection'
 import type { Rect } from './asset-loader'
 
 export type MapConfig = WorldConfig['map']
 export type Point = Pick<Rect, 'x' | 'y'>
 export type Scale = keyof typeof hudCopy.mapScales
 type Query = (area: Rect, signal: AbortSignal) => Promise<WorldCell[]>
-export const screen = { width: 1440, height: 810 }
 
 export function validPoint(map: MapConfig, { x, y }: Point) {
   return Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < map.width && y < map.height
@@ -21,14 +21,13 @@ export function regionRect(map: MapConfig, region: Point): Rect {
 }
 
 export function camera(map: MapConfig, center: Point, scale: Scale) {
-  const full = Math.min((screen.width - 120) / map.width, (screen.height - 184) / map.height)
-  const near = Math.max(124, full * 2)
-  const zoom = scale === 'near' ? near : scale === 'full' ? full :
-    Math.max(40, full * 1.35, Math.min(near * 0.62, 680 / map.regionHeight, 1120 / map.regionWidth))
-  const width = screen.width / zoom, height = screen.height / zoom
+  const full = Math.min(48, 2 * (screen.width - 160) / (map.width + map.height),
+    4 * (screen.height - 196) / (map.width + map.height))
+  const size = scale === 'near' ? 128 : scale === 'region' ? 64 : full
+  const width = span / size, height = width
   const x = scale === 'full' ? map.width / 2 : Math.min(Math.max(0, center.x), map.width - 1) + 0.5
   const y = scale === 'full' ? map.height / 2 : Math.min(Math.max(0, center.y), map.height - 1) + 0.5
-  return { x: x - width / 2, y: y - height / 2, width, height }
+  return { x: x - width / 2, y: y - height / 2, width, height, tileSize: size }
 }
 
 export function clip(map: MapConfig, view: Rect): Rect {
@@ -46,7 +45,14 @@ export function pages(map: MapConfig, view: Rect) {
   const areas: Rect[] = []
   for (let y = Math.floor(bounded.y / h) * h; y < bounded.y + bounded.height; y += h) {
     for (let x = Math.floor(bounded.x / w) * w; x < bounded.x + bounded.width; x += w) {
-      areas.push({ x, y, width: Math.min(w, map.width - x), height: Math.min(h, map.height - y) })
+      const area = { x, y, width: Math.min(w, map.width - x), height: Math.min(h, map.height - y) }
+      if ('tileSize' in view) {
+        const p = project(view, midpoint(area))
+        const radius = (area.width + area.height) * tileWidth(view) / 4
+        if (Math.abs(p.x - screen.width / 2) > screen.width / 2 + radius ||
+            Math.abs(p.y - screen.height / 2) > screen.height / 2 + radius / 2 + tileWidth(view) / 2) continue
+      }
+      areas.push(area)
     }
   }
   return areas

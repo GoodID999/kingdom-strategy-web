@@ -1,254 +1,205 @@
-import { Container, Graphics, Sprite, type Texture } from 'pixi.js'
-import { marchPosition, marching } from './march-motion'
+import { Graphics, Sprite } from 'pixi.js'
+import { marchRoute, marching } from './march-motion'
 import type { MarchState, WorldCell } from '@kingdom/shared'
 import type { HudCity } from '../components/hud/hud-model'
 import { truncateDisplayName } from '../display-format'
 import { interpolate } from '../i18n/interpolate'
 import { fieldCopy, mapCopy } from '../i18n/zh-TW'
-import type { Rect, SceneTextures } from './asset-loader'
+import type { Rect, SceneTextures, WorldFrames } from './asset-loader'
 import type { createWorldStage } from './render-lifecycle'
-import { cellDisplay, fieldKind, key, regionRect, screen, type MapConfig, type Point, type Scale } from './world-map-model'
+import {
+  camera, cellDisplay, clip, fieldKind, key, regionRect,
+  type MapConfig, type Point, type Scale,
+} from './world-map-model'
 
-type SymbolKind = ReturnType<typeof fieldKind> | 'castle' | 'forest'
+import { diamond, midpoint, project, screen, tileWidth, unproject, viewportCorners } from './projection'
+
 type Layers = ReturnType<typeof createWorldStage>
+type Frame = Parameters<WorldFrames>[0]
 type Brush = CanvasRenderingContext2D
 
 function palette(canvas: HTMLCanvasElement) {
   const style = getComputedStyle(canvas)
   const token = (name: string) => style.getPropertyValue('--ks-' + name).trim()
   return {
-    land: token('map-grass'), leaf: token('map-leaf'), pine: token('map-pine'), stone: token('map-stone'),
+    land: token('map-grass'), pine: token('map-pine'), leaf: token('map-leaf'), stone: token('map-stone'),
     earth: token('map-earth'), roof: token('map-roof'), sea: token('map-sea'), ink: token('bg-obsidian'),
     panel: token('bg-hud-glass'), edge: token('gold-primary'), light: token('gold-bright'), sky: token('info-text'),
-    positive: token('success-text'), danger: token('danger-text'),
-    white: token('text-primary'), gold: token('rarity-legendary'), iron: token('text-muted'), font: token('font-body'),
-  }
-}
-type Colors = ReturnType<typeof palette>
-
-function meadow(ctx: Brush, c: Colors) {
-  let seed = 727
-  function random() {
-    seed = seed * 16807 % 2147483647
-    return seed / 2147483647
-  }
-  ctx.fillStyle = c.land
-  ctx.fillRect(0, 0, 384, 384)
-  for (const radius of [58, 24, 10, 4, 1]) {
-    ctx.globalAlpha = radius > 5 ? 0.07 : 0.09
-    for (let n = 0; n < 26000 / radius; n++) {
-      const x = random() * 384, y = random() * 384
-      ctx.fillStyle = random() > 0.44 ? c.leaf : c.pine
-      for (const dx of [0, x < radius ? 384 : -384]) {
-        for (const dy of [0, y < radius ? 384 : -384]) {
-          if (dx && Math.abs(x + dx - 192) > 192 + radius || dy && Math.abs(y + dy - 192) > 192 + radius) continue
-          ctx.beginPath()
-          ctx.ellipse(x + dx, y + dy, radius, radius * 0.56, -0.42, 0, Math.PI * 2)
-          ctx.fill()
-        }
-      }
-    }
+    positive: token('success-text'), danger: token('danger-text'), white: token('text-primary'), font: token('font-body'),
   }
 }
 
-// Original, scene-owned illustrations. All variants share the same footprint.
-function drawSymbol(ctx: Brush, c: Colors, kind: SymbolKind, tier: number) {
-  ctx.scale(2, 2)
-  ctx.lineJoin = 'round'
-  ctx.lineWidth = 0.9
-  ctx.strokeStyle = c.ink
-  function shape(color: string, ...points: number[]) {
-    ctx.fillStyle = color
-    ctx.beginPath()
-    for (let i = 0; i < points.length; i += 2) ctx.lineTo(points[i]!, points[i + 1]!)
-    ctx.closePath()
-    ctx.fill()
-    ctx.stroke()
-  }
-  function oval(color: string, x: number, y: number, w: number, h: number) {
-    ctx.fillStyle = color
-    ctx.beginPath()
-    ctx.ellipse(x, y, w, h, 0, 0, Math.PI * 2)
-    ctx.fill()
-  }
-  function block(color: string, x: number, y: number, w: number, h: number) {
-    ctx.fillStyle = color
-    ctx.fillRect(x, y, w, h)
-    ctx.strokeRect(x, y, w, h)
-  }
-  ctx.globalAlpha = 0.4
-  oval(c.ink, 61, 91, 48, 12)
-  ctx.globalAlpha = 1
-  if (kind === 'forest') {
-    ctx.strokeStyle = c.pine
-    for (const [x, y, h] of [[60, 72, 64], [23, 84, 48], [90, 86, 59], [49, 99, 61]] as const) {
-      oval(c.pine, x, y, 18, 5)
-      block(c.earth, x - 2, y - 16, 4, 20)
-      const pine = (tier + x) % 3 !== 0
-      for (let n = 0; n < 5; n++) {
-        const top = y - h + (4 - n) * (h - 18) / 4, w = pine ? 22 - n * 3.8 : 19 - (n - 2) ** 2 * 2
-        oval(c.pine, x, top + 9, w, 10)
-        for (let i = 0; i < 14; i++) {
-          const dx = w * (Math.sin(9 * i + x) * 0.94)
-          const dy = top + (pine ? Math.abs(dx) * 0.55 : 5) + Math.sin(i * 14) * 4
-          oval(dx > w * 0.4 ? c.pine : c.land, x + dx, dy + 5, 5, pine ? 5 : 8)
-          oval(dx > w * 0.4 ? c.land : c.leaf, x + dx - 2, dy + 2, 2.6, 1.8)
-        }
-      }
-    }
-    return
-  }
-  shape(c.earth, 7, 78, 54, 55, 111, 76, 64, 104)
-  shape(c.stone, 7, 74, 54, 51, 111, 72, 64, 100)
-  if (kind === 'castle') {
-    block(c.earth, 58, 4, 2, 32)
-    shape(c.roof, 60, 5, 86, 10, 79, 16, 86, 21, 60, 18)
-    shape(c.gold, 66, 9, 75, 14, 66, 16)
-    block(c.stone, 20, 53, 80, 32)
-    for (const [x, y] of [[60, 22], [27, 41], [93, 41]] as const) {
-      block(c.stone, x - 12, y + 20, 24, 82 - y - 20)
-      ctx.fillStyle = c.light
-      ctx.fillRect(x - 11, y + 20, 8, 81 - y - 20)
-      block(c.light, x - 14, y + 18, 28, 5)
-      shape(c.roof, x - 16, y + 18, x, y - 4, x + 16, y + 18)
-      shape(c.sky, x - 12, y + 16, x, y, x - 4, y + 16)
-      block(c.ink, x - 2, y + 27, 4, 8)
-    }
-    block(c.light, 38, 66, 44, 24)
-    for (let i = 0; i < 5; i++) block(c.stone, 38 + i * 9, 62, 7, 7)
-    oval(c.ink, 60, 81, 8, 9)
-    block(c.earth, 53, 80, 14, 11)
-    block(c.gold, 59, 80, 2, 11)
-  } else if (kind === 'gold') {
-    for (let i = 0; i < 5; i++) block(c.stone, 21 + 15 * i, 52 - Math.min(i, 4 - i) * 5, 15, 21)
-    block(c.earth, 38, 46, 44, 36)
-    block(c.gold, 38, 56, 44, 6)
-    block(c.light, 56, 60, 8, 9)
-    for (let i = 0; i < tier * tier * 5; i++) {
-      const x = 31 + i * 27 % 59, y = 91 - (i * 13 % (tier * 5)) - Math.abs(x - 62) * 0.2
-      oval(c.earth, x, y + 2, 5, 3)
-      oval(c.gold, x, y, 5, 3)
-      oval(c.light, x - 1, y - 1, 3, 1)
-    }
-  } else if (kind === 'food') {
-    for (let i = 0; i < tier + 1; i++) {
-      const dx = i * 11, dy = i * 5
-      shape(c.gold, 18 + dx, 65 + dy, 58 + dx, 45 + dy, 68 + dx, 50 + dy, 28 + dx, 71 + dy)
-      for (let n = 0; n < 10; n++) oval(c.light, 24 + dx + 4 * n, 65 + dy - 2 * n, 2, 3)
-    }
-  } else if (kind === 'wood') {
-    for (let row = tier; row >= 0; row--) {
-      for (let i = 0; i < 4 - row; i++) {
-        const x = 34 + 14 * i + 7 * row, y = 82 - row * 11
-        shape(c.earth, x, y - 7, x + 24, y - 19, x + 27, y - 6, x, y + 7)
-        oval(c.light, x, y, 7, 7)
-        oval(c.earth, x, y, 4, 4)
-        oval(c.edge, x, y, 2, 2)
-      }
-    }
-  } else {
-    for (let i = 0; i < tier + 2; i++) {
-      const x = 15 + 15 * i, y = 77 - i % 2 * 7, h = 17 + (i * 7 % 21)
-      shape(kind === 'iron' ? c.iron : c.stone, x, y, x + 9, y - h, x + 21, y - h + 5, x + 28, y + 3, x + 8, y + 9)
-      shape(kind === 'iron' ? c.sky : c.white, x, y, x + 9, y - h, x + 15, y - h + 9, x + 8, y + 7)
-    }
-    if (kind === 'iron') {
-      block(c.ink, 45, 63, 28, 24)
-      block(c.earth, 41, 59, 36, 6)
-      for (const x of [43, 69]) block(c.earth, x, 65, 6, 22)
-    }
-  }
+function hash(x: number, y: number) {
+  const n = Math.imul(x, 73856093) ^ Math.imul(y, 19349663)
+  return Math.imul(n ^ n >>> 13, 1597334677) >>> 0
+}
+
+function roadAxes({ x, y }: Point, cell?: WorldCell) {
+  // Sparse worlds have no road_ids on their ambient ground. Continue each
+  // deterministic lane across page boundaries and draw both axes at junctions.
+  const ids = cell?.road_ids ?? []
+  const east = ids.some(id => id.includes('east')) || y % 18 === 8
+  const north = ids.some(id => id.includes('north')) || x % 24 === 14
+  return { east, north: north || (!east && (ids.length > 0 || cell?.terrain_id === 'road')) }
+}
+
+// Fill the gaps in sparse AOI pages without synthesizing selectable cells.
+export function terrainAt({ x, y }: Point, cell?: WorldCell, banned = false) {
+  if (banned || ['mountain', 'blocked', 'forbidden'].includes(cell?.terrain_id ?? '')) return 'mountain'
+  const { east, north } = roadAxes({ x, y }, cell)
+  if (east || north) return 'road'
+  if (cell?.city_id || cell?.target_id) return 'grass'
+  const grove = hash(Math.floor(x / 3), Math.floor(y / 2)) % 6 === 0
+  return cell?.terrain_id === 'forest' || (grove && hash(x, y) % 4 !== 0) ? 'forest-edge' : 'grass'
+}
+
+function polygon(rect: Rect) {
+  const left = rect.x - .5, top = rect.y - .5, right = left + rect.width, bottom = top + rect.height
+  return [diamond({ x: left, y: top }), diamond({ x: right, y: top }),
+    diamond({ x: right, y: bottom }), diamond({ x: left, y: bottom })]
 }
 
 export function createWorldArt(canvas: HTMLCanvasElement, layers: Layers, textures: SceneTextures,
-  map: MapConfig, cities: readonly HudCity[]) {
+  map: MapConfig, cities: readonly HudCity[], resolve: WorldFrames) {
   const c = palette(canvas)
-  const tile = textures.paint(1, 384, 384, ctx => meadow(ctx, c))
-  const icons = new Map<string, Texture>()
-  const grid = layers.grid.addChild(new Graphics())
   const selection = layers.selection.addChild(new Graphics())
+  const routes = layers.vfx.addChild(new Graphics())
+  const regions = map.regions.filter(r => map.openRegions.includes(r.id))
+  const forbidden = new Set(map.banned?.map(key))
   let ctx!: Brush
   const labelTexture = textures.paint(2, screen.width, screen.height, brush => { ctx = brush })
   layers.labels.addChild(new Sprite(labelTexture))
-  const overview = layers.terrain.addChild(new Graphics())
-  const terrain = layers.terrain.addChild(new Container())
-  const regions = map.regions.filter(r => map.openRegions.includes(r.id))
-  let scale: Scale
+  let scale: Scale = 'near'
   let objects: WorldCell[] = []
-  const routes = layers.vfx.addChild(new Graphics())
   let marches: readonly MarchState[] = []
   let hovered: WorldCell | undefined
   let lastSecond = -1
   let lastView: Rect | undefined
+  const hits = new Map<WorldCell, Sprite>()
+  const pins = cities.filter(city => city.status === 'on_map')
 
-  function symbol(at: Point, kind: SymbolKind, size: number, tier = 1) {
-    const id = kind + tier
-    if (!icons.has(id)) icons.set(id, textures.paint(1, 240, 240, brush => drawSymbol(brush, c, kind, tier)))
-    const sprite = layers.entities.addChild(new Sprite(icons.get(id)))
-    sprite.anchor.set(0.5)
-    sprite.position.set(at.x + 0.5, at.y + 0.43)
-    sprite.setSize(size, size)
+  function sprite(layer: Layers['entities'], id: Frame, at: Point) {
+    const texture = resolve(id)
+    const item = layer.addChild(new Sprite({ texture, label: id, anchor: texture.defaultAnchor }))
+    item.position.copyFrom(diamond(at))
+    item.scale.set(1 / (id.startsWith('ui.') ? 128 : 256))
+    item.zIndex = at.x + at.y
+    return item
   }
 
-  function rebuild(cells: WorldCell[], lod: Scale) {
+  function hit(view: Rect, p: Point) {
+    const local = diamond(unproject(view, p))
+    return objects.findLast(cell => {
+      const item = hits.get(cell)
+      if (!item) return false
+      const dx = (local.x - item.x) / item.width + item.anchor.x
+      const dy = (local.y - item.y) / item.height + item.anchor.y
+      return dx >= 0 && dx < 1 && dy >= 0 && dy < 1 &&
+        (scale === 'region' || Math.abs(dx - .5) + Math.abs(dy - .5) < .64)
+    })
+  }
+
+  function entity(cell: WorldCell) {
+    const kind = cell.city_id ? 'castle' : fieldKind(cell)
+    if (kind === 'resource') return
+    if (scale === 'region') {
+      hits.set(cell, sprite(layers.entities, `ui.icon.map-marker.${kind}`, cell))
+    } else {
+      const tier = cell.tier === 3 || cell.tier === 2 ? cell.tier : 1
+      const body = kind === 'castle' ? 'world.castle.lv1' : `world.field.${kind}.lv${tier}` as const
+      sprite(layers.shadows, `${body}.shadow`, cell)
+      hits.set(cell, sprite(layers.entities, body, cell))
+    }
+  }
+
+  function frame(at: Point) {
+    const view = camera(map, at, 'near')
+    const points = viewportCorners(view).map(diamond)
+    const width = 2 / tileWidth(camera(map, at, 'full'))
+    selection.clear().poly(points).fill({ color: c.light, alpha: .09 }).stroke({ width, color: c.light })
+  }
+
+  function rebuild(cells: WorldCell[], lod: Scale, view: Rect, center: Point) {
     scale = lod
     lastView = undefined
-    for (const child of layers.entities.removeChildren()) child.destroy()
-    overview.clear()
-    for (const child of terrain.removeChildren()) child.destroy()
-    grid.clear()
-    objects = []
-    for (const region of regions) {
-      const r = regionRect(map, region)
-      overview.rect(r.x, r.y, r.width, r.height)
-        .fill({ color: (region.x + region.y) % 2 ? c.pine : c.land, alpha: scale === 'full' ? 0.92 : 0.32 })
-        .stroke({ color: c.edge, width: scale === 'full' ? 0.075 : 0.025 })
-      if (scale === 'full') {
-        const relief = terrain.addChild(new Sprite(tile))
-        relief.position.set(r.x, r.y)
-        relief.setSize(r.width, r.height)
-        relief.alpha = 0.42
-      }
+    hovered = undefined
+    hits.clear()
+    for (const layer of [layers.entities, layers.shadows, layers.terrain, layers.roads]) {
+      for (const child of layer.removeChildren()) child.destroy()
     }
+    const ground = layers.terrain.addChild(new Graphics())
+    const roads = layers.roads.addChild(new Graphics())
+    const width = tileWidth(view)
+    const colors = [c.land, c.pine, c.roof, c.earth, c.leaf]
+    for (const [i, region] of regions.entries()) {
+      const r = regionRect(map, region)
+      ground.poly(polygon(r)).fill(colors[i % colors.length]!)
+        .stroke({ color: c.stone, width: 1.5 / width, alpha: .85 })
+    }
+    objects = []
     if (scale === 'full') {
-      for (const city of cities) if (city.status === 'on_map') symbol(city, 'castle', Math.max(1, map.height / 17))
+      frame(center)
+      const markers = layers.entities.addChild(new Graphics())
+      for (const city of pins) {
+        const p = diamond(city)
+        markers.circle(p.x, p.y, 10 / width).fill(c.ink).stroke({ width: 2 / width, color: c.edge })
+          .circle(p.x, p.y, 5 / width).fill(city.isCapital ? c.light : c.sky)
+      }
       return
     }
+    selection.clear()
     const index = new Map(cells.map(cell => [key(cell), cell]))
-    const roads: { x: number, y: number, dx: number, dy: number }[] = []
-    for (const cell of cells) {
-      const { x, y } = cell
-      const grass = terrain.addChild(new Sprite(tile))
-      grass.anchor.set(0.5)
-      grass.position.set(x + 0.5, y + 0.5)
-      grass.setSize(1.002, 1.002)
-      grass.angle = (x * 3 + y * 7) % 4 * 90
-      if (cell.terrain_id === 'water') grass.tint = c.sky
-      grid.rect(x, y, 1, 1).stroke({ color: c.light, width: 0.008, alpha: 0.16 })
-      if (cell.city_id || cell.target_id) {
-        objects.push(cell)
-        symbol(cell, cell.city_id ? 'castle' : fieldKind(cell), scale === 'near' ? 0.96 : 0.89,
-          Math.max(1, Math.min(3, cell.tier ?? 1)))
-      } else if (cell.terrain_id === 'forest' && !cell.road_ids.length) {
-        symbol(cell, 'forest', 0.72 + (x * 13 + y * 3) % 5 * 0.07, 1 + (x + y) % 3)
-      }
-      for (const [dx, dy] of [[1, 0], [0, 1]] as const) {
-        const other = index.get(key({ x: x + dx, y: y + dy }))
-        if (!other || !cell.road_ids.some(id => other.road_ids.includes(id))) continue
-        roads.push({ x: x + 0.5, y: y + 0.5, dx, dy })
+    const area = clip(map, view)
+    const open = new Set(regions.map(key))
+    const tiles: Point[] = []
+    for (let y = Math.floor(area.y); y < area.y + area.height; y++) {
+      for (let x = Math.floor(area.x); x < area.x + area.width; x++) {
+        if (!open.has(key({ x: Math.floor(x / map.regionWidth), y: Math.floor(y / map.regionHeight) }))) continue
+        const p = project(view, { x, y })
+        if (p.x < -width || p.x > screen.width + width || p.y < -width || p.y > screen.height + width) continue
+        tiles.push({ x, y })
       }
     }
-    for (const [color, width] of [[c.earth, 0.092], [c.stone, 0.068]] as const) {
-      for (const { x, y, dx, dy } of roads) {
-        grid.moveTo(x, y).lineTo(x + dx, y + dy).stroke({ color, width, cap: 'round' })
-      }
+    const depth = (a: Point, b: Point) => a.x + a.y - b.x - b.y || a.x - b.x
+    const accents: { at: Point, id: Frame }[] = []
+    for (const at of tiles.sort(depth)) {
+      const cell = index.get(key(at))
+      const { x, y } = at
+      const land = terrainAt(at, cell, forbidden.has(key(at)))
+      const base = sprite(layers.terrain, 'world.terrain.grass', at)
+      if (hash(x, y) & 1) base.scale.x *= -1
+      if (cell?.terrain_id === 'water') base.tint = c.sky
+      if (scale === 'region') base.alpha = .58
+      if (land === 'road') {
+        const { east, north } = roadAxes(at, cell)
+        if (scale === 'near') {
+          const road = sprite(layers.roads, 'world.terrain.road', at)
+          if (east) road.scale.x *= -1
+          if (east && north) {
+            const crossing = sprite(layers.roads, 'world.terrain.road', at)
+            crossing.alpha = .5
+          }
+        } else {
+          for (const delta of [{ x: .5, y: 0 }, { x: 0, y: .5 }]) {
+            if (delta.x ? !east : !north) continue
+            const a = diamond({ x: x - delta.x, y: y - delta.y }), b = diamond({ x: x + delta.x, y: y + delta.y })
+            roads.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ color: c.stone, width: 3 / width, cap: 'round' })
+          }
+        }
+      } else if (land !== 'grass') accents.push({ at, id: `world.terrain.${land}` })
     }
+    for (const { at, id } of accents) {
+      const item = sprite(layers.terrain, id, at)
+      if (scale === 'region') item.alpha = .82
+    }
+    objects = cells.filter(cell => cell.city_id || cell.target_id).sort(depth)
+    for (const cell of objects) entity(cell)
   }
 
   function highlight(point?: Point) {
     selection.clear()
-    if (point) selection.rect(point.x + 0.02, point.y + 0.02, 0.96, 0.96)
-      .fill({ color: c.light, alpha: 0.12 }).stroke({ width: 0.035, color: c.light })
+    if (point) selection.poly(polygon({ ...point, width: 1, height: 1 }))
+      .fill({ color: c.light, alpha: .12 }).stroke({ width: .025, color: c.light })
   }
 
   function setMarches(rows: readonly MarchState[]) {
@@ -262,16 +213,12 @@ export function createWorldArt(canvas: HTMLCanvasElement, layers: Layers, textur
     lastView = undefined
   }
 
-  function drawRoutes(view: Rect, now: number, zoom: number) {
+  function drawRoutes(view: Rect, now: number) {
     routes.clear()
-    const px = (x: number) => (x + 0.5 - view.x) * zoom
-    const py = (y: number) => (y + 0.5 - view.y) * zoom
     for (const m of marches) {
       if (!marching(m) || now >= Date.parse(m.arrivesAt)) continue
-      const point = marchPosition(m,now)
-      const x = px(point.x), y = py(point.y)
+      const { origin: { x: a, y: b }, target: { x: endX, y: endY }, position: { x, y } } = marchRoute(view, m, now)
       const color = m.status === 'returning' ? c.sky : c.light
-      const a = px(m.originX), b = py(m.originY), endX = px(m.targetX), endY = py(m.targetY)
       routes.moveTo(a,b).lineTo(endX,endY).stroke({ color: c.ink, width: 5, alpha: 0.8 })
         .moveTo(a,b).lineTo(endX,endY).stroke({ color, width: 2, alpha: 0.7 })
         .moveTo(a,b).lineTo(x,y).stroke({ color, width: 3 })
@@ -283,14 +230,44 @@ export function createWorldArt(canvas: HTMLCanvasElement, layers: Layers, textur
     }
   }
 
-  function paint(view: Rect, now: number) {
-    const zoom = screen.width / view.width
-    for (const layer of [layers.terrain, layers.grid, layers.entities, layers.selection]) {
-      layer.scale.set(zoom)
-      layer.position.set(-view.x * zoom, -view.y * zoom)
+  const badges = new Map<boolean, ReturnType<SceneTextures['paint']>>()
+  function drawBadges(view: Rect) {
+    for (const item of layers.vfx.children.slice(1)) item.destroy()
+    if (scale === 'full') return
+    for (const cell of objects) {
+      if (!cell.target_id) continue
+      const state = marches.find(m => m.expectedTargetId === cell.target_id && !marching(m))
+      const fighting = !!cell.in_combat || state?.status === 'battling'
+      if (!fighting && cell.ownership !== 'mine' && state?.status !== 'garrisoned') continue
+      let texture = badges.get(fighting)
+      if (!texture) {
+        texture = textures.paint(2, 144, 44, brush => {
+          brush.fillStyle = c.ink
+          brush.fillRect(0, 0, 144, 44)
+          brush.font = 'bold 24px ' + c.font
+          brush.fillStyle = fighting ? c.danger : c.positive
+          brush.textAlign = 'center'
+          brush.fillText(fighting ? fieldCopy.fighting : fieldCopy.held, 72, 30)
+        })
+        badges.set(fighting, texture)
+      }
+      const badge = layers.vfx.addChild(new Sprite(texture))
+      const p = project(view, cell)
+      badge.scale.set(.5)
+      badge.anchor.set(.5, 1)
+      badge.position.set(p.x, p.y - (scale === 'near' ? 64 : 18))
     }
-    drawRoutes(view,now,zoom)
+  }
+
+  function paint(view: Rect, now: number) {
+    const zoom = tileWidth(view), origin = project(view, { x: 0, y: 0 })
+    for (const layer of [layers.terrain, layers.roads, layers.shadows, layers.entities, layers.selection]) {
+      layer.scale.set(zoom)
+      layer.position.copyFrom(origin)
+    }
+    drawRoutes(view, now)
     if (lastView === view && lastSecond === Math.floor(now / 1000)) return
+    if (lastView !== view) drawBadges(view)
     lastSecond = Math.floor(now / 1000)
     lastView = view
     ctx.clearRect(0, 0, screen.width, screen.height)
@@ -310,36 +287,30 @@ export function createWorldArt(canvas: HTMLCanvasElement, layers: Layers, textur
       for (const region of regions) {
         const r = regionRect(map, region)
         if (r.width * zoom > 70 && r.height * zoom > 36) {
-          plaque(interpolate(mapCopy.region, { id: region.id }), (r.x + r.width / 2 - view.x) * zoom,
-            (r.y + r.height / 2 - view.y) * zoom, c.light, 16)
+          const p = project(view, midpoint(r))
+          plaque(interpolate(mapCopy.region, { id: region.id }), p.x, p.y - (r.width + r.height) * zoom / 16, c.light, 16)
         }
+      }
+      for (const city of pins) {
+        const p = project(view, city)
+        plaque(truncateDisplayName(city.name, 6) + ' (' + city.x + ', ' + city.y + ')', p.x, p.y + 28, c.sky, 13)
       }
     } else {
       for (const cell of objects) {
-        const x = (cell.x + 0.5 - view.x) * zoom, y = (cell.y + 0.82 - view.y) * zoom
-        if (x < -60 || x > screen.width + 60 || y < -30 || y > screen.height + 30) continue
-        if (cell.target_id) {
-          const state = marches.find(m => m.expectedTargetId === cell.target_id && !marching(m))
-          if (cell.in_combat || state?.status === 'battling') plaque(fieldCopy.fighting,x,y-zoom*0.77,c.danger,12)
-          else if (cell.ownership === 'mine' || state?.status === 'garrisoned') plaque(fieldCopy.held,x,y-zoom*0.77,c.positive,12)
-        }
-        const { name, time, level, coordinates } = cellDisplay(cell, cities, now)
+        const { x, y } = project(view, cell)
+        if (x < -60 || x > screen.width + 60 || y < -60 || y > screen.height + 90) continue
+        const { name, level } = cellDisplay(cell, cities, now)
         if (scale === 'near') {
-          plaque(truncateDisplayName(name, 6) + (level ? ' ' + level : ''), x, y - 7, cell.city_id ? c.sky : c.white, 13)
-          plaque(cell.city_id ? coordinates : mapCopy.remaining+' '+time, x, y + 13, c.light, 11)
-        } else {
-          const city = cities.find(item => item.id === cell.city_id)
-          const label = city && !city.isCapital ? String(city.slot - 1) : truncateDisplayName(name, 3)
-          plaque(city ? label : level, x, y, city ? c.sky : c.light, 10)
-        }
+          plaque(truncateDisplayName(name, 6) + (level ? ' ' + level : ''), x, y + 37, cell.city_id ? c.sky : c.white, 13)
+        } else if (cell.city_id) plaque(truncateDisplayName(name, 4), x, y + 26, c.sky, 11)
       }
     }
     if (hovered && scale !== 'full' && objects.includes(hovered)) {
       const { name, level, time } = cellDisplay(hovered,cities,now)
       const owner = hovered.ownership ? fieldCopy[hovered.ownership] : fieldCopy.npc
-      const x = Math.max(132,Math.min(screen.width-172,(hovered.x+0.5-view.x)*zoom))
-      const cy = (hovered.y+0.5-view.y)*zoom
-      const y = cy < 209 ? cy+zoom/2+50 : cy-zoom/2-50
+      const p = project(view, hovered)
+      const x = Math.max(132, Math.min(screen.width - 172, p.x))
+      const y = p.y < 230 ? p.y + zoom / 2 + 50 : p.y - zoom / 2 - 62
       ctx.fillStyle = c.ink
       ctx.strokeStyle = c.edge
       ctx.lineWidth = 1
@@ -357,5 +328,5 @@ export function createWorldArt(canvas: HTMLCanvasElement, layers: Layers, textur
     }
     labelTexture.source.update()
   }
-  return { rebuild, highlight, paint, hover, setMarches, background: c.sea }
+  return { rebuild, highlight, paint, hover, hit, frame, setMarches, background: c.sea }
 }

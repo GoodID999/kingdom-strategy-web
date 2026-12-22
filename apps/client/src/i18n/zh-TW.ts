@@ -30,6 +30,8 @@ export const zhTW = {
     'morningstar.building.farm.lv1': '農田',
   },
   innerCity: {
+    wall: '城牆預定地',
+    wallInfo: '政務廳已達 Lv.3，虛線標出城牆範圍。城牆施工尚未開放。',
     reset: '重置視角',
     controls: '滾輪縮放，放大後按住左鍵拖曳。點選建築查看詳情。',
     loading: '正在載入城景…',

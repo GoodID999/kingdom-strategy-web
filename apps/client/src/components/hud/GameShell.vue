@@ -9,6 +9,7 @@ import { camera, previewWorld, type Scale, type WorldData } from '../../pixi/wor
 import type { Rect } from '../../pixi/asset-loader'
 import WorldMapCanvas from '../WorldMapCanvas.vue'
 import QuickQuestCard from './QuickQuestCard.vue'
+import { canRecordView, questTarget } from './quest-target'
 import QuestModal from '../modals/QuestModal.vue'
 import ShelterModal from '../modals/ShelterModal.vue'
 import KsActionFeedback from '../ui/KsActionFeedback.vue'
@@ -146,7 +147,7 @@ function openDestination(target: Destination) {
 
 function notify(message: string) {
   const id = ++sequence
-  toasts.value = [...toasts.value.slice(-2), { id, message, tone: 'info' }]
+  toasts.value = [...toasts.value.filter(t => t.message !== message).slice(-2), { id, message, tone: 'info' }]
   return id
 }
 
@@ -226,7 +227,9 @@ const { send, resend, busy, retry, locked, error } = useMilitaryOrder({
 })
 function inspectGold(targetId: string) {
   const view = props.quests?.find(quest => quest.objective === 'viewGold')
-  if (props.prepareBuilding && view?.status === 'active') send({ kind: 'view-gold-field', targetId })
+  if (props.prepareBuilding && canRecordView(view?.status, props.targets, targetId, props.now)) {
+    send({ kind: 'view-gold-field', targetId })
+  }
 }
 function guide(panel = false) {
   if (locked.value) return
@@ -240,11 +243,7 @@ function guide(panel = false) {
   modalOpen.value = false
   const goal = quest.objective
   if (['viewGold','clearGold','garrison','dispatchAgain'].includes(goal)) {
-    const valid = props.targets?.filter(t => Date.parse(t.expiresAt) > props.now) ?? []
-    const target = goal === 'dispatchAgain' ? valid.find(t => t.held) ?? valid[0] :
-      goal === 'garrison' ? valid.find(t => !t.held && t.templateId?.startsWith('wood')) ??
-        valid.find(t => !t.held && t.kind === 'resource') :
-        valid.find(t => t.templateId === 'goldFirst') ?? valid.find(t => t.kind === 'gold')
+    const target = questTarget(goal, props.targets, props.now)
     scene.value = 'world'
     if (target) void nextTick(() => mapCanvas.value?.inspect(target))
     else { notify(q.noField); emit('refreshStock') }
@@ -268,7 +267,7 @@ const data = computed(() => props.world ?? previewWorld(props.cities, openedAt))
 const home = computed(() => props.city.status === 'on_map' ? props.city :
   props.cities.find(c => c.status === 'on_map') ?? { x: 0, y: 0 })
 const scale = ref<Scale>('near')
-const view = shallowRef(camera(data.value.map, home.value, scale.value))
+const view = shallowRef<Rect>(camera(data.value.map, home.value, scale.value))
 function viewport(rect: Rect, mode: Scale) {
   scale.value = mode
   view.value = rect

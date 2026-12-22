@@ -27,6 +27,7 @@ import KsTabs from '../apps/client/src/components/ui/KsTabs.vue'
 import type { UiState } from '../apps/client/src/components/ui/ui-state.ts'
 import BottomNavBar from '../apps/client/src/components/hud/BottomNavBar.vue'
 import GameShell from '../apps/client/src/components/hud/GameShell.vue'
+import KsProgressBar from '../apps/client/src/components/ui/KsProgressBar.vue'
 import WorldMapCanvas from '../apps/client/src/components/WorldMapCanvas.vue'
 import { previewMap, WorldData } from '../apps/client/src/pixi/world-map-model.ts'
 import HudIcon from '../apps/client/src/components/hud/HudIcon.vue'
@@ -784,7 +785,7 @@ it.each([false,true])('keeps the world asleep under details and invalidates a re
     reader: live ? reader : undefined, prepare: live ? vi.fn() : undefined }) })
   app.mount(root)
   try {
-    await vi.waitFor(() => expect(activeWorldTextures()).toBe(3))
+    await vi.waitFor(() => expect(activeWorldTextures()).toBe(5))
     const canvas = elements(root).find(n => n.tag === 'canvas')! as unknown as EventTarget
     for (let i = 0; i < 120; i++) host.tick(i * 1000 / 120)
     expect(host.render).toHaveBeenCalledTimes(10)
@@ -1595,6 +1596,31 @@ it('uses the server clock inside Pixi without updating Vue or requesting new pag
     expect(query).toHaveBeenCalledTimes(loaded)
   } finally { app.unmount(); host.dispose() }
   expect(activeWorldTextures()).toBe(0)
+})
+
+it('announces the displayed whole percentage without rounding up an unfinished timer', () => {
+  const root=node('root')
+  const app=renderer.createApp({render:()=>h(KsProgressBar,{label:'timer',value:50.00016682942708})})
+  app.mount(root)
+  try {
+    expect(content(root)).toContain('50%')
+    expect(byClass(root,'ks-progress__track')[0]!.props['aria-valuenow']).toBe(50)
+    expect(byClass(root,'ks-progress__fill')[0]!.props.style).toEqual({width:'50.00016682942708%'})
+  } finally { app.unmount() }
+})
+
+it('keeps a single expiry notice when consecutive catch-up pages contain the same feedback',async()=>{
+  const root=node('root'),city=militaryCity(),state=createHudPreview(0),feedback=ref<string[]>([])
+  const app=renderer.createApp({render:()=>h(GameShell,{city,cities:[city],ruler:state.ruler,wallet:state.wallet,
+    now:0,feedback:feedback.value},{scene:()=>null})})
+  app.mount(root)
+  try {
+    for(let i=0;i<2;i++) {
+      feedback.value=['expired']
+      await nextTick()
+    }
+    expect(byClass(teleportBody,'ks-toast')).toHaveLength(1)
+  } finally {app.unmount()}
 })
 
 it('disables spent field refresh, suppresses double activation and retries one prepared operation',async()=>{

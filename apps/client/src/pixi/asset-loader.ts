@@ -1,5 +1,6 @@
-import { CanvasSource, ImageSource, Texture } from 'pixi.js'
+import { Assets, CanvasSource, ImageSource, Texture, type Spritesheet } from 'pixi.js'
 import manifest from '@kingdom/shared/asset-manifest.json'
+import { cityPlot } from './city-layout'
 import { assetUrl } from '../assets'
 import { zhTW } from '../i18n/zh-TW'
 
@@ -55,6 +56,7 @@ export async function loadScene(signal: AbortSignal) {
       if (!Object.hasOwn(zhTW.buildings, id) || !Number.isSafeInteger(level) || level < 1) {
         throw new Error('Invalid building')
       }
+      const plot = cityPlot(slotId)
       function part(key: string, item: Part) {
         const rect = item.displayRectPx
         const [w, h] = item.texturePx
@@ -63,19 +65,82 @@ export async function loadScene(signal: AbortSignal) {
             rect.x + item.anchorPx[0] / textureScale !== x || rect.y + item.anchorPx[1] / textureScale !== y) {
           throw new Error('Invalid placement: ' + key)
         }
-        return { ...imageEntry(key, item), rect }
+        return { ...imageEntry(key, item), rect: { ...rect, x: rect.x + plot.x - x, y: rect.y + plot.y - y } }
       }
-      return { slotId, id, level, x, y, body: part(id, body), shadow: part(id + '.shadow', groundShadow) }
+      return { slotId, id, level, x: plot.x, y: plot.y, body: part(id, body), shadow: part(id + '.shadow', groundShadow) }
     }).sort((a, b) => a.y - b.y),
   }
 }
 
 export type Building = Awaited<ReturnType<typeof loadScene>>['buildings'][number]
 
+const { atlases, frames } = manifest.worldMap
+type FrameId = keyof typeof frames
+export type WorldFrames = (id: FrameId) => Texture
+
+// Spritesheet URLs key Pixi's global cache. A fast re-entry must wait for the
+// previous unload, including sheets that finished decoding after unmount.
+let released = Promise.resolve()
+let shared: Promise<WorldFrames> | undefined
+let users = 0
+const loaded = new Map<string, Spritesheet>()
+
+async function loadAtlases(): Promise<WorldFrames> {
+  const results = await Promise.allSettled(Object.entries(atlases).map(async ([id, page]) => {
+    checkSize(page.width, page.height)
+    if (page.scene !== 'world-map' || page.artTier !== 'production' || page.mipmap !== false ||
+        page.width * page.height * 4 !== page.vramMiB * 1024 ** 2) throw new Error('Invalid atlas: ' + id)
+    const src = page.json.path + '?hash=' + page.json.sha256.slice(0, 12) + page.sha256.slice(0, 12)
+    const sheet = await Assets.load<Spritesheet>({
+      src, data: { imageFilename: page.path.split('/').at(-1), textureOptions: { autoGenerateMipmaps: false } },
+    })
+    loaded.set(src, sheet)
+    const source = sheet.textureSource
+    if (source.width !== page.width || source.height !== page.height || source.autoGenerateMipmaps ||
+        sheet.data.meta.image !== page.path.split('/').at(-1)) throw new Error('Atlas mismatch: ' + id)
+    return [id, sheet] as const
+  }))
+  const sheets = new Map(results.map(result => {
+    if (result.status === 'rejected') throw result.reason
+    return result.value
+  }))
+  const index = new Map<string, Texture>()
+  for (const [id, { atlas, frame }] of Object.entries(frames)) {
+    const texture = sheets.get(atlas)?.textures[frame]
+    if (!texture?.defaultAnchor) throw new Error('Missing anchored frame: ' + id)
+    index.set(id, texture)
+  }
+  return id => index.get(id)!
+}
+
+export async function worldFrames(signal: AbortSignal) {
+  signal.throwIfAborted()
+  users++
+  const unload = Assets.unload.bind(Assets)
+  const ready = shared ??= released.then(loadAtlases)
+  signal.addEventListener('abort', () => {
+    if (--users) return
+    shared = undefined
+    released = ready.catch(() => undefined).then(async () => {
+      // Pixi's spritesheet parser unloads its image origin and destroys the frame textures.
+      const sources = Array.from(loaded.values(), sheet => sheet.textureSource)
+      try {
+        if (loaded.size) await unload([...loaded.keys()])
+      } finally {
+        for (const source of sources) if (!source.destroyed) source.destroy()
+        loaded.clear()
+      }
+    })
+  }, { once: true })
+  const resolve = await ready
+  signal.throwIfAborted()
+  return resolve
+}
+
 const counts: [number, number, number, number] = [0, 0, 0, 0]
 const worldCounts: typeof counts = [0, 0, 0, 0]
 export function activeWorldTextures() {
-  return worldCounts.reduce((sum, n) => sum + n, 0)
+  return worldCounts.reduce((sum, n) => sum + n, 0) + (users ? loaded.size : 0)
 }
 export function activeCityTextures(tier?: Tier) {
   return tier === undefined ? counts.reduce((sum, n) => sum + n, 0) : counts[tier]
@@ -102,14 +167,14 @@ export class SceneTextures {
     return texture
   }
 
-  async image(tier: 0 | 1, { url, size }: ReturnType<typeof imageEntry>) {
+  async image(tier: 0 | 1, { url, size }: { url: string, size?: Pair }) {
     const response = await fetch(url, { signal: this.signal })
     if (!response.ok) throw new Error('City image unavailable')
     const bitmap = await createImageBitmap(await response.blob(), { premultiplyAlpha: 'premultiply' })
     try {
       this.signal.throwIfAborted()
       checkSize(bitmap.width, bitmap.height)
-      if (bitmap.width !== size[0] || bitmap.height !== size[1]) throw new Error('City image size mismatch')
+      if (size && (bitmap.width !== size[0] || bitmap.height !== size[1])) throw new Error('City image size mismatch')
       const source = new ImageSource({ resource: bitmap, alphaMode: 'premultiplied-alpha' })
       source.once('destroy', () => bitmap.close())
       return this.track(tier, new Texture({ source }))
