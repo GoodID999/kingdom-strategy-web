@@ -25,6 +25,48 @@ it('covers every prototype file once and verifies all byte counts and SHA-256 di
   }
 })
 
+it('verifies 19 straight-alpha HUD icons, all 38 lossless WebPs and the resident RGBA8 budget', async () => {
+  const icons = manifest.assets.filter(asset => asset.scene === 'ui-hud')
+  expect(icons).toHaveLength(19)
+  const paths: string[] = []
+  let resident = 0
+  for (const icon of icons) {
+    expect(icon).toMatchObject({ artTier: 'production', alphaMode: 'straight', width: 128, height: 128 })
+    expect(icon.id).toMatch(/^ui\.icon\./)
+    expect(icon.variants).toHaveLength(1)
+    const small = icon.variants![0]!
+    expect(small).toMatchObject({ width: 64, height: 64 })
+    const url = small.path + '?hash=' + small.sha256.slice(0, 12)
+    expect(resolvePaintedIcon(icon.id)).toMatchObject({ url, srcset: url + ' 1x, ' + assetUrl(icon.id) + ' 2x' })
+    for (const file of [icon, small]) {
+      const bytes = await readFile(root + file.path)
+      expect(bytes.length).toBe(file.bytes)
+      expect(createHash('sha256').update(bytes).digest('hex')).toBe(file.sha256)
+      expect(bytes.toString('ascii', 8, 16)).toBe('WEBPVP8L')
+      expect(bytes[20]).toBe(0x2f)
+      const header = bytes.readUInt32LE(21)
+      expect([1 + (header & 0x3fff), 1 + ((header >>> 14) & 0x3fff), (header >>> 28) & 1])
+        .toEqual([file.width, file.height, 1])
+      paths.push(file.path.split('/').at(-1)!)
+    }
+    resident += icon.width! * icon.height! * 4
+  }
+  expect(new Set(paths).size).toBe(38)
+  expect((await readdir(root + '/assets/ui-hud')).sort()).toEqual(paths.sort())
+  expect((await readdir(root, { recursive: true })).some(file => file.endsWith('batch-handoff.json'))).toBe(false)
+  expect(resident / 1024 ** 2).toBeLessThanOrEqual(1.19)
+})
+
+it('rejects unapproved HUD tiers, wrong alpha and unsafe or mismatched variants', () => {
+  const icon = manifest.assets.find(asset => asset.scene === 'ui-hud')!
+  const small = icon.variants![0]!
+  for (const change of [
+    { artTier: 'prototype' }, { alphaMode: 'premultiplied' }, { variants: [] },
+    { variants: [{ ...small, path: '../outside.webp' }] }, { variants: [{ ...small, sha256: 'bad' }] },
+    { variants: [{ ...small, width: 128 }] },
+  ]) expect(() => validateManifest({ ...manifest, assets: manifest.assets.map(a => a === icon ? { ...a, ...change } : a) })).toThrow()
+})
+
 it('resolves square painted slots from manifest files or atlas frames and rejects invalid frames', () => {
   const base = { path: '/assets/ui/hud-atlas.webp', bytes: 1, sha256: 'a'.repeat(64) }
   const first = { ...base, id: 'ui.nav.shop', frame: { x: 64, y: 128, size: 64, width: 256, height: 512 } }

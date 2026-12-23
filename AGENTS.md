@@ -34,6 +34,6 @@
 
 ## 退場條款與完工門禁
 
-禁止回退至 IndexedDB 存檔、英雄 Lv.1–5 上限、「聯盟」稱呼（全站統一「公會」）、強制偵查、未解散即替換英雄或單機假設。
+禁止回退至 IndexedDB 存檔、英雄 Lv.1–5 上限、公會舊稱（全站統一「公會」）、強制偵查、未解散即替換英雄或單機假設。
 
 每單實跑 `npm run typecheck`（tsc、Vue 型別）、`npm run lint`（ESLint）、`npm run deadcode`（Knip 零未用檔案、匯出、相依）、`npm run test`（對應自動化測試全通過、零跳過）及 `npm run build`（正式建置無警告錯誤）。實測資料與模擬結果分列，失敗或未驗項目不得標為通過。

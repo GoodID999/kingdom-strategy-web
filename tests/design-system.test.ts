@@ -356,7 +356,7 @@ it('marks the active destination and reads reward and unread badges from shared 
     expect(byClass(reports, 'unread')).toHaveLength(1)
     expect(content(reports)).toContain(interpolate(hudCopy.unreadReports, { count: 3 }))
     expect(byClass(root, 'reward')).toHaveLength(1)
-    expect(elements(root).filter(el => el.props['data-icon-track'] === 'painted-fallback')).toHaveLength(9)
+    expect(elements(root).filter(el => el.props['data-icon-track'] === 'painted')).toHaveLength(9)
   } finally {
     app.unmount()
   }
@@ -591,6 +591,7 @@ it.each([1, 3, 8])('keeps exactly %i owned castles mounted across all three scen
       expect(selected.value).toBe(original)
       expect(byClass(root, 'castle-strip')[0]).toBe(strip)
       expect(byClass(strip, 'castle-button').map(content)).toEqual(preview.cities.slice(0, count).map(city => city.name))
+      expect(byClass(root, 'construction')).toHaveLength(mode === 'castle' ? 1 : 0)
       expect(byClass(root, 'city-shortcuts')).toHaveLength(mode === 'castle' ? 1 : 0)
       expect(byClass(root, 'region-map')).toHaveLength(mode === 'world' ? 1 : 0)
       expect(byClass(teleportBody, 'ks-modal')).toHaveLength(0)
@@ -663,15 +664,53 @@ it('truncates the ruler display at 30 graphemes with a separate guild tag and fu
   }
 })
 
+it('binds the 19 painted slots independently and keeps view controls on the line track', () => {
+  const { root, unmount } = mountHud()
+  try {
+    const slots = [
+      ['resources', 'resource', 'gold wood stone iron food pop'],
+      ['main-nav', 'nav', 'shop bag quest hero barracks guild mail ranking settings'],
+      ['city-shortcuts', 'hud', 'build train research'],
+      ['construction', 'hud', 'queue-build'],
+    ] as const
+    const sources = new Set<string>()
+    for (const [section, group, names] of slots) {
+      const painted = elements(byClass(root, section)[0]!).filter(el => el.props['data-icon-track'] === 'painted')
+      expect(painted.map(el => el.props['data-asset-id'])).toEqual(names.split(' ').map(name => 'ui.icon.' + group + '.' + name))
+      for (const icon of painted) {
+        const image = icon.children[0]!
+        expect(image.tag).toBe('img')
+        expect(image.props.src).toContain('-64.webp?hash=')
+        expect(image.props.srcset).toMatch(/-64\.webp\?hash=[a-f0-9]{12} 1x, .*?-128\.webp\?hash=[a-f0-9]{12} 2x$/)
+        sources.add(String(image.props.src))
+      }
+    }
+    expect(sources.size).toBe(19)
+    const tabs = byClass(byClass(root, 'scenes')[0]!, 'hud-icon')
+    expect(tabs.map(tab => [tab.tag, tab.props['data-icon-track']])).toEqual(Array(3).fill(['svg', 'line']))
+    const guild = byClass(byClass(root, 'main-nav')[0]!, 'ks-button')[5]!
+    expect([content(guild), guild.props.title, guild.props['aria-label']]).toEqual(Array(3).fill('公會'))
+  } finally {
+    unmount()
+  }
+})
+
 it('keeps the nine destinations in reference order and shows effects only while active', async () => {
   const { root, selected, now, preview, unmount } = mountHud()
   try {
     const nav = byClass(root, 'main-nav')[0]!
-    expect(byClass(nav, 'caption').map(content)).toEqual(['商店', '任務', '英雄', '部隊', '背包', '公會', '戰報', '排行', '設定'])
+    expect(byClass(nav, 'caption').map(content)).toEqual(['商店', '背包', '任務', '英雄', '部隊', '公會', '戰報', '排行', '設定'])
     expect(byClass(root, 'effects')).toHaveLength(0)
     selected.value = preview.cities[1]!
     await nextTick()
     expect(byClass(root, 'city-effects__slot')).toHaveLength(2)
+    const scenes = byClass(root, 'scenes')[0]!
+    for (const label of [hudCopy.map, hudCopy.cities, hudCopy.castle]) {
+      press(buttonWith(scenes, label))
+      await nextTick()
+      expect(byClass(root, 'construction')[0]!.props.inert).toBe(label !== hudCopy.castle)
+      expect(byClass(root, 'city-effects__slot')).toHaveLength(2)
+    }
     now.value += 26 * 60_000
     await nextTick()
     expect(byClass(root, 'city-effects__slot')).toHaveLength(1)

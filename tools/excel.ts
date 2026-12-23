@@ -42,7 +42,7 @@ export function readExcel(bytes: Uint8Array): Sheet[] {
       const value = type === 'str' ? raw : type === 'inlineStr' ? c.textContent : type === 's' ? strings[Number(raw)] :
         type === 'n' && raw && /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(raw) ? Number(raw) : undefined
       if (value == null || (typeof value === 'number' && !Number.isFinite(value))) throw error()
-      if (typeof value === 'string' && /未取得|^\s*(?:NaN|[+-]?Infinity)\s*$|聯盟|(?:成功|強制|完成一次).*偵[察查]|偵[察查]任務|英雄.*(?:上限.{0,5}5\b|Lv\.?1[–~～-]5)|^#(?:REF!|DIV\/0!|VALUE!|N\/A|NUM!|NAME\?)/i.test(value)) throw error()
+      if (typeof value === 'string' && /未取得|^\s*(?:NaN|[+-]?Infinity)\s*$|\u806f\u76df|(?:成功|強制|完成一次).*偵[察查]|偵[察查]任務|英雄.*(?:上限.{0,5}5\b|Lv\.?1[–~～-]5)|^#(?:REF!|DIV\/0!|VALUE!|N\/A|NUM!|NAME\?)/i.test(value)) throw error()
       const col = [...match[1]!].reduce((n, s) => n * 26 + s.charCodeAt(0) - 64, 0) - 1
       const row = rows[Number(match[2]) - 1] ??= []
       if (row[col] !== undefined) throw error()

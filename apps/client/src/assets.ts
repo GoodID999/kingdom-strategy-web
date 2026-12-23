@@ -8,12 +8,40 @@ interface IconFrame {
   height: number
 }
 
-interface ManifestAsset {
-  id: string
+interface AssetFile {
   path: string
   bytes: number
   sha256: string
+  width?: number
+  height?: number
+}
+
+interface ManifestAsset extends AssetFile {
+  id: string
   frame?: IconFrame
+  scene?: string
+  artTier?: string
+  alphaMode?: string
+  variants?: AssetFile[]
+}
+
+function validFile(file: AssetFile) {
+  return Number.isSafeInteger(file.bytes) && file.bytes > 0 && /^[a-f0-9]{64}$/.test(file.sha256)
+}
+
+function fileUrl(file: AssetFile) {
+  return file.path + '?hash=' + file.sha256.slice(0, 12)
+}
+
+function hudVariant(asset: ManifestAsset) {
+  const small = asset.variants?.[0]
+  const prefix = '/assets/ui-hud/' + asset.id.replaceAll('.', '-') + '-'
+  if (!asset.id.startsWith('ui.icon.') || asset.scene !== 'ui-hud' || asset.artTier !== 'production' ||
+      asset.alphaMode !== 'straight' || asset.frame !== undefined ||
+      asset.path !== prefix + '128.webp' || asset.width !== 128 || asset.height !== 128 ||
+      asset.variants?.length !== 1 || !small || !validFile(small) || small.path !== prefix + '64.webp' ||
+      small.width !== 64 || small.height !== 64) throw new Error('Invalid HUD icon: ' + asset.id)
+  return fileUrl(small)
 }
 
 function validIconFrame({ x, y, size, width, height }: IconFrame) {
@@ -27,22 +55,23 @@ export function validateManifest(data: Omit<typeof manifest, 'assets' | 'worldMa
       data.artTier !== 'prototype' || !/^\d{4}-\d{2}-\d{2}$/.test(data.version) ||
       !Array.isArray(data.assets)) throw new Error('Invalid prototype manifest')
 
-  const paths = new Map<string, { url: string, painted: boolean, frame?: IconFrame }>()
+  const paths = new Map<string, { url: string, small?: string, painted: boolean, frame?: IconFrame }>()
   const files = new Map<string, ManifestAsset>()
   for (const asset of data.assets) {
     const { id, path, bytes, sha256, frame } = asset
     const painted = id.startsWith('ui.')
-    const validPath = painted
+    const small = id.startsWith('ui.icon.') || asset.scene === 'ui-hud' || asset.variants !== undefined
+      ? hudVariant(asset) : undefined
+    const validPath = small !== undefined || (painted
       ? /^\/assets\/ui\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.(png|webp)$/.test(path)
-      : /^\/assets\/(?:prototype\/)?morningstar-castle\/[a-z0-9-]+\.(png|webp|json)$/.test(path)
+      : /^\/assets\/(?:prototype\/)?morningstar-castle\/[a-z0-9-]+\.(png|webp|json)$/.test(path))
     const previous = files.get(path)
     const sharedAtlas = frame && previous?.frame && previous.sha256 === sha256 && previous.bytes === bytes &&
       frame.width === previous.frame.width && frame.height === previous.frame.height
     if (!/^(morningstar|ui)\.[a-z0-9-]+(?:\.[a-z0-9-]+)*$/.test(id) || !validPath ||
         (frame !== undefined && (!painted || !frame || !validIconFrame(frame))) ||
-        paths.has(id) || (previous && !sharedAtlas) || !Number.isSafeInteger(bytes) || bytes < 1 ||
-        !/^[a-f0-9]{64}$/.test(sha256)) throw new Error('Invalid asset: ' + id)
-    paths.set(id, { url: path + '?hash=' + sha256.slice(0, 12), painted, frame })
+        paths.has(id) || (previous && !sharedAtlas) || !validFile(asset)) throw new Error('Invalid asset: ' + id)
+    paths.set(id, { url: fileUrl(asset), small, painted, frame })
     files.set(path, asset)
   }
   for (const required of ['morningstar.scene.opening', 'morningstar.terrain.opening']) {
@@ -76,9 +105,10 @@ export function assetUrl(id: string) {
 export function resolvePaintedIcon(id: string, catalog = paths) {
   const asset = catalog.get(id)
   if (!asset?.painted) return undefined
-  const { url, frame } = asset
+  const { url, small, frame } = asset
   return {
-    url,
+    url: small ?? url,
+    srcset: small ? small + ' 1x, ' + url + ' 2x' : undefined,
     style: frame ? {
       width: 100 * frame.width / frame.size + '%',
       height: 100 * frame.height / frame.size + '%',

@@ -9,17 +9,21 @@ import type { Destination } from './hud-model'
 defineProps<{ gem: number, rewardReady: boolean, active?: Destination, unreadReports?: number }>()
 defineEmits<{ open: [destination: Destination] }>()
 
-const navigation = ['shop', 'quests', 'heroes', 'army', 'inventory', 'guild', 'reports', 'ranking', 'settings'] as const
+const navigation = [
+  ['shop', 'shop'], ['inventory', 'bag'], ['quests', 'quest'], ['heroes', 'hero'], ['army', 'barracks'],
+  ['guild', 'guild'], ['reports', 'mail'], ['ranking', 'ranking'], ['settings', 'settings'],
+] as const
 </script>
 
 <template>
   <nav class="hud-frame main-nav" :aria-label="t.navigation">
-    <KsButton v-for="item in navigation" :key="item" variant="ghost"
+    <KsButton v-for="[item, icon] in navigation" :key="item" variant="ghost"
       :state="active === item ? 'selected' : 'default'" :aria-pressed="active === item"
+      :aria-label="item === 'guild' ? t.destinations.guild : undefined"
       :title="item === 'shop' ? zhTW.resources.gem + ' ' + formatFullNumber(gem) : t.destinations[item]"
       @click="$emit('open', item)">
       <span class="art">
-        <HudIcon :name="item" :asset-id="'ui.nav.' + item" />
+        <HudIcon :name="item" :asset-id="'ui.icon.nav.' + icon" />
         <span v-if="item === 'reports' && unreadReports && unreadReports > 0" class="unread ks-numeric">
           <span aria-hidden="true">{{ formatCompactNumber(unreadReports) }}</span>
           <span class="ks-visually-hidden">{{ interpolate(t.unreadReports, { count: formatFullNumber(unreadReports) }) }}</span>

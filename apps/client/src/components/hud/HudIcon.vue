@@ -50,7 +50,7 @@ function fallback(event: Event) {
 <template>
   <span v-if="asset && !failed" class="hud-icon hud-icon--painted"
     data-icon-track="painted" :data-asset-id="assetId" aria-hidden="true">
-    <img :key="asset.url" :src="asset.url" :style="asset.style" alt="" decoding="async" @error="fallback">
+    <img :key="asset.url" :src="asset.url" :srcset="asset.srcset" :style="asset.style" alt="" decoding="async" @error="fallback">
   </span>
   <svg v-else class="hud-icon" viewBox="0 0 32 32" aria-hidden="true" :data-tone="tone" :data-icon="name"
     :data-icon-track="assetId ? 'painted-fallback' : 'line'" :data-asset-id="assetId">

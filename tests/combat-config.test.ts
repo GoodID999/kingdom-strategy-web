@@ -200,7 +200,7 @@ it('supports optional columns, tiers, parallel lines and a partial hero suppleme
 
 it.each([
   ['negative', -1], ['NaN', NaN], ['unavailable', '未取得'], ['text number','10'], ['formula','=formula'],
-  ['guild','聯盟'], ['scout','強制偵查'], ['missing value',null],
+  ['guild','\u806f\u76df'], ['scout','強制偵查'], ['missing value',null],
 ])('rejects %s at the Excel compile boundary', async (_, value) => {
   const sheets = sample()
   sheets.units![1]![13] = value

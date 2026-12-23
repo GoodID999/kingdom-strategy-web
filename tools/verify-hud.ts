@@ -71,12 +71,21 @@ try {
       await page.locator('#game-canvas[data-scene="' + scene + '"]').waitFor()
       if (index < 2) await page.locator('canvas[data-state="ready"]').waitFor()
       assert.equal((await page.locator('.quick-quest').innerText()).trim(), hudCopy.quickQuest.castle)
-      await page.locator('.queue-toggle').click()
-      await page.locator('.ks-empty h3').waitFor()
+      assert.equal(await page.locator('.construction').isVisible(), scene === 'castle')
+      if (scene === 'castle') {
+        await page.locator('.queue-toggle').click()
+        const empty = page.locator('.ks-empty h3')
+        await empty.waitFor()
+        assert(await empty.evaluate(text => {
+          const range = document.createRange()
+          range.selectNodeContents(text)
+          return range.getClientRects().length === 1 && range.getBoundingClientRect().width <= text.parentElement!.clientWidth
+        }))
+      }
       await page.evaluate(() => document.fonts.ready)
       const geometry = await page.evaluate(() => {
-        const fixed = ['.identity','.scenes','.construction','.castle-strip','.resources','.quick-quest','.messages','.main-nav']
-        const selectors = [...fixed,'.region-map','.city-shortcuts','.effects'].filter(s => document.querySelector(s))
+        const fixed = ['.identity','.scenes','.castle-strip','.resources','.quick-quest','.messages','.main-nav']
+        const selectors = [...fixed,'.construction','.region-map','.city-shortcuts','.effects'].filter(s => document.querySelector(s))
         const boxes = selectors.map(s => document.querySelector(s)!.getBoundingClientRect())
         const overlap: string[] = [], overflow: string[] = []
         boxes.forEach((box,i) => {
@@ -89,18 +98,13 @@ try {
             }
           })
         })
-        const range = document.createRange()
-        const text = document.querySelector('.ks-empty h3')!
-        range.selectNodeContents(text)
-        return { overlap, overflow, lines: range.getClientRects().length, width: range.getBoundingClientRect().width,
-          available: text.parentElement!.clientWidth,
-          fixed: boxes.slice(0, fixed.length).map(b => [b.left,b.top,b.width,b.height]) }
+        return { overlap, overflow, fixed: boxes.slice(0, fixed.length).map(b => [b.left,b.top,b.width,b.height]) }
       })
       console.log(scene, JSON.stringify(geometry), await graphics())
       if (index === 2) assert.equal((await graphics()).active, 0)
       results.push(geometry)
       await page.screenshot({ path: resolve(dir, scene + '.png') })
-      await page.locator('.queue-toggle').click()
+      if (scene === 'castle') await page.locator('.queue-toggle').click()
     }
     time.advance(3600_000)
     const done = page.waitForResponse(r => r.url().endsWith('/api/offline/catch-up'))
@@ -612,8 +616,6 @@ try {
     assert.equal(totals.active, 0)
     assert.deepEqual(failures, [])
     for (const row of results) {
-      assert.equal(row.lines, 1)
-      assert(row.width <= row.available)
       assert.deepEqual(row.fixed, results[0]!.fixed)
       assert.deepEqual(row.overflow, [])
       assert.deepEqual(row.overlap, [])

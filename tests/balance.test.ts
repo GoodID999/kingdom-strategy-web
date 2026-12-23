@@ -111,7 +111,7 @@ it('prevents mandatory scouting and retired guild copy from returning in product
   for (const root of ['apps/client/src','apps/server/src','packages/shared/src']) {
     for (const path of readdirSync(root, { recursive: true, encoding: 'utf8' })) {
       if (/\.(ts|vue|css|json)$/.test(path)) {
-        expect(readFileSync(join(root, path), 'utf8'), path).not.toMatch(/聯盟|(?:成功|強制|完成一次).*偵[察查]|偵[察查]任務/)
+        expect(readFileSync(join(root, path), 'utf8'), path).not.toMatch(/\u806f\u76df|(?:成功|強制|完成一次).*偵[察查]|偵[察查]任務/)
       }
     }
   }

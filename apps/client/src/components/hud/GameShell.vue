@@ -70,7 +70,7 @@ const scenes = [
   { mode: 'npc-city', icon: 'cities', label: t.cities },
 ] as const
 const quickQuest = computed(() => scene.value === 'world' ? t.quickQuest.world : t.quickQuest.castle)
-const shortcuts = ['build', 'barracks', 'research'] as const
+const shortcuts = [['build', 'build'], ['barracks', 'train'], ['research', 'research']] as const
 const destination = ref<Destination>('heroes')
 const modalOpen = ref(false)
 const slot = ref<string>()
@@ -319,15 +319,17 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
           <HudIcon :name="icon" />{{ label }}
         </KsButton>
       </nav>
-      <CityQueues :city="city" :now="now" :submit-action="queueAction" @inspect="inspect" />
+      <!-- Keep the grid row under active notices and effects when leaving the castle. -->
+      <CityQueues v-if="scene === 'castle' || recent.length || city.effects.some(effect => effect.endsAt > now)"
+        :inert="scene !== 'castle'" :city="city" :now="now" :submit-action="queueAction" @inspect="inspect" />
       <button v-for="row in recent" :key="row.id" class="hud-frame finished" @click="slot = row.id">✓ {{ row.message }}</button>
       <CityEffectsBar :effects="city.effects" :now="now" />
     </div>
     <CastleStrip :cities="cities" :selected-id="city.id" @select="enterCastle" />
     <TopResourceBar :city="city" :gold="wallet.gold" :elapsed-ms="snapshotAt === undefined ? 0 : now - snapshotAt" />
     <nav v-if="scene === 'castle'" class="hud-frame city-shortcuts" :aria-label="t.castle">
-      <KsButton v-for="item in shortcuts" :key="item" variant="ghost" @click="openDestination(item)">
-        <HudIcon :name="item" />{{ t.destinations[item] }}
+      <KsButton v-for="[item, icon] in shortcuts" :key="item" variant="ghost" @click="openDestination(item)">
+        <HudIcon :name="item" :asset-id="'ui.icon.hud.' + icon" />{{ t.destinations[item] }}
       </KsButton>
     </nav>
     <WorldMapControls v-else-if="scene === 'world'" :city="city" :cities="cities" :map="data.map" :view="view"
@@ -431,7 +433,8 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
 }
 .castle-info > * { pointer-events: auto }
 .finished { width: 192px; padding: var(--ks-space-1); color: var(--ks-success-text); font-size: var(--ks-font-xs); cursor: pointer }
-.castle-info:has(#hud-queues) { z-index: var(--ks-z-drawer) }
+.castle-info > [inert] { visibility: hidden; pointer-events: none }
+.castle-info:has(.construction:not([inert]) #hud-queues) { z-index: var(--ks-z-drawer) }
 .scenes { display: grid; grid-template-columns: repeat(3, 1fr); width: 192px; height: 32px; padding: 3px }
 .scenes .ks-button {
   min-height: 0;

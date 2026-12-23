@@ -22,15 +22,15 @@ function display(kind: typeof resourceKinds[number]) {
 <template>
   <KsPanel class="hud-frame resources" :aria-label="t.cityResources">
     <KsResourceBadge resource="gold" :value="gold">
-      <template #icon><HudIcon name="gold" asset-id="ui.resource.gold" /></template>
+      <template #icon><HudIcon name="gold" asset-id="ui.icon.resource.gold" /></template>
     </KsResourceBadge>
     <KsResourceBadge v-for="kind in resourceKinds" :key="kind" :resource="kind"
       v-bind="display(kind)">
-      <template #icon><HudIcon :name="kind" :asset-id="'ui.resource.' + kind" /></template>
+      <template #icon><HudIcon :name="kind" :asset-id="'ui.icon.resource.' + kind" /></template>
     </KsResourceBadge>
     <div class="population ks-numeric">
       <span>{{ t.population }}</span>
-      <HudIcon name="population" tone="mist" />
+      <HudIcon name="population" asset-id="ui.icon.resource.pop" tone="mist" />
       <strong>{{ interpolate(t.populationAmount, {
         value: formatFullNumber(city.population.value), capacity: formatFullNumber(city.population.capacity),
       }) }}</strong>
@@ -63,7 +63,7 @@ function display(kind: typeof resourceKinds[number]) {
   background: none;
   border: none;
 }
-.resources :deep(.ks-resource__label), .population span { grid-column: 1 / -1 }
+.resources :deep(.ks-resource__label), .population > span:first-child { grid-column: 1 / -1 }
 .resources :deep(strong) {
   text-align: center;
   color: var(--ks-text-primary);

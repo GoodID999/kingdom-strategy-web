@@ -539,12 +539,12 @@ export async function journey(s: Session, visuals = false, entry?:'panel'|'quick
     for (const i of [0,1,2]) {
       await scene(i)
       const data = await page.evaluate(() => {
-        const rects = ['.castle-info','.castle-strip','.resources','.messages','.main-nav','.region-map','.field-refresh','.city-shortcuts']
+        const rects = ['.identity','.castle-strip','.resources','.messages','.main-nav','.scenes','.construction:not([inert])','.region-map','.field-refresh','.city-shortcuts']
           .flatMap(selector => Array.from(document.querySelectorAll<HTMLElement>(selector)).map(el => {
             const {x,y,right,bottom,width,height}=el.getBoundingClientRect()
             return { x,y,right,bottom,width,height, overflow:el.scrollWidth>el.clientWidth+1 || el.scrollHeight>el.clientHeight+1 }
           }))
-        return { boxes:rects.slice(0,5).map(r=>[r.x,r.y,r.width,r.height]),
+        return { boxes:rects.slice(0,6).map(r=>[r.x,r.y,r.width,r.height]),
           overflow:rects.filter(r=>r.x<0||r.y<0||r.right>1440||r.bottom>810||r.overflow).length,
           overlap:rects.filter((r,i)=>rects.slice(i+1).some(s=>r.x<s.right && s.x<r.right && r.y<s.bottom && s.y<r.bottom)).length }
       })
@@ -562,7 +562,100 @@ export async function journey(s: Session, visuals = false, entry?:'panel'|'quick
   }
 }
 
-if (import.meta.main) {
+async function verifyHud({page,begin,capture,record}: Session) {
+  const loaded = new Set<string>()
+  page.on('response', response => {
+    if (response.status() === 200 && new URL(response.url()).pathname.startsWith('/assets/ui-hud/')) {
+      loaded.add(response.url())
+    }
+  })
+  await page.addInitScript(observe)
+  await begin()
+  const cdp = await page.context().newCDPSession(page)
+  const fixed = new Map<string, number[]>()
+  for (const round of [1,2,3]) {
+    const dpr = round === 3 ? 2 : 1
+    if (dpr === 2) {
+      // Browser zoom changes both the CSS viewport and DPR. Then restore the stage at 2x density.
+      for (const scale of [2,1]) {
+        await cdp.send('Emulation.setDeviceMetricsOverride', {
+          width:1440/scale, height:810/scale, deviceScaleFactor:dpr, mobile:false,
+        })
+        await page.waitForFunction(width => innerWidth === width &&
+          Array.from(document.querySelectorAll<HTMLImageElement>('[data-icon-track=painted] img'))
+            .every(img=>img.complete && img.currentSrc.includes('-128.webp')),1440/scale)
+      }
+    }
+    for (const [i,scene] of ['castle','world','npc-city'].entries()) {
+      await page.locator('.scenes button').nth(i).click()
+      await page.locator('#game-canvas[data-scene="'+scene+'"]').waitFor()
+      await page.locator(i === 2 ? '.npc-plaza' : 'canvas[data-state=ready]').waitFor()
+      await page.mouse.move(700,400)
+      assert.equal(await page.locator('.construction').isVisible(), i === 0)
+      assert.equal(await page.locator('.main-nav .caption').nth(5).innerText(), '公會')
+      await page.waitForFunction(scale => window.devicePixelRatio === scale &&
+        Array.from(document.querySelectorAll<HTMLImageElement>('[data-icon-track=painted] img'))
+          .every(img=>img.complete && img.currentSrc.includes('-'+64*scale+'.webp')), dpr)
+      const data = await page.evaluate(async () => {
+        await document.fonts.ready
+        const icons = ['.resources','.main-nav','.city-shortcuts','.construction:not([inert])'].flatMap(selector =>
+          Array.from(document.querySelectorAll<HTMLImageElement>(selector+' [data-icon-track=painted] img')))
+        await Promise.all(icons.map(img => img.decode()))
+        const boxes = Array.from(document.querySelectorAll<HTMLElement>(
+          '.identity,.castle-strip,.scenes,.construction:not([inert]),.resources,.quick-quest,.messages,.main-nav,' +
+          '.effects,.finished,.city-shortcuts,.city-view,.region-map,.field-refresh,.npc-plaza__stage'
+        )).map(el => {
+          const {x,y,width,height,right,bottom} = el.getBoundingClientRect()
+          return {name:el.classList.value,x,y,width,height,right,bottom,
+            overflow:el.scrollWidth>el.clientWidth || el.scrollHeight>el.clientHeight}
+        })
+        return {
+          boxes:boxes.map(b => ({name:b.name,rect:[b.x,b.y,b.width,b.height]})),
+          overflow:boxes.filter(b=>b.x<0 || b.y<0 || b.right>innerWidth || b.bottom>innerHeight || b.overflow),
+          overlap:boxes.filter((b,n)=>boxes.slice(n+1).some(c=>b.x<c.right && c.x<b.right && b.y<c.bottom && c.y<b.bottom)),
+          line:Array.from(document.querySelectorAll('.scenes svg[data-icon-track=line] path'),p=>getComputedStyle(p).strokeWidth),
+          icons:icons.map(img => ({
+            id:img.parentElement!.dataset.assetId, url:img.currentSrc,
+            ready:img.complete && img.naturalWidth>0 && img.width>0 && img.width===img.height && getComputedStyle(img).objectFit==='contain',
+          })),
+        }
+      })
+      assert.equal(data.boxes.length,[10,9,8][i])
+      const expected = [
+        ...'gold wood stone iron food pop'.split(' ').map(n=>'ui.icon.resource.'+n),
+        ...'shop bag quest hero barracks guild mail ranking settings'.split(' ').map(n=>'ui.icon.nav.'+n),
+        ...(i === 0 ? ['build','train','research','queue-build'].map(n=>'ui.icon.hud.'+n) : []),
+      ]
+      assert.deepEqual(data.line,['1.5px','1.5px','1.5px'])
+      assert.deepEqual(data.icons.map(icon=>icon.id),expected)
+      for (const {id,url,ready} of data.icons) {
+        assert(ready && loaded.has(url),id)
+        assert.equal(new URL(url).pathname,'/assets/ui-hud/'+id!.replaceAll('.','-')+'-'+64*dpr+'.webp')
+      }
+      record(scene+'-'+round,{dpr,painted:data.icons.length,line:data.line,boxes:data.boxes,
+        loaded:data.icons.map(icon=>new URL(icon.url).pathname),
+        overlap:data.overlap,overflow:data.overflow})
+      assert.deepEqual(data.overlap,[])
+      assert.deepEqual(data.overflow,[])
+      for (const {name,rect} of data.boxes) {
+        if (!fixed.has(name)) fixed.set(name,rect)
+        assert.deepEqual(rect,fixed.get(name),name)
+      }
+      if (round === 1) await capture(scene)
+    }
+    const {created,deleted,peak,atlasUploads,atlasDeleted} =
+      await page.evaluate(()=>(window as unknown as {stats: ReturnType<typeof observe>}).stats)
+    record('textures-'+round,{created,deleted,peak,atlasPages:atlasUploads.length,atlasDeleted,files:loaded.size})
+    assert(created>0 && created===deleted)
+    assert.equal(atlasUploads.length,4*round)
+    assert.equal(atlasDeleted,atlasUploads.length)
+  }
+  assert.equal(loaded.size,38)
+}
+
+if (import.meta.main && process.argv.includes('--hud')) {
+  await runCase('wo-021b',verifyHud,false,42,'2026-12-23T00:00:00Z',true,'.cache')
+} else if (import.meta.main) {
   await worldCase('scenes',s=>journey(s,true))
   await worldCase('journey',journey)
   await worldCase('background',background)

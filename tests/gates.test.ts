@@ -29,7 +29,7 @@ it('uses the approved guild terminology in client source and the localized dicti
   const src = 'apps/client/src'
   const files = (await readdir(src, { recursive: true })).filter(file => /\.(ts|css|vue)$/.test(file))
   for (const file of files) expect(await readFile(join(src, file), 'utf8'), file)
-    .not.toMatch(/升級未開放|強制偵查|聯盟|\u7d93\u9a57|experience|nextLevelExp/i)
+    .not.toMatch(/升級未開放|強制偵查|\u806f\u76df|\u7d93\u9a57|experience|nextLevelExp/i)
   expect(await readFile(join(src, 'i18n/zh-TW.ts'), 'utf8')).toContain('公會')
 })
 
@@ -317,7 +317,7 @@ it('WO-014 checks runtime sources for obsolete gameplay and clock access and pin
       if (path !== 'apps/server/src/system-game-clock.ts') {
         expect(source,path).not.toMatch(/\bDate\s*(?:\.\s*now|\[\s*['"]now['"]\s*\])\s*\(|\bnew\s+Date\s*\(\s*\)/)
       }
-      expect(source,path).not.toMatch(/聯盟|強制偵[察查]|升級未開放|indexedDB|Lv\.1[–~-]5|(?:maxLevel|level_cap)\s*[:=]\s*5\b/i)
+      expect(source,path).not.toMatch(/\u806f\u76df|強制偵[察查]|升級未開放|indexedDB|Lv\.1[–~-]5|(?:maxLevel|level_cap)\s*[:=]\s*5\b/i)
       if (!path.endsWith('i18n/zh-TW.ts')) expect(source,path).not.toMatch(/\p{Script=Han}/u)
     }
   }

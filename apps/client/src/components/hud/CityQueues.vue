@@ -46,7 +46,7 @@ async function act(job: QueueJob, action: QueueAction) {
   <aside class="hud-frame construction" :aria-label="t.queueTitle">
     <KsButton class="queue-toggle" variant="ghost" :aria-controls="open ? 'hud-queues' : undefined"
       :title="open ? t.collapseQueues : t.expandQueues" :aria-expanded="open" @click="open = !open">
-      <HudIcon name="build" />{{ t.construction }}
+      <HudIcon name="build" asset-id="ui.icon.hud.queue-build" />{{ t.construction }}
       <strong class="ks-numeric">{{ interpolate(t.slots, { used: city.queues.construction.length, capacity: city.constructionCapacity }) }}</strong>
     </KsButton>
     <KsPanel v-if="open" id="hud-queues" class="queue-details">

@@ -171,6 +171,386 @@
       "path": "/assets/prototype/morningstar-castle/farm-lv1-master.png",
       "bytes": 541174,
       "sha256": "e9550c2d623321d0a3fa7c3c80bf2ee17397be612da6d3a9045efa46438e1e73"
+    },
+    {
+      "id": "ui.icon.resource.gold",
+      "scene": "ui-hud",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-hud/ui-icon-resource-gold-128.webp",
+      "width": 128,
+      "height": 128,
+      "bytes": 17894,
+      "sha256": "49da6593c1efd5fb6f58166f8f53982cf838ab8b0ba58ebdf597c5b5d1f4eb91",
+      "variants": [
+        {
+          "path": "/assets/ui-hud/ui-icon-resource-gold-64.webp",
+          "width": 64,
+          "height": 64,
+          "bytes": 5580,
+          "sha256": "ee644bf5c20bd911c354bf55ada856f34cfce5e9be53a093d5ef994af22798b1"
+        }
+      ]
+    },
+    {
+      "id": "ui.icon.resource.wood",
+      "scene": "ui-hud",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-hud/ui-icon-resource-wood-128.webp",
+      "width": 128,
+      "height": 128,
+      "bytes": 13692,
+      "sha256": "8e5c49b58a10d9eaedaca0f73590e2f387ee85b7cf2b86411badffb2f47e10bc",
+      "variants": [
+        {
+          "path": "/assets/ui-hud/ui-icon-resource-wood-64.webp",
+          "width": 64,
+          "height": 64,
+          "bytes": 4238,
+          "sha256": "fde99103502c84e55a8bf1e92062b1b7717458768919f758ce6dce83ccf0dedb"
+        }
+      ]
+    },
+    {
+      "id": "ui.icon.resource.stone",
+      "scene": "ui-hud",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-hud/ui-icon-resource-stone-128.webp",
+      "width": 128,
+      "height": 128,
+      "bytes": 13678,
+      "sha256": "5fd24542f6c7fdcd0dd23f9eb6dfdc4bdaf1ca2ad4271898b8421ace7e406ebe",
+      "variants": [
+        {
+          "path": "/assets/ui-hud/ui-icon-resource-stone-64.webp",
+          "width": 64,
+          "height": 64,
+          "bytes": 4368,
+          "sha256": "dc05b0b05ac9caefc4bdb875495010a62a4f7a21e368053c9aa8fc7d683485dc"
+        }
+      ]
+    },
+    {
+      "id": "ui.icon.resource.iron",
+      "scene": "ui-hud",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-hud/ui-icon-resource-iron-128.webp",
+      "width": 128,
+      "height": 128,
+      "bytes": 11106,
+      "sha256": "996c82f05dac49c2d2bf2d9d428ee563d525077d8452db3f2a2527a3ac3523d2",
+      "variants": [
+        {
+          "path": "/assets/ui-hud/ui-icon-resource-iron-64.webp",
+          "width": 64,
+          "height": 64,
+          "bytes": 3890,
+          "sha256": "64fd67708509cdaa7b930916212a99ea97e5913a672bc96d5fadcb42cc8c0a13"
+        }
+      ]
+    },
+    {
+      "id": "ui.icon.resource.food",
+      "scene": "ui-hud",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-hud/ui-icon-resource-food-128.webp",
+      "width": 128,
+      "height": 128,
+      "bytes": 17830,
+      "sha256": "9a2d4321821f3882bdb5d94e65c0bf44356bebd12138ee42737a16e1b32d0dcd",
+      "variants": [
+        {
+          "path": "/assets/ui-hud/ui-icon-resource-food-64.webp",
+          "width": 64,
+          "height": 64,
+          "bytes": 4936,
+          "sha256": "570082757c5a67cb2decb70f8475cfc4639dc21fee9e7fa0d2a782d5f724f5fc"
+        }
+      ]
+    },
+    {
+      "id": "ui.icon.resource.pop",
+      "scene": "ui-hud",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-hud/ui-icon-resource-pop-128.webp",
+      "width": 128,
+      "height": 128,
+      "bytes": 15264,
+      "sha256": "271657bacdea88f1a136c90b7883022848be79c19b67734d39b3c0996e86e62c",
+      "variants": [
+        {
+          "path": "/assets/ui-hud/ui-icon-resource-pop-64.webp",
+          "width": 64,
+          "height": 64,
+          "bytes": 4880,
+          "sha256": "fe59726bf065b8da8b7ed2649e20e1ceba650b7b30a8876294755d569ef6f768"
+        }
+      ]
+    },
+    {
+      "id": "ui.icon.nav.shop",
+      "scene": "ui-hud",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-hud/ui-icon-nav-shop-128.webp",
+      "width": 128,
+      "height": 128,
+      "bytes": 15350,
+      "sha256": "d3e997e8053ac13356c93565474c4b8b62a93eb5fd3ff6bb15fb5d666bf020b8",
+      "variants": [
+        {
+          "path": "/assets/ui-hud/ui-icon-nav-shop-64.webp",
+          "width": 64,
+          "height": 64,
+          "bytes": 5392,
+          "sha256": "eda4eb1226365ef03a63ce3b8b7c1efc972c04004f0fa9a76b35a73a775924e8"
+        }
+      ]
+    },
+    {
+      "id": "ui.icon.nav.bag",
+      "scene": "ui-hud",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-hud/ui-icon-nav-bag-128.webp",
+      "width": 128,
+      "height": 128,
+      "bytes": 15720,
+      "sha256": "68420096de9a187195223ddf9e42976c18a79ab6079500f2515b7685a31a7d8a",
+      "variants": [
+        {
+          "path": "/assets/ui-hud/ui-icon-nav-bag-64.webp",
+          "width": 64,
+          "height": 64,
+          "bytes": 5294,
+          "sha256": "c9d9110eda7b8090f2f4e1af1213c45ee6a5d9c6ededc66b1e20187b625096b2"
+        }
+      ]
+    },
+    {
+      "id": "ui.icon.nav.quest",
+      "scene": "ui-hud",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-hud/ui-icon-nav-quest-128.webp",
+      "width": 128,
+      "height": 128,
+      "bytes": 11056,
+      "sha256": "253e1f72fab7f904f10667ba7b62b7c4202c898c2f78eb52e02b8358f43737ea",
+      "variants": [
+        {
+          "path": "/assets/ui-hud/ui-icon-nav-quest-64.webp",
+          "width": 64,
+          "height": 64,
+          "bytes": 3744,
+          "sha256": "023943c1c11dbd980a5a2147120ef1045ee4e2b4276251b03ebfec2cdc4e0783"
+        }
+      ]
+    },
+    {
+      "id": "ui.icon.nav.hero",
+      "scene": "ui-hud",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-hud/ui-icon-nav-hero-128.webp",
+      "width": 128,
+      "height": 128,
+      "bytes": 10804,
+      "sha256": "e506632d43fc0011c41d4b82acbd0177009f4e5e692ba35215d730fdc6c6acf2",
+      "variants": [
+        {
+          "path": "/assets/ui-hud/ui-icon-nav-hero-64.webp",
+          "width": 64,
+          "height": 64,
+          "bytes": 3526,
+          "sha256": "367dbf439e9c291028b2c212d07d23f9787fb003b6850586474d07ae398a41ed"
+        }
+      ]
+    },
+    {
+      "id": "ui.icon.nav.barracks",
+      "scene": "ui-hud",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-hud/ui-icon-nav-barracks-128.webp",
+      "width": 128,
+      "height": 128,
+      "bytes": 14430,
+      "sha256": "1904eacdfe170a28a916c4a4254bce8ab0bb984778a325182cef2ac3762d664d",
+      "variants": [
+        {
+          "path": "/assets/ui-hud/ui-icon-nav-barracks-64.webp",
+          "width": 64,
+          "height": 64,
+          "bytes": 5384,
+          "sha256": "7a81e75da85cc83ab43e940f7f3a2e8d45dbf138b6dc45260b922db8be21e97f"
+        }
+      ]
+    },
+    {
+      "id": "ui.icon.nav.guild",
+      "scene": "ui-hud",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-hud/ui-icon-nav-guild-128.webp",
+      "width": 128,
+      "height": 128,
+      "bytes": 12356,
+      "sha256": "284cfa24c681bf23d379477fbaa98faeb005bc7e707be947a0be2159c5ce5fb1",
+      "variants": [
+        {
+          "path": "/assets/ui-hud/ui-icon-nav-guild-64.webp",
+          "width": 64,
+          "height": 64,
+          "bytes": 4436,
+          "sha256": "cb78965d1927932143fe28bd9ba3573f3f051cc28fabb46a174a3fb9090ad953"
+        }
+      ]
+    },
+    {
+      "id": "ui.icon.nav.mail",
+      "scene": "ui-hud",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-hud/ui-icon-nav-mail-128.webp",
+      "width": 128,
+      "height": 128,
+      "bytes": 11928,
+      "sha256": "fa0e2fc94e35e31b030a0019c3feb3c436faa93665b944097df3041538305684",
+      "variants": [
+        {
+          "path": "/assets/ui-hud/ui-icon-nav-mail-64.webp",
+          "width": 64,
+          "height": 64,
+          "bytes": 3998,
+          "sha256": "56b7a4cf6aeb07756e6fd299deec81b26cf112bf43147b0c8270b7a0d800e9e5"
+        }
+      ]
+    },
+    {
+      "id": "ui.icon.nav.ranking",
+      "scene": "ui-hud",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-hud/ui-icon-nav-ranking-128.webp",
+      "width": 128,
+      "height": 128,
+      "bytes": 13110,
+      "sha256": "29f408b8f6e339388150be2f38c660170e90865910708615fd72518f8a68ff2d",
+      "variants": [
+        {
+          "path": "/assets/ui-hud/ui-icon-nav-ranking-64.webp",
+          "width": 64,
+          "height": 64,
+          "bytes": 4342,
+          "sha256": "ae074c5764ec93f322c1722d8ea8b8b21ddcb874da4c8acce46f8cbb66ddbf42"
+        }
+      ]
+    },
+    {
+      "id": "ui.icon.nav.settings",
+      "scene": "ui-hud",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-hud/ui-icon-nav-settings-128.webp",
+      "width": 128,
+      "height": 128,
+      "bytes": 14768,
+      "sha256": "749ea00a55cc669c31fda0e2dc7e3178f995db22fce2051997b3866b978731d7",
+      "variants": [
+        {
+          "path": "/assets/ui-hud/ui-icon-nav-settings-64.webp",
+          "width": 64,
+          "height": 64,
+          "bytes": 5078,
+          "sha256": "21f381cd6b81ab169998c87561be2c64843491543fb2f4df1244bb595413f4f5"
+        }
+      ]
+    },
+    {
+      "id": "ui.icon.hud.build",
+      "scene": "ui-hud",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-hud/ui-icon-hud-build-128.webp",
+      "width": 128,
+      "height": 128,
+      "bytes": 10736,
+      "sha256": "6fa5f338448baf90d78df2b33c3523cf67d829e176f67b94b13e4e6ef30033ec",
+      "variants": [
+        {
+          "path": "/assets/ui-hud/ui-icon-hud-build-64.webp",
+          "width": 64,
+          "height": 64,
+          "bytes": 3622,
+          "sha256": "38b41bf4b14e2da5157c28596b1e478cad1566bd6b82833f84102f7a4ddb2b4f"
+        }
+      ]
+    },
+    {
+      "id": "ui.icon.hud.train",
+      "scene": "ui-hud",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-hud/ui-icon-hud-train-128.webp",
+      "width": 128,
+      "height": 128,
+      "bytes": 6992,
+      "sha256": "74c1b8661d618fa40d72d8ddcb82afd4b13e4291cce4743975b552ec65a82ac3",
+      "variants": [
+        {
+          "path": "/assets/ui-hud/ui-icon-hud-train-64.webp",
+          "width": 64,
+          "height": 64,
+          "bytes": 2398,
+          "sha256": "fe23e17cc05f872a390cc0c2b40cd57866d8e413283a04d0147a248b27aa2757"
+        }
+      ]
+    },
+    {
+      "id": "ui.icon.hud.research",
+      "scene": "ui-hud",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-hud/ui-icon-hud-research-128.webp",
+      "width": 128,
+      "height": 128,
+      "bytes": 8988,
+      "sha256": "f8d7dc0d737112ed9b5f02fb31a8c67e2d80be330f221c2c8636a6a5e6f57dc1",
+      "variants": [
+        {
+          "path": "/assets/ui-hud/ui-icon-hud-research-64.webp",
+          "width": 64,
+          "height": 64,
+          "bytes": 3132,
+          "sha256": "49c8ac096740ab6b44fd0c7b97a89613b0e55b71932ca06248a1b197cce9e69e"
+        }
+      ]
+    },
+    {
+      "id": "ui.icon.hud.queue-build",
+      "scene": "ui-hud",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-hud/ui-icon-hud-queue-build-128.webp",
+      "width": 128,
+      "height": 128,
+      "bytes": 7176,
+      "sha256": "698573fc449ded984a49af86fb636b01db3e85efb4f63b520b0a6718039eed84",
+      "variants": [
+        {
+          "path": "/assets/ui-hud/ui-icon-hud-queue-build-64.webp",
+          "width": 64,
+          "height": 64,
+          "bytes": 2526,
+          "sha256": "85c45b2cde237cbf9c1841b24880658b00351ce7446d34eff5eaaf295346ae44"
+        }
+      ]
     }
   ],
   "worldMap": {
