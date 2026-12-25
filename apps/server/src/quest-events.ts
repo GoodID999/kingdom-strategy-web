@@ -50,7 +50,7 @@ function objective(event: Evidence, capital: string): QuestState['objective'] | 
 }
 
 // Credit by the authoritative event time, even if a later login delivers yesterday's backlog.
-async function creditGrowth(db: PoolClient, params: string[], origin: string, event: Evidence) {
+async function creditGrowth(db: PoolClient, params: string[], origin: string, event: Evidence, timezone: string) {
   const { kind, occurred_at: at, result_snapshot: fact } = event
   if (kind === 'MARCH_COMPLETED') {
     if (fact.marchId && !fact.eliminated) {
@@ -72,7 +72,7 @@ async function creditGrowth(db: PoolClient, params: string[], origin: string, ev
     kind.startsWith('HERO_') ? !fact.heroId : !fact.targetId) return
   const uuid = createUuidV7({ now: () => at })
   for (const q of matches) {
-    const window = q.id.startsWith('D') ? dailyWindow(at) : 'permanent'
+    const window = q.id.startsWith('D') ? dailyWindow(at, timezone) : 'permanent'
     await db.query(`INSERT INTO growth_quests AS g
       (world_id,player_id,origin_world_id,quest_id,definition_id,reset_window,source_events,progress,achieved_at)
       VALUES ($1,$2,$3,$4,$5,$6,ARRAY[$7::uuid],least($8::int,$9::int),CASE WHEN $8 >= $9 THEN $10::timestamptz END)
@@ -90,8 +90,9 @@ export async function subscribeQuests(db: PoolClient, owner: Owner, now: Date, t
   if (topic && topic !== 'guest.created' && !topics.includes(topic)) return
   const params = [owner.worldId, owner.playerId]
   const { rows: [player] } = await db.query<{
-    quest_cursor: number | null, main_city_id: string, origin_world_id: string, revision: number
-  }>('SELECT quest_cursor,main_city_id,origin_world_id,revision FROM players WHERE world_id=$1 AND player_id=$2', params)
+    quest_cursor: number | null, main_city_id: string, origin_world_id: string, revision: number, world_timezone: string
+  }>( `SELECT p.quest_cursor,p.main_city_id,p.origin_world_id,p.revision,w.world_timezone
+       FROM players p JOIN worlds w USING(world_id) WHERE p.world_id=$1 AND p.player_id=$2`, params)
   if (!player || player.quest_cursor === player.revision) return
   const definitions = activeConfig.rules.quests
   if (player.quest_cursor === null) {
@@ -106,7 +107,7 @@ export async function subscribeQuests(db: PoolClient, owner: Owner, now: Date, t
     WHERE e.world_id=$1 AND e.player_id=$2 AND e.committed_revision>$3 AND e.kind=ANY($4)
     ORDER BY e.committed_revision`, [...params, player.quest_cursor ?? 0, topics])
   for (const event of rows) {
-    await creditGrowth(db,params,player.origin_world_id,event)
+    await creditGrowth(db,params,player.origin_world_id,event,player.world_timezone)
     const goal = objective(event, player.main_city_id)
     const quest = definitions.find(q => q.objective === goal)
     if (!quest) continue

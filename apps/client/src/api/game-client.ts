@@ -85,7 +85,7 @@ function project(snapshot: PlayerSnapshot, playerId: string) {
     }
   })
   return { marches: snapshot.marches, unreadReportCount: snapshot.unreadReportCount, fieldRefresh: shared('fieldRefresh'),
-    tutorial: snapshot.tutorial, extraQuests: snapshot.extraQuests, dailyReset: snapshot.dailyReset,
+    tutorial: snapshot.tutorial, extraQuests: snapshot.extraQuests, resetAtMs: snapshot.resetAtMs, serverTimeMs: snapshot.serverTimeMs,
     quests: snapshot.quests, targets: snapshot.targets, command: snapshot.command, ruler, cities, wallet: { gold: shared('gold'), gem: shared('premium') } }
 }
 

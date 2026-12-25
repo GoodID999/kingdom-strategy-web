@@ -23,9 +23,14 @@ const page = ref(0)
 
 <style scoped>
 .tutorial {
-  position: absolute; z-index: var(--ks-z-drawer); top: 112px; left: 50%; transform: translateX(-50%);
-  width: 390px; padding: var(--ks-space-4); color: var(--ks-gold-bright); box-shadow: var(--ks-shadow);
+  position: absolute; z-index: var(--ks-z-drawer); top: 14px; left: 334px;
+  width: 600px; padding: 10px 16px; color: var(--ks-gold-bright); box-shadow: var(--ks-shadow);
+  display: grid; grid-template-columns: 1fr auto; column-gap: 14px; align-items: center;
 }
-.tutorial p { margin-block: var(--ks-space-3); line-height: 1.65; color: var(--ks-text-primary); font-size: var(--ks-font-sm) }
-footer { display: flex; justify-content: space-between }
+.tutorial :deep(.ks-framed__corners) { inset: 5px }
+.tutorial.multiple { top: auto; bottom: 94px; left: 50%; transform: translateX(-50%) }
+.tutorial :deep(.ks-panel__header) { justify-content: flex-start; gap: 12px; margin: 0; border: 0; padding: 0; font-size: var(--ks-font-xs) }
+.tutorial :deep(h2) { font-size: var(--ks-font-md) }
+.tutorial p { margin: 4px 0 0; line-height: 1.5; color: var(--ks-text-primary); font-size: var(--ks-font-sm) }
+.tutorial footer { margin: 0; display: flex; gap: 8px; grid-area: 1/2/3/3 }
 </style>

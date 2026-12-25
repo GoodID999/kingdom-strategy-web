@@ -25,7 +25,8 @@ const excluded = ['kingdom-designer-debug-panel','DesignerDebugDrawer','designer
   'onClearQueues','onAdvance','onCityCount','VITE_LOCAL_WORLD','VITE_ENABLE_DESIGNER_DEBUG','AUDIT_INVITATIONS',
   'batch-handoff.json','audit:phase4','phase4-audit','phase4-browser','phase3-acceptance','phase3-browser',
   'phase4-branches','phase4-evidence','phase4-capacity','phase4-route','phase4-race','phase4-performance',
-  'kingdom_audit_','audit_writes','wo-020','wo-021b','playwright-core']
+  'kingdom_audit_','audit_writes','wo-020','wo-021b','playwright-core',
+  'review.html','latest-review','regression-archive','phase5a-audit','audit:phase5a','wo-021-p1','visual-review']
 for (const root of ['apps/server/dist','apps/client/dist']) {
   const entries = await readdir(root,{ recursive:true,withFileTypes:true })
   const files = entries.filter(e=>e.isFile())

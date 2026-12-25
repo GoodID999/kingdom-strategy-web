@@ -85,6 +85,23 @@ it('C1 credits all tracks from the same outbox event and resolves item grants on
   expect((await pool.query('SELECT 1 FROM growth_quests WHERE player_id=$1 AND grant_id IS NOT NULL',[f.playerId])).rowCount).toBe(2)
 })
 
+it('uses the world calendar for D01 credit, snapshot reset and claim expiry',async()=>{
+  const f = await start()
+  const timezone = 'America/New_York'
+  await pool.query('UPDATE worlds SET world_timezone=$1 WHERE world_id=$2',[timezone,f.worldId])
+  const work = await f.send('construct',1,plaza)
+  clock.advance(Date.parse(work.job.finishesAt)-clock.now().getTime())
+  const {snapshot:s,revision} = await f.send('session/check',work.revision,{})
+  expect(s.serverTimeMs).toBe(clock.now().getTime())
+  const reset = Date.parse(resetSchedule(clock.now(),timezone).nextDailyReset)
+  expect(s.resetAtMs).toBe(reset)
+  expect(extra(s,'D01')).toMatchObject({progress:1,quality:'common',resetWindow:dailyWindow(clock.now(),timezone)})
+  expect(extra(s,'D03').quality).toBe('uncommon')
+  clock.advance(reset-clock.now().getTime())
+  const stale = await f.send(claim('D01'),revision,{...panel,resetWindow:extra(s,'D01').resetWindow})
+  expect(stale.error).toBe('QUEST_WINDOW_EXPIRED')
+})
+
 it('C1 partitions offline completions by Taipei event time and rejects stale unclaimed windows',async () => {
   clock.advance(Date.parse(resetSchedule(clock.now()).nextDailyReset) - clock.now().getTime() - 3600000)
   const f = await opening()

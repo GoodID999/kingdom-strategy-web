@@ -4,7 +4,7 @@ import { zhTW as t } from '../../i18n/zh-TW'
 import HudIcon from '../hud/HudIcon.vue'
 import KsButton from './KsButton.vue'
 
-defineProps<{ title: string, size?: 'plaza' | 'barracks' | 'command' }>()
+defineProps<{ title: string, size?: 'plaza' | 'barracks' | 'command' | 'heroes' | 'quest' | 'report' }>()
 const open = defineModel<boolean>({ required: true })
 const titleId = useId()
 const dialog = useTemplateRef<HTMLElement>('dialog')
@@ -140,4 +140,16 @@ function onKey(event: KeyboardEvent) {
 .ks-modal .ks-modal__close { justify-self: end; aspect-ratio: 1; padding: 0; border-color: var(--ks-gold-muted) }
 .ks-modal__body { padding: var(--ks-space-5); overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere }
 .ks-modal__actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--ks-space-2) }
+.ks-modal-scrim:has(.ks-modal:is([data-size=heroes],[data-size=quest],[data-size=report])) {
+  background: color-mix(in srgb, var(--ks-bg-scrim) 60%, transparent);
+}
+.ks-modal[data-size=heroes] { inline-size: min(100%, 966px) }
+.ks-modal[data-size=quest] { inline-size: min(100%, 890px) }
+.ks-modal[data-size=report] { inline-size: min(100%, 986px) }
+.ks-modal:is([data-size=heroes],[data-size=quest],[data-size=report]) .ks-modal__header {
+  height: 46px; padding-block: 5px; border-bottom: var(--ks-hud-frame); background: var(--ks-gold-glow);
+}
+.ks-modal:is([data-size=heroes],[data-size=quest],[data-size=report]) .ks-modal__title { width: 260px; justify-self: center }
+.ks-modal:is([data-size=heroes],[data-size=quest]) :deep(.ks-tabs button) { height: 36px; padding-inline: 22px }
+.ks-modal:is([data-size=heroes],[data-size=quest]) :deep(.ks-tabs button[aria-selected=true]) { background: transparent }
 </style>

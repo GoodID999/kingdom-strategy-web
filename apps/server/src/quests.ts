@@ -10,7 +10,7 @@ type Owner = Pick<PlayerRequest, 'worldId' | 'playerId'>
 type Claim = Extract<QuestAction, { kind: 'claim' }>
 type Result = Parameters<typeof recordEvent>[3]
 
-export async function questSnapshot(db: PoolClient, owner: Owner, config: ReturnType<typeof configFor>, now: Date) {
+export async function questSnapshot(db: PoolClient, owner: Owner, config: ReturnType<typeof configFor>, now: Date, timezone: string) {
   await subscribeQuests(db, owner, now)
   const params = [owner.worldId, owner.playerId]
   const { rows } = await db.query<QuestState>(`SELECT definition_id AS id,status,claimed_at AS "claimedAt",
@@ -30,7 +30,7 @@ export async function questSnapshot(db: PoolClient, owner: Owner, config: Return
     ORDER BY (f.target_id::text=(SELECT result_snapshot->>'targetId' FROM domain_events
       WHERE world_id=$1 AND player_id=$2 AND kind='GOLD_FIELD_VIEWED' ORDER BY committed_revision DESC LIMIT 1))
       DESC NULLS LAST, f.expires_at,f.target_id`, [...params, now])
-  const today = dailyWindow(now)
+  const today = dailyWindow(now, timezone)
   const { rows: [player] } = await db.query<{ status: NonNullable<PlayerSnapshot['tutorial']>['status'], unlocked: boolean }>(
     'SELECT tutorial_status AS status,daily_unlocked_at IS NOT NULL AS unlocked FROM players WHERE world_id=$1 AND player_id=$2',params)
   const { rows: progress } = await db.query<ExtraQuest>(`SELECT definition_id AS id,progress,
@@ -42,11 +42,12 @@ export async function questSnapshot(db: PoolClient, owner: Owner, config: Return
     const daily = id.startsWith('D')
     const current = progress.find(r => r.id === id)
     return { id, target, reward: current?.reward ?? reward, track: daily ? 'daily' : 'side',
+      quality: daily ? (id === 'D03' || id === 'D04' ? 'uncommon' : 'common') : undefined,
       resetWindow: daily ? today : 'permanent', progress: current?.progress ?? 0,
       claimedConfigVersion: current?.claimedConfigVersion,
       status: daily && !player!.unlocked ? 'locked' : current?.status ?? 'active' }
   })
-  return { quests, targets, extraQuests, dailyReset: resetSchedule(now,'Asia/Taipei').nextDailyReset,
+  return { quests, targets, extraQuests, serverTimeMs: now.getTime(), resetAtMs: Date.parse(resetSchedule(now, timezone).nextDailyReset),
     tutorial: { status: player!.status, steps: tutorialSteps } }
 }
 
@@ -59,10 +60,10 @@ export async function viewGoldField(db: PoolClient, owner: Owner, targetId: stri
   return { targetId, reasonCode: 'GOLD_FIELD_VIEWED' }
 }
 
-export async function priorGrant(db: PoolClient, owner: Owner, intent: Claim, now: Date) {
+export async function priorGrant(db: PoolClient, owner: Owner, intent: Claim, now: Date, timezone: string) {
   const { questId: id, resetWindow } = intent
   const daily = id.startsWith('D')
-  if (daily && resetWindow !== dailyWindow(now)) throw new CityActionError('QUEST_WINDOW_EXPIRED')
+  if (daily && resetWindow !== dailyWindow(now, timezone)) throw new CityActionError('QUEST_WINDOW_EXPIRED')
   if (!daily && resetWindow && resetWindow !== 'permanent') throw new CityActionError('INVALID_QUEST_WINDOW')
   const table = id.startsWith('B') ? 'main_quests' : 'growth_quests'
   const { rows: [event] } = await db.query<{ result_snapshot: Result }>(

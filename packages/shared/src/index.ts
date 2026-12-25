@@ -32,6 +32,7 @@ export type GrowthAction = { kind: 'dismiss', completed?: boolean } | { kind: 'r
   | { kind: 'unequip', heroId: string, slotType: string }
   | { kind: 'learn', heroId: string, skillBookItemId: string }
 export type ExtraQuest = Pick<GrowthPack['sideQuests'][number],'id'|'target'|'reward'> & {
+  quality?: 'common' | 'uncommon'
   track: 'side' | 'daily', resetWindow: string, progress: number, status: QuestState['status'], claimedConfigVersion?: string
 }
 export type HeroAction = { kind: 'state' } | { kind: 'refresh', snapshotId: string }
@@ -185,7 +186,8 @@ export interface PlayerSnapshot {
   unreadReportCount: number
   tutorial?: { status: 'open' | 'dismissed' | 'completed', steps: GrowthPack['tutorialSteps'] }
   extraQuests?: ExtraQuest[]
-  dailyReset?: string
+  resetAtMs?: number
+  serverTimeMs?: number
   quests: QuestState[]
   targets: QuestTarget[]
   command: HeroState

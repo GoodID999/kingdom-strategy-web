@@ -143,9 +143,9 @@ export const militaryCopy = {
 export const tutorialCopy = {
   title: '晨星城入門', dismiss: '關閉教學', reopen: '教學說明', next: '下一步', complete: '完成',
   steps: {
-    'tutorial.city': '從左下角主線導引定位城市廣場。完工後，可在任務窗領取金幣與聲望。',
-    'tutorial.army': '在軍營訓練士兵，再到部隊編組。英雄可以穿戴裝備、學習技能，提升帶兵戰力。',
-    'tutorial.fields': '從世界地圖查看野地守軍。金幣野地首勝隊伍返城後，即可領取當日達標獎勵。',
+    'tutorial.city': '點左下主線找到城市廣場，建成後領取金幣與聲望。',
+    'tutorial.army': '在軍營訓練士兵，再到部隊編組，指派英雄帶兵。',
+    'tutorial.fields': '首次攻克金幣野地的部隊返城後，即可領取日常獎勵。',
   },
 }
 
@@ -161,8 +161,10 @@ export const commandCopy = {
   available: '可招募', invitation: '使用英雄邀請函 ×1', tickets: '持有 {count} 張', refreshed: '候選名單已刷新',
   tomorrow: '每日 00:00 更新候選名單', noMore: '今日候選已全數招募', loading: '正在取得名單…',
   level: 'Lv.{level} / {max}', xp: 'XP {xp}', idle: '閒置', assigned: '已編隊', team: '第 {n} 隊',
-  roles: { vanguard: '攻擊型', guard: '防守型', admin: '內政型' },
-  stats: { attack: '有效攻擊', defense: '有效防禦', administration: '有效內政', command: '統帥', capacity: '帶兵容量' },
+  roles: { vanguard: '攻擊型', guard: '防禦型', admin: '內政型' },
+  stats: { attack: '攻擊', defense: '防禦', administration: '內政', command: '統帥', capacity: '帶兵容量' },
+  all: '全部英雄', specialty: '特長', quote: '報價', base: '基礎屬性', progress: '英雄成長',
+  bonuses: '裝備加成', talent: '技能加成', limit: '等級上限', equipmentHint: '選擇部位可穿戴、替換或卸下裝備。',
   gear: '英雄裝備', parts: ['武器','頭盔','護甲','戰靴','披風','飾品','坐騎','兵符'],
   skills: '技能', innate: '先天', learned: '後天', tier: ['初級','中級','高級'],
   families: { ballistics: '彈道術', fortification: '城防術', spell: '法術', luck: '幸運術', mage: '法師術', formation: '戰陣', precision: '精準術', charge: '衝鋒術', defense: '防禦術', dodge: '閃避術',
@@ -346,7 +348,9 @@ export const shelterCopy = {
 
 export const questCopy = {
   tabs: [{ id: 'main', label: '主線' }, { id: 'side', label: '支線' }, { id: 'daily', label: '日常' }],
-  reset: '台北時間 00:00 重置', unlock: '首支通關金幣野地的隊伍返城後開放，當日成果可回認。',
+  reset: '剩餘 {time} 重置', progress: '任務進度', side: '支線任務', daily: '日常任務',
+  goals: { S01: '在城內完成一次建造或升級。', S02: '訓練部隊，累計已交付的兵力人口。', S03: '為英雄穿戴裝備或使用技能書。', S04: '派遣部隊擊敗個人野地守軍。',
+    S05: '持續建造或升級城內建築。', D01: '今日在城內完成建造或升級。', D02: '今日訓練部隊，以交付人口計算。', D03: '今日派遣部隊擊敗野地守軍。', D04: '今日攻占並駐守野地，使增產效果生效。' }, unlock: '首支通關金幣野地的隊伍返城後開放，當日成果可回認。',
   received: '任務獎勵已入帳', book: '技能書', inspect: '選擇獎勵查看詳情',
   extra: { S01: '首次建造或升級完工', S02: '訓練交付人口', S03: '穿戴裝備或學習技能', S04: '攻克個人野地',
     S05: '累計建造或升級完工', D01: '今日建造或升級完工', D02: '今日訓練交付人口', D03: '今日攻克野地', D04: '今日駐守增產生效' },
@@ -404,7 +408,7 @@ export const fieldCopy = {
   },
 }
 export const reportCopy = {
-  title: '戰報', inbox: '戰報收件匣', empty: '尚無戰報', more: '載入更多', error: '無法取得戰報', retry: '已讀狀態尚未確認',
+  title: '信箱', inbox: '戰報', camp: '陣營／身分', total: '累計參戰', scale: '投入規模', ratio: '戰損率', units: '部隊', cumulative: '累計', empty: '尚無戰報', more: '載入更多', error: '無法取得戰報', retry: '已讀狀態尚未確認',
   won: '勝利', lost: '戰敗', side: { attacker: '攻方', defender: '守方' }, npc: 'NPC 守軍', lord: '領主',
   fort: '城防戰損', teams: '隊', deployed: '投入', lostUnits: '損失', wounded: '傷兵', survivors: '存活', dead: '陣亡',
   pending: '待駐守生效', shelter: '前往避難所治療', build: '前往建造避難所', segment: '第 {n} 段',
@@ -425,7 +429,7 @@ export const designerCopy = {
   time: '調試時間控制',
   forwardFive: '快轉 5 分鐘',
   forwardHour: '快轉 1 小時',
-  nextDay: '快轉至次日 00:00（台北時間）',
+  nextDay: '快轉至下次日切',
   simulateMarch: '切換行軍模擬',
   simulateTeam: '指定測試編隊',
   finishTraining: '快轉至下一批訓練完成',

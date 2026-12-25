@@ -64,7 +64,7 @@ p { overflow-wrap: anywhere }
 <style>
 /* Both the dialog and the notification region are teleported to the body. */
 @media (min-width: 1320px) {
-  body:has(.ks-modal-scrim) .ks-toasts[role="status"] {
+  body:has(.ks-modal-scrim, .tutorial) .ks-toasts[role="status"] {
     inset: 50% 12px auto auto;
     transform: translateY(-50%);
     inline-size: min(304px, calc((100vw - 976px) / 2 - 24px));

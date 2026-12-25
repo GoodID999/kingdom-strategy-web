@@ -137,7 +137,7 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
       let previous = await readReceipt(db, request, hash, legacyHash)
       const quest = intent.kind === 'claim' || intent.kind === 'view-gold-field'
       if (!previous && intent.kind === 'claim') {
-        previous = await priorGrant(db, request, intent, now)
+        previous = await priorGrant(db, request, intent, now, player.world_timezone)
         if (previous) {
           await acquire()
           await saveReceipt(db, request, player.origin_world_id, hash, previous, uuid(), clock.now())

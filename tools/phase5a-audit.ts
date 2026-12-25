@@ -11,7 +11,7 @@ import { runCase, type Session } from './phase3-browser.ts'
 import { economy, prepare, verifyHud } from './phase4-browser.ts'
 import { reconcile } from './phase4-evidence.ts'
 
-const output = '.cache/wo-021'
+const output = '.cache/wo-021-p1/regression-archive/phase5a'
 const minute = 60000
 const panel = { entrySource:'quest-panel' }
 const claim = (id:string) => 'quests/'+id+'/claim'
@@ -52,6 +52,9 @@ async function tutorial(s:Session) {
   await click(s,'.confirm-work','buildings/construct')
   await wake(minute)
   await page.locator('.quick-quest.ready').waitFor()
+  await nav('quests')
+  await capture('main')
+  await s.close()
   const main = await click(s,'.quick-quest',claim('B01'))
   assert.equal(main.quests[1]?.status,'active')
   await page.locator('.main-nav .reward').waitFor()
@@ -60,10 +63,13 @@ async function tutorial(s:Session) {
     await page.getByRole('button',{name:tutorialCopy.next,exact:true}).click()
   }
   await capture('reopen')
+  await page.locator('.ks-toast').last().waitFor({state:'hidden'})
+  await capture('complete-guide')
   const completed = await click(s,'.tutorial footer button:last-child','tutorial/dismiss')
   assert.equal(completed.tutorial?.status,'completed')
   await nav('quests')
   await page.getByRole('tab').nth(1).click()
+  await page.locator('.ks-toast').last().waitFor({state:'hidden'})
   await capture('side')
   const side = await click(s,'.gifts .quest-action',claim('S01'))
   assert.equal(side.command.equipment?.length,2)
@@ -99,7 +105,7 @@ async function bracket(s:Session) {
     await reload(s)
     await s.nav('heroes')
     await s.page.getByRole('tab',{name:commandCopy.recruit}).click()
-    await s.page.getByText(id,{exact:false}).waitFor()
+    await s.page.locator('[data-bracket="'+id+'"]').waitFor()
     await s.capture(id)
     await s.close()
   }
@@ -132,6 +138,12 @@ async function report(s:Session,name:string) {
   await s.page.locator('.report-team').first().waitFor()
   await s.page.locator('.main-nav .unread').waitFor({state:'hidden'})
   await s.capture(name)
+  if (name === 'growth-report') {
+    const defender = s.page.locator('[data-side=defender] summary').first()
+    await defender.click()
+    await defender.evaluate(el => el.scrollIntoView({ block: 'center' }))
+    await s.capture('defender')
+  }
   await s.close()
   s.record(name,{data})
   return data
@@ -211,6 +223,8 @@ async function growth(s:Session) {
   await reload(s)
   await nav('heroes')
   await capture('all-eight')
+  await page.locator('.skill').nth(1).click()
+  await capture('skill-open')
   await close()
   const balances = await reconcile(s,'growth-balance')
   const total = (prefix:string) => Object.entries(balances).reduce((n,[id,v])=>id.startsWith(prefix)?n+v:n,0)
@@ -224,7 +238,7 @@ async function growth(s:Session) {
   assert(grants.every(g=>g.claimed_config_version===activeConfig.growth.version))
   record('growth-grants',{grants,remainingBooks:total('item/book.'),gear:total('item/gear.')})
   await rotateSession(s)
-  await advance(s,a,Date.parse(paid.dailyReset!)-s.time.now().getTime(),42)
+  await advance(s,a,paid.resetAtMs!-s.time.now().getTime(),42)
   const daily = state().extraQuests!.filter(q=>q.track==='daily')
   assert(daily.every(q=>q.progress===0 && q.status==='active'))
   const expired = paid.extraQuests!.find(q=>q.id==='D01')!
@@ -368,12 +382,43 @@ async function supply(s:Session) {
   await reconcile(s,'supply-balance')
 }
 
+async function checkLayout({page,record}:Session,screen:string) {
+  const layout = await page.evaluate(async () => {
+    await document.fonts.ready
+    const groups = ['.heroes > section,.heroes > aside','.detail > div','.equipment button','.skill,.learn',
+      '.quest-panel > *','.gifts button','.report-split > *','.comparison > div','.tutorial,.castle-strip,.resources,.quick-quest,.main-nav,.messages', '.tutorial,.ks-toast']
+    const elements = (selector:string) => Array.from(document.querySelectorAll<HTMLElement>(selector))
+      .filter(e => e.getClientRects().length)
+    const panels = elements('.ks-modal,.ks-modal__body,.quest-panel,.quest-panel section,.heroes,.skills,.learn,.equipment,.report-split,.report-body,.tutorial,.candidate,.tag,.gifts')
+    const bounds = () => panels.map(el => {
+      const {x,y,width,height} = el.getBoundingClientRect()
+      return [x,y,width,height]
+    })
+    const before = bounds()
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const overlap = groups.flatMap(selector => {
+      const boxes = elements(selector).map(el => el.getBoundingClientRect())
+      return boxes.some((a,i) => boxes.slice(i+1).some(b => a.x<b.right && b.x<a.right && a.y<b.bottom && b.y<a.bottom)) ? [selector] : []
+    })
+    const overflow = panels.filter(el => {
+      const b = el.getBoundingClientRect()
+      return b.x<0 || b.y<0 || b.right>innerWidth || b.bottom>innerHeight || el.scrollWidth>el.clientWidth ||
+        (!el.matches('.report-body') && el.scrollHeight>el.clientHeight)
+    }).map(el => el.className)
+    return {overlap,overflow,shift:JSON.stringify(before)!==JSON.stringify(bounds()),panels:panels.length}
+  })
+  record('layout',{screen,...layout})
+}
+
 const cases:Record<string,(s:Session)=>Promise<void>> = {tutorial,bracket,growth,mutual,supply,hud:verifyHud}
 const selected = process.argv.slice(2)
 for (const id of selected) assert(id==='index' || cases[id])
 for (const [id,task] of Object.entries(cases)) {
   if (selected.length && !selected.includes(id)) continue
-  await runCase(id,task,false,42,id==='bracket'?'2026-12-19T14:00:00Z':'2026-12-19T16:00:00Z',true,output)
+  await runCase(id,async s => task({...s,capture:async step => {
+    if (id!=='hud') await checkLayout(s,step)
+    await s.capture(step)
+  }}),false,42,id==='bracket'?'2026-12-19T14:00:00Z':'2026-12-19T16:00:00Z',true,output)
 }
 if (!selected.length || selected.includes('index')) {
   const hash = (bytes:Buffer) => createHash('sha256').update(bytes).digest('hex')

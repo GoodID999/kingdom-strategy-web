@@ -6,14 +6,14 @@ import renown from '../../../../../docs/ui-references/modals/reward-prestige.svg
 import fieldRefresh from '../../../../../docs/ui-references/modals/reward-refresh.svg'
 import KsTabs from '../ui/KsTabs.vue'
 import KsItemSlot from '../ui/KsItemSlot.vue'
-import { duration } from './military-action'
-import { commandCopy, hudCopy, questCopy as t } from '../../i18n/zh-TW'
+import DailyCountdown from './DailyCountdown.vue'
+import { zhTW, commandCopy, hudCopy, questCopy as t } from '../../i18n/zh-TW'
 import KsActionFeedback from '../ui/KsActionFeedback.vue'
 import KsModal from '../ui/KsModal.vue'
 import KsButton from '../ui/KsButton.vue'
 
 const props = defineProps<{
-  extra?: ExtraQuest[], now?: number, reset?: string
+  extra?: ExtraQuest[], serverTimeMs?: number, resetAtMs?: number
   quests: QuestState[], busy: boolean, locked: boolean, retry: boolean, error: string, countdown?: string
 }>()
 const tab = ref('main')
@@ -21,7 +21,6 @@ const rows = computed(() => props.extra?.filter(r => r.track === tab.value) ?? [
 const choice = ref('')
 const tip = ref('')
 const active = computed(() => rows.value.find(r => r.id === choice.value) ?? rows.value.find(r => r.status === 'claimable') ?? rows.value[0])
-const remaining = computed(() => duration(Math.max(0,Math.ceil((Date.parse(props.reset!) - props.now!) / 1000))))
 const title = (id: string) => t.extra[id as keyof typeof t.extra]
 const gifts = computed(() => {
   const r = active.value?.reward
@@ -56,12 +55,12 @@ watch(focus, () => { tooltip.value = undefined })
 </script>
 
 <template>
-  <KsModal :model-value="true" size="command" :title="hudCopy.destinations.quests" @update:model-value="$emit('close')">
+  <KsModal :model-value="true" size="quest" :title="hudCopy.destinations.quests" @update:model-value="$emit('close')">
     <KsTabs v-model="tab" :items="t.tabs" :label="hudCopy.destinations.quests" :state="locked ? 'disabled' : 'default'">
     <template v-if="tab === 'main'">
-    <div class="quest-head">{{ t.main }} <span class="ks-numeric">{{ count }}/{{ quests.length }}</span></div>
     <div class="quest-panel" @keydown.esc="tooltip = undefined">
       <nav ref="list" :aria-label="t.main">
+        <div class="quest-head">{{ t.main }} <span class="ks-numeric">{{ count }}/{{ quests.length }}</span></div>
         <button v-for="q in quests" :key="q.id" :data-quest="q.id" :aria-pressed="q.id === selected.id"
           :class="{ ready: q.status === 'claimable' }" @click="focus = q.id">
           <strong>{{ t.names[q.objective] }}</strong>
@@ -74,7 +73,7 @@ watch(focus, () => { tooltip.value = undefined })
         </div>
         <p>{{ t.instructions[selected.objective] }}</p>
         <div class="progress line ks-numeric" :class="{ done }">
-          <span>{{ done ? '✓' : '◇' }} {{ t.names[selected.objective] }}</span>
+          <span>{{ done ? '✓' : '◇' }} {{ t.progress }}</span>
           <strong>{{ selected.status === 'active' && countdown ? countdown : done ? '1 / 1' : '0 / 1' }}</strong>
         </div>
         <KsActionFeedback v-if="retry" state="retryable" persistent :message="t.retry" @retry="$emit('resend')" />
@@ -98,20 +97,23 @@ watch(focus, () => { tooltip.value = undefined })
     </div>
     </template>
     <template v-else-if="active">
-      <div class="quest-head ks-numeric">{{ tab === 'side' ? t.tabs[1]?.label : t.reset + ' · ' + remaining }}</div>
       <div class="quest-panel">
         <nav :aria-label="hudCopy.destinations.quests">
-          <button v-for="row in rows" :key="row.id" :data-quest="row.id" :class="{ ready: row.status === 'claimable' }"
+          <div class="quest-head">{{ tab === 'side' ? t.side : t.daily }}
+            <DailyCountdown v-if="tab === 'daily' && resetAtMs && serverTimeMs !== undefined"
+              :reset-at-ms="resetAtMs" :server-time-ms="serverTimeMs" />
+          </div>
+          <button v-for="row in rows" :key="row.id" :data-quest="row.id" :data-quality="row.quality" :class="{ ready: row.status === 'claimable' }"
             :aria-pressed="active.id === row.id" @click="choice = row.id">
-            <strong>{{ title(row.id) }}</strong>
+            <strong>{{ title(row.id) }}<span v-if="row.quality">{{ zhTW.ui.rarity[row.quality] }}</span></strong>
             <small class="ks-numeric">{{ t.status[row.status] }} · {{ row.progress }} / {{ row.target }}</small>
           </button>
         </nav>
         <section class="extra-detail">
-          <div class="line"><h2>{{ title(active.id) }}</h2><span class="tag">{{ t.status[active.status] }}</span></div>
-          <p v-if="active.status === 'locked'">{{ t.unlock }}</p>
+          <div class="line"><h2>{{ title(active.id) }}</h2><span class="tag" :class="{ done: active.status === 'claimable' }">{{ t.status[active.status] }}</span></div>
+          <p>{{ active.status === 'locked' ? t.unlock : t.goals[active.id as keyof typeof t.goals] }}</p>
           <div class="progress line ks-numeric" :class="{ done: active.progress >= active.target }">
-            {{ title(active.id) }} <strong>{{ active.progress }} / {{ active.target }}</strong>
+            {{ t.progress }} <strong>{{ active.progress }} / {{ active.target }}</strong>
           </div>
           <KsActionFeedback v-if="retry" state="retryable" persistent :message="t.retry" @retry="$emit('resend')" />
           <p v-else-if="error" role="alert">{{ error }}</p>
@@ -134,24 +136,31 @@ watch(focus, () => { tooltip.value = undefined })
 </template>
 
 <style scoped>
-.extra-detail { gap: 10px; padding: 16px }
+.extra-detail { gap: 12px; padding: 16px }
 .extra-detail .progress { margin: 0; padding: 10px }
-.gifts { display: flex; align-items: center; flex-wrap: wrap; gap: 6px }
-.gifts button:not(.quest-action) { width: 40px; padding: 0; border: 0; background: none; cursor: help }
-.gifts .ks-item-slot { width: 40px }
-.gifts .quest-action { margin-left: auto }
+.gifts { display: grid; grid-template-columns: repeat(8,38px) 1fr; align-items: center; gap: 5px }
+.gifts button:not(.quest-action) { width: 38px; padding: 0; border: 0; background: none; cursor: help }
+.gifts :deep(.ks-item-slot__quantity) { background: var(--ks-bg-recessed); padding-inline: 2px }
+.gifts .ks-item-slot { inline-size: 38px; min-inline-size: 0 }
+.gifts .quest-action { grid-column: 9; grid-row: 1/3; justify-self: end }
 .rewards h3 span { color: var(--ks-text-secondary); font-weight: normal }
-.quest-head { padding: 0 20px 10px; border-bottom: var(--ks-hud-frame); color: var(--ks-gold-bright); margin-bottom: 12px }
-.quest-panel { display: grid; grid-template-columns: 276px 1fr; gap: 14px; color: var(--ks-text-secondary) }
+.quest-head { display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 1; background: var(--ks-bg-recessed); padding: 10px 6px; border-bottom: var(--ks-hud-frame); color: var(--ks-gold-bright); margin-bottom: 6px }
+.quest-panel { display: grid; grid-template-columns: 266px 1fr; gap: 14px; color: var(--ks-text-secondary); font-size: var(--ks-font-sm) }
 nav, section, .rewards, .progress, nav button, .reward-item, .tag {
   background: var(--ks-bg-recessed); border: 1px solid var(--ks-border); border-radius: var(--ks-radius-sm);
 }
-nav { height: 380px; overflow-y: auto; padding: 9px; scrollbar-color: var(--ks-gold-muted) var(--ks-bg-recessed) }
-nav button { display: grid; width: 100%; padding: 10px 16px; gap: 4px; margin-bottom: 7px; text-align: left; color: inherit; background: var(--ks-bg-card); cursor: pointer }
+nav { height: 342px; overflow-y: auto; padding: 0 8px; scroll-padding-top: 50px; scrollbar-width: thin; scrollbar-color: var(--ks-gold-muted) var(--ks-bg-recessed) }
+nav button { display: grid; width: 100%; padding: 5px 12px; gap: 2px; margin-bottom: 5px; min-height: 52px; font-size: var(--ks-font-sm); text-align: left; color: inherit; background: var(--ks-bg-card); cursor: pointer }
 nav button[aria-pressed=true] { background: var(--ks-gold-glow); border-color: var(--ks-gold-primary); color: var(--ks-gold-bright) }
+nav button[data-quality=common] { --quality: var(--ks-rarity-common) }
+nav button[data-quality=uncommon] { --quality: var(--ks-rarity-uncommon) }
+nav button[data-quality] { border-left: 4px solid var(--quality) }
+nav strong { display: flex; align-items: center; justify-content: space-between }
+nav strong span { font-size: var(--ks-font-xs); padding: 0 6px; border-radius: var(--ks-radius-sm); border: 1px solid var(--quality); color: color-mix(in srgb,var(--quality) 55%,var(--ks-text-primary)); background: color-mix(in srgb,var(--quality) 14%,transparent) }
+nav button:not([data-quality])[aria-pressed=true] { box-shadow: inset 3px 0 var(--ks-gold-primary) }
 nav .ready small, .done { color: var(--ks-success-text); background: var(--ks-success-bg) }
 nav .ready small { background: none }
-section { padding: 22px; display: flex; flex-direction: column; gap: 18px; font-size: var(--ks-font-sm) }
+section { padding: 16px; display: flex; flex-direction: column; gap: 18px; font-size: var(--ks-font-sm) }
 .line { display: flex; align-items: center; gap: 10px }
 .line > :last-child:not(button.reward-item) { margin-left: auto }
 h2, h3, .receipt { color: var(--ks-gold-bright) }
@@ -160,9 +169,11 @@ h2 { font-size: calc(var(--ks-font-lg) + 4px) }
 .progress { margin-top: 10px; padding: 14px }
 .rewards { margin-top: auto; padding: 13px; background: var(--ks-bg-card) }
 h3 { padding-bottom: 8px; border-bottom: var(--ks-hud-frame); margin-bottom: 10px; font-size: var(--ks-font-sm) }
-.reward-item { display: flex; position: relative; align-items: center; gap: 12px; height: 45px; min-width: 112px; padding: 6px 12px; color: var(--ks-gold-bright); cursor: pointer; font-size: var(--ks-font-lg) }
+.reward-item { display: flex; position: relative; align-items: center; gap: 12px; height: 45px; min-width: 100px; padding: 6px 12px; color: var(--ks-gold-bright); cursor: pointer; font-size: var(--ks-font-lg) }
 .reward-item img { width: 32px; height: 32px }
 .reward-item [role=tooltip] { position: absolute; bottom: calc(100% + 8px); left: 0; z-index: var(--ks-z-tooltip); padding: 12px; border: var(--ks-hud-frame); border-radius: var(--ks-radius-sm); background: var(--ks-bg-floating); width: 224px; text-align: left; font-size: var(--ks-font-sm) }
 [role=alert] { color: var(--ks-danger-text) }
 .quest-action { min-width: 138px }
+.quest-action:not(:disabled) { background: var(--ks-success-bg); border-color: var(--ks-rarity-uncommon); color: var(--ks-success-text) }
+.tag.done { border-color: var(--ks-rarity-uncommon) }
 </style>

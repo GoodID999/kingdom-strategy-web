@@ -43,6 +43,17 @@ it('isolates the 55 WO-018 PNGs from sequence frames and the discarded field inb
   expect(files.filter(name=>/(^|[\\/])(frames|08-pc-wood-battle-inbox\.png)($|[\\/])/i.test(name))).toEqual([])
 })
 
+it('binds both daily quest grades to Version C rarity tokens and uses tabular reset digits', async () => {
+  const base = 'apps/client/src/components/modals/'
+  const quests = await readFile(base+'QuestModal.vue','utf8')
+  const timer = await readFile(base+'DailyCountdown.vue','utf8')
+  for (const grade of ['common','uncommon']) {
+    expect(quests).toContain('[data-quality='+grade+'] { --quality: var(--ks-rarity-'+grade+') }')
+  }
+  expect(timer).toContain('font-variant-numeric: tabular-nums')
+  expect(await readFile('apps/client/src/i18n/zh-TW.ts','utf8')).not.toMatch(/台北時間|UTC\+8|台灣時間|有效(?:攻擊|防禦|內政)/)
+})
+
 it('locks the WO-019 reference directory to the 136 approved PNG and SVG files and their recorded digests', async () => {
   const root = 'docs/ui-references'
   const expected = [

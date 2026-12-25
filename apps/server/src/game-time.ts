@@ -23,8 +23,8 @@ export class ManualGameClock implements GameClock {
   }
 }
 
-export function dailyWindow(now: Date) {
-  return Temporal.Instant.fromEpochMilliseconds(now.getTime()).toZonedDateTimeISO('Asia/Taipei').toPlainDate().toString()
+export function dailyWindow(now: Date, timezone = DEFAULT_WORLD_TIMEZONE) {
+  return Temporal.Instant.fromEpochMilliseconds(now.getTime()).toZonedDateTimeISO(timezone).toPlainDate().toString()
 }
 
 export function latestWeeklyReset(now: Date, timezone: string) {

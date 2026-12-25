@@ -52,7 +52,7 @@ const props = defineProps<{
   message?: string
   tutorial?: PlayerSnapshot['tutorial']
   extraQuests?: ExtraQuest[]
-  dailyReset?: string
+  resetAtMs?: number
   quests?: QuestState[]
   targets?: QuestTarget[]
   command?: HeroState
@@ -347,7 +347,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
       <KsActionFeedback v-if="retry" persistent state="retryable" :message="q.retry" @retry="resend" />
       <button v-else role="alert" @click="error = ''">{{ error }} ×</button>
     </div>
-    <TutorialOverlay v-if="tutorial?.status === 'open' && !covered" :steps="tutorial.steps" :locked="locked"
+    <TutorialOverlay v-if="tutorial?.status === 'open' && !covered" :class="{ multiple: cities.length > 1 }" :steps="tutorial.steps" :locked="locked"
       @dismiss="send({ kind: 'dismiss', completed: $event })" />
     <KsPanel class="hud-frame messages">
       <div class="message-title">
@@ -375,7 +375,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
       :completed="recent.some(row => row.id === site?.slotId)" :prepare="prepareBuilding" :pending="pending"
       @close="slot = undefined" @select="slot = $event" @cancelled="cancelled" />
     <QuestModal v-if="modalOpen && destination === 'quests' && quests" :quests="quests" :busy="busy" :locked="locked"
-      :extra="extraQuests" :now="now" :reset="dailyReset"
+      :extra="extraQuests" :server-time-ms="now" :reset-at-ms="resetAtMs"
       @claim="send({ kind: 'claim', questId: $event.id, resetWindow: $event.resetWindow, entrySource: 'quest-panel' })"
       :countdown="countdown" :retry="!!retry" :error="error" @activate="guide(true)" @resend="resend" @close="modalOpen = false" />
     <HeroModal :recruit-first="recruitFirst" v-else-if="modalOpen && destination === 'heroes' && command && prepareBuilding"

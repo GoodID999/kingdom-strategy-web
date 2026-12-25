@@ -11,6 +11,7 @@ import KsTabs from '../ui/KsTabs.vue'
 import KsItemSlot from '../ui/KsItemSlot.vue'
 import KsButton from '../ui/KsButton.vue'
 import KsActionFeedback from '../ui/KsActionFeedback.vue'
+import HeroRole from './HeroRole.vue'
 import HeroPortrait from './HeroPortrait.vue'
 import { useMilitaryOrder } from './military-action'
 
@@ -21,7 +22,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [], success: [message: string] }>()
 const tab = ref(props.recruitFirst ? 'recruit' : 'mine')
 const mine = computed(() => tab.value === 'mine')
-const tabs = computed(() => [{ id: 'mine', label: t.mine, badge: props.command.heroes.length },
+const tabs = computed(() => [{ id: 'mine', label: t.mine },
   { id: 'recruit', label: t.recruit }])
 const roster = computed(() => props.command.roster)
 const selected = ref(0)
@@ -30,6 +31,7 @@ const bubble = ref<number>()
 const stale = ref(false)
 const { busy, locked, error, retry, send, resend } = useMilitaryOrder(props, action => {
   if (action.kind === 'recruit') {
+    filter.value = ''
     selected.value = Math.max(0, props.command.heroes.length - 1)
     emit('success', t.recruited)
   }
@@ -60,6 +62,16 @@ watch(tab, () => { inspect.value = undefined })
 const deployed = computed(() => props.command.formations.some(f => f.heroId === hero.value?.heroId && f.status !== 'idle'))
 const part = computed(() => typeof inspect.value === 'number' ? props.command.slots?.[inspect.value] : undefined)
 const worn = computed(() => hero.value?.equipment.map(id => props.command.equipment?.find(g => g.equipmentInstanceId === id)))
+const brackets: Record<string,string> = { ORD_L1: 'Lv.1', ORD_L2_3: 'Lv.2–3', ORD_L4_30: 'Lv.4–30' }
+const filter = ref<Hero['role'] | ''>('')
+const listed = computed(() => props.command.heroes.map((h,i) => ({ h,i })).filter(({ h }) => !filter.value || h.role === filter.value))
+watch(filter, () => { if (mine.value) choose(listed.value[0]?.i ?? -1) })
+const attributes = computed(() => (['attack','defense','administration','command'] as const).map(key => {
+  const gear = mine.value ? worn.value?.reduce((sum,g) => sum + (g?.[key] ?? 0),0) ?? 0 : 0
+  const family = key === 'defense' ? 'guard' : key
+  const bonus = key === 'command' ? 0 : (profile.value?.skills.find(s => s?.family === family)?.perLevel ?? 0) * level.value
+  return { key, gear, base: (profile.value?.[key] ?? 0) - gear - bonus, bonus }
+}))
 const selectedGear = computed(() => typeof inspect.value === 'number' ? worn.value?.[inspect.value] : undefined)
 const available = computed(() => props.command.equipment?.filter(g => !g.equippedHeroId && g.slotType === part.value))
 function compare(g?: Equipment) {
@@ -99,9 +111,9 @@ function recruit() {
 </script>
 
 <template>
-  <KsModal size="command" :model-value="true" :title="hudCopy.destinations.heroes" @update:model-value="!busy && emit('close')">
+  <KsModal size="heroes" :model-value="true" :title="hudCopy.destinations.heroes" @update:model-value="!busy && emit('close')">
     <KsTabs v-model="tab" :items="tabs" :label="hudCopy.destinations.heroes" :state="locked ? 'disabled' : 'default'">
-      <div class="heroes ks-numeric">
+      <div class="heroes ks-numeric" :class="{ mine, inspecting: inspect !== undefined }">
         <section v-if="mine && hero && inspect !== undefined" class="list inset inventory">
           <header>{{ inspect === 'books' ? t.learn : t.bag + ' · ' + t.parts[inspect] }}
             <button class="back" :aria-label="zhTW.ui.close" @click="inspect = undefined">×</button>
@@ -131,19 +143,26 @@ function recruit() {
             <p v-if="!available?.length">{{ t.noGear }}</p>
           </template>
         </section>
-        <section v-else class="list inset">
-          <header>{{ mine ? t.mine : t.candidates }} <span>{{ mine ? command.heroes.length : roster?.slots.length }}</span></header>
+        <section v-else class="list inset roster">
+          <header>{{ mine ? t.all : t.candidates }} <span>{{ mine ? listed.length : roster?.slots.length }}</span></header>
           <template v-if="mine">
-            <button v-for="(h,i) in command.heroes" :key="h.heroId" class="hero-row" :aria-pressed="selected === i" @click="choose(i)">
+            <div class="scroll">
+            <button v-for="{h,i} in listed" :key="h.heroId" class="hero-row" :aria-pressed="selected === i" @click="choose(i)">
               <HeroPortrait :hero="h" />
-              <span><b>{{ h.name }}</b> · {{ t.roles[h.role] }}<small>{{ assignment(h) }}</small></span>
+              <span><b>{{ h.name }}</b> Lv.{{ h.level }}<br><HeroRole :role="h.role" /></span>
             </button>
+            </div>
+            <select v-model="filter" :aria-label="t.specialty">
+              <option value="">{{ t.all }}</option>
+              <option v-for="(name,key) in t.roles" :key="key" :value="key">{{ name }}</option>
+            </select>
           </template>
           <template v-else>
+            <div class="columns"><span>{{ hudCopy.destinations.heroes }}</span>{{ t.specialty }}<span>{{ t.quote }}</span></div>
             <button v-for="(c,i) in roster?.slots" :key="c?.candidateId ?? i" class="candidate" :disabled="!c || locked"
               :aria-pressed="!!c && i === slot" @click="choose(i)">
               <template v-if="c">
-                <HeroPortrait :hero="c" /><b>{{ c.name }}</b><span>{{ t.roles[c.role] }}</span>
+                <HeroPortrait :hero="c" /><b>{{ c.name }}</b><HeroRole :role="c.role" />
                 <small v-if="c.qualified" class="qualified">✓ {{ t.qualified }}</small>
                 <strong :class="{ short: c.gold > gold }">{{ formatFullNumber(c.gold) }}</strong>
               </template>
@@ -156,7 +175,7 @@ function recruit() {
             <HeroPortrait :hero="profile" />
             <div>
               <h3>{{ profile.name }}</h3>
-              {{ t.ordinary }} · {{ t.roles[profile.role] }} · {{ interpolate(t.level, { level, max: command.maxLevel }) }}
+              <HeroRole :role="profile.role" /> {{ t.ordinary }} · {{ interpolate(t.level, { level, max: command.maxLevel }) }}
               <small v-if="mine && hero">{{ assignment(hero) }} · {{ interpolate(t.xp, { xp: hero.xp }) }}</small>
               <small v-else :class="short ? 'short' : 'qualified'">{{ short ? militaryCopy.errors.INSUFFICIENT_GOLD : t.available }}</small>
             </div>
@@ -164,29 +183,30 @@ function recruit() {
           <div class="stats">
             <span v-for="key in stats" :key="key" class="inset">{{ t.stats[key] }}<b>{{ profile[key] }}</b></span>
           </div>
-          <div v-if="mine && hero" class="equipment">
-            <span>{{ t.gear }}<small>{{ hero.equipment.filter(Boolean).length }} / {{ hero.equipment.length }}</small></span>
-            <div>
-              <button v-for="(name,i) in t.parts" :key="name" :title="name" :aria-label="name" :aria-pressed="inspect === i"
-                :disabled="locked" @click="inspect = inspect === i ? undefined : i; bubble = undefined">
-                <KsItemSlot :label="name" :silhouette="equipment[i]" :state="inspect === i ? 'selected' : 'default'"
-                  :item="worn?.[i] ? { assetId: worn[i]!.templateId, fallback: equipment[i]!, rarity: worn[i]!.rarity } : undefined" />
-              </button>
-            </div>
-            <KsButton v-if="mine" size="sm" class="learn" :disabled="locked" @click="inspect = 'books'; bubble = undefined">{{ t.learn }}</KsButton>
+          <div class="panels">
+            <section class="inset summary">
+              <header>{{ t.base }}</header>
+              <div v-for="row in attributes" :key="row.key">{{ t.stats[row.key] }} <b>{{ row.base }}</b></div>
+            </section>
+            <section class="inset summary">
+              <header>{{ t.progress }}</header>
+              <div>{{ t.limit }} <b>Lv.{{ command.maxLevel }}</b></div>
+              <div v-for="row in attributes.slice(0,3)" :key="row.key">{{ t.stats[row.key] }} · {{ t.talent }} <b>+{{ row.bonus }}</b></div>
+            </section>
           </div>
           <div class="skills">
             <header>{{ t.skills }} <span>{{ profile.skills.filter(Boolean).length }} / {{ profile.skills.length }}</span></header>
             <div class="slots">
               <button v-for="(s,i) in profile.skills" :key="i" class="skill" :disabled="!s" :aria-expanded="bubble === i"
-                :data-source="s?.source" :aria-label="s ? t[s.source] + t.families[s.family] : zhTW.ui.emptySlot"
+                :data-source="s?.source" :aria-label="s ? t.families[s.family] : zhTW.ui.emptySlot"
                 @click="bubble = bubble === i ? undefined : i">
                 <KsItemSlot :label="s ? t.families[s.family] : t.skills" :state="bubble === i ? 'selected' : 'default'"
                   :item="s ? { assetId: 'ui.skill.' + s.family, fallback: s.family === 'attack' ? 'army' : s.family === 'guard' ? 'guild' : 'research', rarity: s.source === 'innate' ? 'legendary' : 'rare' } : undefined" />
-                <small v-if="s"><b>{{ t.families[s.family] }}</b><br>{{ t[s.source] }} · {{ t.tier[s.tier-1] }}</small>
+                <small v-if="s"><b>{{ t.families[s.family] }}</b></small>
               </button>
             </div>
-            <aside v-if="skill" role="tooltip" class="bubble">
+            <KsButton v-if="mine" size="sm" class="learn" :disabled="locked" @click="inspect = 'books'; bubble = undefined">{{ t.learn }}</KsButton>
+            <aside v-if="skill" role="tooltip" class="bubble" :style="{ left: (inspect !== undefined ? 2 : Math.min(36, (bubble ?? 0) * 8)) + '%' }">
               <header>{{ t.tier[skill.tier-1] }}{{ t.families[skill.family] }} · {{ t[skill.source] }}
                 <button :aria-label="zhTW.ui.close" @click="bubble = undefined">×</button>
               </header>
@@ -198,7 +218,24 @@ function recruit() {
             </aside>
           </div>
         </section>
-        <div v-else class="empty">
+        <aside v-if="mine && hero" class="gear-panel">
+          <div class="equipment inset">
+            <header>{{ t.gear }}<small>{{ hero.equipment.filter(Boolean).length }} / {{ hero.equipment.length }}</small></header>
+            <div>
+              <button v-for="(name,i) in t.parts" :key="name" :title="name" :aria-label="name" :aria-pressed="inspect === i"
+                :disabled="locked" @click="inspect = inspect === i ? undefined : i; bubble = undefined">
+                <KsItemSlot :label="name" :silhouette="equipment[i]" :state="inspect === i ? 'selected' : 'default'"
+                  :item="worn?.[i] ? { assetId: worn[i]!.templateId, fallback: equipment[i]!, rarity: worn[i]!.rarity } : undefined" />{{ name }}
+              </button>
+            </div>
+          </div>
+          <section class="inset summary">
+            <header>{{ t.bonuses }}</header>
+            <div v-for="row in attributes" :key="row.key">{{ t.stats[row.key] }} <b>+{{ row.gear }}</b></div>
+            <p>{{ deployed ? t.errors.HERO_LOCKED_IN_DEPLOYMENT : t.equipmentHint }}</p>
+          </section>
+        </aside>
+        <div v-if="!profile" class="empty">
           <HudIcon name="heroes" />
           <p>{{ mine ? t.empty : !roster ? t.loading : roster.slots.some(Boolean) ? t.vacant : t.noMore }}</p>
           <KsButton v-if="mine" @click="tab = 'recruit'">{{ t.recruit }}</KsButton>
@@ -208,7 +245,7 @@ function recruit() {
         <div>
           <KsButton size="sm" :disabled="locked || expired || !command.invitations"
             @click="send({ kind: 'refresh', snapshotId: roster.snapshotId })">{{ t.invitation }}</KsButton>
-          <small>{{ t.bracket }} {{ roster.bracketId }} · {{ t.tomorrow }} · {{ interpolate(t.tickets, { count: command.invitations }) }}</small>
+          <small :data-bracket="roster.bracketId">{{ t.bracket }} {{ brackets[roster.bracketId] }} · {{ t.tomorrow }} · {{ interpolate(t.tickets, { count: command.invitations }) }}</small>
         </div>
         <span v-if="candidate" :class="{ short }">{{ t.price }} <HudIcon name="gold" /> <b>{{ formatFullNumber(candidate.gold) }}</b></span>
         <KsButton variant="primary" class="recruit" :disabled="!candidate || short || locked || expired || stale"
@@ -221,10 +258,10 @@ function recruit() {
 </template>
 
 <style scoped>
-.heroes { display: grid; grid-template-columns: 316px minmax(0, 1fr); gap: var(--ks-space-4); font-size: var(--ks-font-sm) }
+.heroes { display: grid; position: relative; grid-template-columns: 320px minmax(0, 1fr); gap: 12px; font-size: var(--ks-font-sm) }
 .inset, .equipment, .skills { background: var(--ks-bg-recessed); border: var(--ks-hud-separator); border-radius: var(--ks-radius-sm) }
-.list { padding: 6px; height: 446px; overflow: auto }
-header, button, footer, .identity, .equipment, .slots, footer span { display: flex; align-items: center; gap: var(--ks-space-2) }
+.list { padding: 6px; height: 414px; overflow: auto }
+header, button, footer, .identity, .slots, footer span { display: flex; align-items: center; gap: var(--ks-space-2) }
 header { height: 30px; justify-content: space-between; padding-inline: var(--ks-space-2); color: var(--ks-gold-bright) }
 header span, small, .empty { color: var(--ks-text-secondary); font-size: var(--ks-font-xs) }
 button { color: inherit; background: none; padding: 0; border: 0; cursor: pointer }
@@ -233,27 +270,60 @@ button { color: inherit; background: none; padding: 0; border: 0; cursor: pointe
 .list button[aria-pressed=true] { border: var(--ks-hud-rim); background: var(--ks-gold-glow); border-radius: var(--ks-radius-sm) }
 button:disabled { cursor: default }
 .hero-row { min-height: 65px }
-.candidate { height: 40px }
-.candidate .hero-portrait { width: 30px }
+.candidate { height: 35px }
+.candidate .hero-portrait { width: 26px }
 .candidate b { min-width: 33px }
 strong { margin-left: auto; color: var(--ks-gold-bright) }
 .qualified { color: var(--ks-success-text) }
 .short { color: var(--ks-danger-text) }
 .vacancy { color: var(--ks-text-muted) }
-.detail { display: flex; flex-direction: column; gap: var(--ks-space-3); justify-content: space-between }
+.detail { display: flex; flex-direction: column; gap: 8px; min-width: 0 }
 .identity { gap: var(--ks-space-4); padding: 6px var(--ks-space-3); background: linear-gradient(105deg, var(--ks-full-bg), transparent) }
-.identity .hero-portrait { width: 92px }
-h3 { font: bold var(--ks-font-xl) var(--ks-font-display); color: var(--ks-gold-bright) }
+.identity .hero-portrait { width: 80px }
+h3 { margin-bottom: 5px; font: bold 24px var(--ks-font-display); color: var(--ks-gold-bright) }
 small, .stats b { display: block; margin-top: 4px }
 .stats { display: grid; grid-template-columns: repeat(5,1fr); gap: var(--ks-space-2); text-align: center }
-.stats span { padding: var(--ks-space-2); color: var(--ks-text-secondary) }
+.stats span { padding: 4px; color: var(--ks-text-secondary) }
 .stats b { color: var(--ks-gold-bright); font-size: var(--ks-font-lg) }
-.equipment { padding: 6px 16px; gap: var(--ks-space-5); background: var(--ks-bg-card); color: var(--ks-gold-bright) }
-.equipment > div { display: grid; grid-template-columns: repeat(4,1fr); gap: 4px }
-.ks-item-slot { width: 46px }
-.skills { position: relative; padding: 4px 12px 12px }
-.slots { align-items: flex-start; justify-content: space-between; margin-top: 4px }
+.heroes.mine { grid-template-columns: 166px minmax(0,1fr) 224px; height: 488px }
+.mine .identity .hero-portrait { width: 96px }
+.mine .roster { height: 100%; display: flex; flex-direction: column; min-height: 0 }
+.scroll { flex: 1; overflow-y: auto }
+select { padding: 6px; border: var(--ks-hud-rim); background: var(--ks-bg-card); color: var(--ks-gold-bright) }
+.columns { display: grid; grid-template-columns: 75px 1fr auto; padding: 0 12px 4px; color: var(--ks-text-secondary); font-size: var(--ks-font-xs) }
+.panels { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; flex: 1 }
+.summary { padding: 0 12px 6px; display: grid; grid-template-rows: 32px repeat(4,1fr) }
+.summary header, .equipment header { border-bottom: var(--ks-hud-frame); padding: 0 }
+.summary > div { display: flex; align-items: center; justify-content: space-between; font-size: var(--ks-font-xs); color: var(--ks-text-secondary) }
+.summary b { color: var(--ks-text-primary); font-size: var(--ks-font-sm) }
+.gear-panel { display: grid; grid-template-rows: auto 1fr; gap: 10px }
+.gear-panel p { border-top: var(--ks-hud-separator); padding: 8px 0; color: var(--ks-text-secondary); font-size: var(--ks-font-xs) }
+.equipment { padding: 4px 9px 10px }
+.equipment > div { display: grid; grid-template-columns: repeat(2,1fr); gap: 7px; margin-top: 10px }
+.equipment button { height: 42px; padding: 3px; background: var(--ks-bg-card); border: var(--ks-hud-separator); border-radius: var(--ks-radius-sm) }
+.equipment button:hover, .equipment button[aria-pressed=true] { border-color: var(--ks-gold-primary) }
+.ks-item-slot { inline-size: 34px; min-inline-size: 0 }
+.skills { position: relative; display: grid; grid-template-columns: 1fr auto; padding: 2px 9px 10px; gap: 4px 8px }
+.skills > header { grid-column: 1/-1; padding: 0; justify-content: start }
+.mine .skills { grid-template-columns: minmax(0,1fr) 86px }
+.mine .slots { display: grid; grid-template-columns: repeat(10,38px); gap: 0 }
+.mine.inspecting { grid-template-columns: 326px minmax(0,1fr) 224px }
+.inspecting .identity .hero-portrait { width: 72px }
+.inspecting .stats { gap: 3px }
+.inspecting .stats span { padding: 4px 0; font-size: var(--ks-font-xs) }
+.inspecting .slots { grid-template-columns: repeat(5,38px); row-gap: 6px }
+.inspecting .skill { height: 54px }
+.inspecting .panels { gap: 6px }
+.inspecting .bubble { bottom: 160px }
+.skills .learn { white-space: nowrap; width: 86px; margin: 0 }
+.slots { align-items: start; justify-content: space-between }
 .skill { flex-direction: column; gap: 0 }
+.skill .ks-item-slot { inline-size: 36px }
+.mine .skill { width: 38px }
+.learn { align-self: start; padding-inline: 7px; font-size: var(--ks-font-xs) }
+.inventory { height: 100%; min-height: 0; background: var(--ks-bg-panel); border: var(--ks-hud-rim); box-shadow: var(--ks-shadow) }
+.inventory header { position: sticky; top: -6px; background: var(--ks-bg-panel); z-index: 1 }
+.empty { grid-column: 2/-1 }
 .skill small { text-align: center; line-height: 1.4; font-size: var(--ks-font-caption); white-space: nowrap }
 .skill b { color: var(--ks-gold-bright); font-size: var(--ks-font-xs) }
 .inventory button { min-height: 62px }
@@ -262,14 +332,14 @@ small, .stats b { display: block; margin-top: 4px }
 .inventory .ks-item-slot { flex: none }
 .inventory strong { white-space: nowrap }
 .inventory button:disabled strong { color: var(--ks-text-muted) }
-.learn { margin-left: auto }
 .skill:disabled :deep(svg) { visibility: hidden }
-.bubble { position: absolute; bottom: 98px; left: 10px; width: 238px; background: var(--ks-bg-floating); border: var(--ks-hud-rim); box-shadow: var(--ks-shadow); border-radius: var(--ks-radius-sm); padding: var(--ks-space-3); z-index: var(--ks-z-tooltip) }
+.bubble { position: absolute; bottom: 108px; width: 320px; min-height: 120px; background: var(--ks-bg-floating); border: var(--ks-hud-rim); box-shadow: var(--ks-shadow); border-radius: var(--ks-radius-sm); padding: var(--ks-space-3); z-index: var(--ks-z-tooltip) }
 .bubble header { border-bottom: var(--ks-hud-frame); padding: 0; margin-bottom: var(--ks-space-2) }
+.bubble b { color: var(--ks-gold-bright); font-size: var(--ks-font-lg) }
 .bubble button { font-size: var(--ks-font-lg) }
 .empty { display: grid; align-content: center; justify-items: center; gap: var(--ks-space-4); font-size: var(--ks-font-md) }
 .empty .hud-icon { font-size: 60px }
-footer { border-top: var(--ks-hud-frame); margin-top: 12px; padding-top: 12px; gap: var(--ks-space-5) }
+footer { border-top: var(--ks-hud-frame); margin-top: 8px; padding-top: 8px; gap: var(--ks-space-5) }
 footer > div { margin-right: auto }
 footer b { font-size: var(--ks-font-lg) }
 .recruit { min-width: 164px }

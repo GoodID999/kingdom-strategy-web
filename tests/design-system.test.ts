@@ -6,6 +6,7 @@ import FieldDetailModal from '../apps/client/src/components/modals/FieldDetailMo
 import { marchPosition } from '../apps/client/src/pixi/march-motion.ts'
 import ShelterModal from '../apps/client/src/components/modals/ShelterModal.vue'
 import type { QuestState, HeroState } from '@kingdom/shared'
+import QuestModal from '../apps/client/src/components/modals/QuestModal.vue'
 import HeroModal from '../apps/client/src/components/modals/HeroModal.vue'
 import FormationModal from '../apps/client/src/components/modals/FormationModal.vue'
 import PlazaModal from '../apps/client/src/components/modals/PlazaModal.vue'
@@ -101,9 +102,16 @@ interface HostNode {
   querySelector: () => null
 }
 const node = (tag: string, text?: string): HostNode => ({ tag, text, props: {}, children: [], focus() {}, querySelector: () => null })
+function hostSelect() {
+  const select = node('select')
+  return Object.assign(select, {
+    options: select.children,
+    addEventListener(type: string, listener: EventListener) { select.props[type] = listener },
+  })
+}
 const teleportBody = node('body')
 const renderer = createRenderer<HostNode, HostNode>({
-  createElement: tag => tag === 'canvas' && typeof document !== 'undefined'
+  createElement: tag => tag === 'select' ? hostSelect() : tag === 'canvas' && typeof document !== 'undefined'
     ? Object.assign(mockCityCanvas(), node(tag)) : node(tag),
   insertStaticContent(html, parent, anchor) {
     const element = node('#static', html)
@@ -119,7 +127,10 @@ const renderer = createRenderer<HostNode, HostNode>({
     element.text = text
     element.children = []
   },
-  patchProp: (element, key, _old, value) => { element.props[key] = value },
+  patchProp: (element, key, _old, value) => {
+    element.props[key] = value
+    if (element.tag === 'option' && key === 'value') Object.assign(element, { value })
+  },
   insert(element, parent, anchor) {
     const index = anchor ? parent.children.indexOf(anchor) : parent.children.length
     parent.children.splice(index, 0, element)
@@ -1178,6 +1189,27 @@ it('shows ten slots and eight sockets, previews a daily offer and retries the or
     expect(tabs[0]!.props['aria-selected']).toBe(true)
     expect(content(tabs[0]!)).toContain(commandCopy.mine)
     expect(content(teleportBody)).toContain(commandCopy.assigned)
+    expect(content(teleportBody)).not.toMatch(/有效(攻擊|防禦|內政)/)
+    expect(byClass(teleportBody,'role')).toHaveLength(2)
+    const select = elements(teleportBody).find(n=>n.tag==='select')!
+    const choose = async (value:string) => {
+      for (const option of select.children) Object.assign(option,{ selected: option.props.value===value })
+      const change = select.props.change as EventListener
+      change(new Event('change'))
+      await nextTick()
+    }
+    await choose('guard')
+    expect(byClass(teleportBody,'hero-row')).toHaveLength(0)
+    await choose('')
+    expect(byClass(teleportBody,'hero-row')).toHaveLength(1)
+    const slots = byClass(teleportBody,'skill')
+    for (const slot of slots) {
+      expect(content(slot) + slot.props['aria-label']).not.toMatch(/先天|後天|初級|中級|高級/)
+    }
+    expect(byClass(byClass(teleportBody,'skills')[0]!,'learn')).toHaveLength(1)
+    press(slots[0]!)
+    await nextTick()
+    expect(content(byClass(teleportBody,'bubble')[0]!)).toMatch(/初級攻擊術.*先天/)
     expect(byClass(teleportBody,'skill')).toHaveLength(10)
     expect(byClass(byClass(teleportBody,'equipment')[0]!,'ks-item-slot')).toHaveLength(8)
     press(tabs[1]!)
@@ -1199,6 +1231,49 @@ it('shows ten slots and eight sockets, previews a daily offer and retries the or
     expect(prepare).toHaveBeenCalledExactlyOnceWith(city.id,{ kind: 'recruit', snapshotId: 'daily', slotIndex: 0 })
   } finally {
     app.unmount()
+    host.dispose()
+  }
+})
+
+it('shows the two daily grades and disposes the server-based countdown on tab change and modal close', async () => {
+  const host = installCityHost()
+  const open = ref(true)
+  const quests: QuestState[] = activeConfig.rules.quests.map(({id,objective,...reward}) =>
+    ({id,objective,reward,status:'active'}))
+  const extra = activeConfig.growth!.dailyQuests.map(({id,target,reward},i) => ({
+    id,target,reward,quality: i < 2 ? 'common' as const : 'uncommon' as const,track:'daily' as const,
+    progress:0,resetWindow:'2026-12-25',status:'active' as const,
+  }))
+  vi.useFakeTimers()
+  const app = renderer.createApp({render:() => open.value ? h(QuestModal,{
+    quests,extra,serverTimeMs:1000,resetAtMs:19123000,busy:false,locked:false,retry:false,error:'',
+  }) : null})
+  try {
+    app.mount(node('root'))
+    await nextTick()
+    const tabs = elements(teleportBody).filter(n => n.props.role === 'tab')
+    const initial = vi.getTimerCount()
+    press(tabs[2]!)
+    await nextTick()
+    const grades = elements(teleportBody).map(n=>n.props['data-quality']).filter(Boolean)
+    expect(grades).toEqual(['common','common','uncommon','uncommon'])
+    expect(content(teleportBody)).not.toMatch(/台北時間|UTC\+8|台灣時間/)
+    expect(content(teleportBody)).toContain('剩餘 05:18:42 重置')
+    expect(vi.getTimerCount()).toBe(initial+1)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(content(teleportBody)).toContain('剩餘 05:18:41 重置')
+    press(tabs[0]!)
+    await nextTick()
+    expect(vi.getTimerCount()).toBe(initial)
+    press(tabs[2]!)
+    await nextTick()
+    expect(vi.getTimerCount()).toBe(initial+1)
+    open.value=false
+    await nextTick()
+    expect(vi.getTimerCount()).toBe(initial)
+  } finally {
+    app.unmount()
+    vi.useRealTimers()
     host.dispose()
   }
 })

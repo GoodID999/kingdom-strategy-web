@@ -25,7 +25,7 @@ const configVersion = ref('')
 const hud = ref(createHudPreview(now.value))
 const tutorial = ref<PlayerSnapshot['tutorial']>()
 const extraQuests = ref<ExtraQuest[]>()
-const dailyReset = ref<string>()
+const resetAtMs = ref<number>()
 const quests = ref<QuestState[]>()
 const targets = ref<QuestTarget[]>([])
 const command = ref<HeroState>()
@@ -39,7 +39,7 @@ function apply(result: Awaited<ReturnType<ReturnType<Client['prepare']>>>) {
   command.value = result.command
   tutorial.value = result.tutorial
   extraQuests.value = result.extraQuests
-  dailyReset.value = result.dailyReset
+  resetAtMs.value = result.resetAtMs
   quests.value = result.quests
   targets.value = result.targets
   marches.value = result.marches ?? []
@@ -47,7 +47,7 @@ function apply(result: Awaited<ReturnType<ReturnType<Client['prepare']>>>) {
   fieldRefresh.value = result.fieldRefresh
   hud.value = { cities: result.cities, wallet: result.wallet, ruler: result.ruler }
   configVersion.value = result.configVersion
-  clock.sync(result.timestamp, true)
+  clock.sync(result.serverTimeMs ?? result.timestamp, true)
   snapshotAt.value = result.timestamp
 }
 const cityId = ref(hud.value.cities[0]!.id)
@@ -72,7 +72,7 @@ let interval: ReturnType<typeof globalThis.setInterval> | undefined
 function updateTime() {
   now.value = clock.now()
   if (status.value !== 'online' || document.hidden || request) return
-  if (dailyReset.value && now.value >= Date.parse(dailyReset.value)) return void sync('boundary')
+  if (resetAtMs.value && now.value >= resetAtMs.value) return void sync('boundary')
   if (marches.value.some(m => {
     const due = m.status === 'battling' ? m.battleDeadline : m.status === 'garrisoned' ? null : m.arrivesAt
     return due && Date.parse(due) <= now.value
@@ -215,7 +215,7 @@ onUnmounted(() => {
       :snapshot-at="status === 'online' ? snapshotAt : undefined" :config-version="configVersion"
       :marches="marches" :clock="clock.now" :reader="client" :timezone="timezone" :feedback="feedback"
       :unread-report-count="unreadReportCount" :field-refresh="fieldRefresh" @unread="unreadReportCount = $event"
-      :tutorial="tutorial" :extra-quests="extraQuests" :daily-reset="dailyReset"
+      :tutorial="tutorial" :extra-quests="extraQuests" :reset-at-ms="resetAtMs"
       :quests="quests" :targets="targets" :command="command" :prepare-building="live ? prepareBuilding : undefined"
       :world="world" :refresh="refresh" :wake="wake" :live="!!live" :pending="status === 'syncing'" :message="message"
       @select="cityId = $event" @land="sync('return')" @refresh-stock="sync()" @error="report">
