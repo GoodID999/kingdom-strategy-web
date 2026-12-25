@@ -24,7 +24,7 @@ export async function runCase(id: string, work: (s: {
   mkdirSync(dir,{recursive:true})
   const world = await auditWorld({now},seed,area)
   try {
-    const browser = await chromium.launch({ channel: 'chrome',headless: true,
+    const browser = await chromium.launch({ channel: 'chrome',headless: true, ignoreDefaultArgs: ['--hide-scrollbars'],
       env: { ...process.env, TEMP: dir,TMP: dir },artifactsDir: dir,
       args: ['--enable-unsafe-swiftshader','--enable-gpu'] })
     try {

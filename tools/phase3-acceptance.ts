@@ -687,9 +687,10 @@ if (selected('C3')) await runCase('C3b',async s=>{
   await nav('heroes')
   assert.equal(await modal.locator('.skill').count(),10)
   assert.equal(await modal.locator('.skills header span').innerText(),'2 / 10')
-  for (const source of ['innate','learned'] as const) {
-    await modal.locator('.skill[data-source="'+source+'"]').click()
-    assert((await modal.getByRole('tooltip').innerText()).includes(commandCopy[source]))
+  for (const [index,source] of ['innate','learned'].entries()) {
+    await modal.locator('.skill').nth(index).click()
+    const text = await modal.getByRole('tooltip').innerText()
+    assert(text.includes(commandCopy.tier[0]!) && !/先天|後天/.test(text))
     await capture(source)
   }
   record('skill-display-fixture',{held:2,slots:10})

@@ -12,7 +12,7 @@ import { performanceCase } from './phase4-performance.ts'
 import { expiry, recovery, midnight, offline } from './phase4-branches.ts'
 import { capacity, replacement, early, inbound } from './phase4-capacity.ts'
 
-const output = '.cache/wo-021-p1/regression-archive/phase4'
+const output = '.cache/wo-021-p2/regression-archive/phase4'
 const selected = process.argv.slice(2)
 const cases: Record<string,(s:Session)=>Promise<void>> = {
   T1:s=>longRoute(s,false), T2:s=>longRoute(s,true), D2:relogin, early, midnight, offline,
@@ -76,6 +76,6 @@ if (indexOnly || !selected.length) {
         .map(e=>Object.fromEntries(Object.entries(e).filter(([key])=>!['events','rewards'].includes(key))))}
   }
   const totals={screenshots,packets,maximum}
-  writeFileSync(output+'/index.json',JSON.stringify({workOrder:'WO-021-P1',release,totals,cases:summaries},null,2)+'\n')
+  writeFileSync(output+'/index.json',JSON.stringify({workOrder:'WO-021-P2',release,totals,cases:summaries},null,2)+'\n')
   console.log('Verified Phase 4 evidence',totals)
 }

@@ -9,6 +9,7 @@ import type { HudCity, HudRuler } from '../components/hud/hud-model'
 
 export interface ReportEntry {
   reportId: string, createdAt: string, targetKind: string, fieldTemplateId: string | null, targetId: string
+  x?: number | null, y?: number | null, startedAt?: string
   won: boolean, isRead: boolean, perspective: 'attacker' | 'defender'
 }
 type Inbox = { reports: ReportEntry[], nextCursor: string | null }

@@ -47,6 +47,10 @@ it('binds both daily quest grades to Version C rarity tokens and uses tabular re
   const base = 'apps/client/src/components/modals/'
   const quests = await readFile(base+'QuestModal.vue','utf8')
   const timer = await readFile(base+'DailyCountdown.vue','utf8')
+  const rewards = await readFile(base+'QuestRewards.vue','utf8')
+  expect(quests.match(/<QuestRewards\b/g)).toHaveLength(2)
+  expect(rewards).toMatch(/\.gifts\s*\{[^}]*flex-wrap:\s*nowrap/)
+  expect(await readFile(base+'../hud/GameShell.vue','utf8')).toContain(':has(.tutorial[data-step="3"]) .quick-quest')
   for (const grade of ['common','uncommon']) {
     expect(quests).toContain('[data-quality='+grade+'] { --quality: var(--ks-rarity-'+grade+') }')
   }

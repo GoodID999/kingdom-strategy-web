@@ -74,6 +74,7 @@ export interface Formation {
   status: 'idle' | 'marching' | 'marching_outbound' | 'returning' | 'garrisoned' | 'battling'
 }
 export interface HeroState {
+  levelTwoTalents: Record<HeroProfile['role'], Pick<HeroProfile,'attack'|'defense'|'administration'>>
   equipment?: Equipment[], books?: (Book & { count: number })[], slots?: Gear['slotType'][]
   heroes: Hero[], maxLevel: number, invitations: number, leaderlessCapacity: number, formations: Formation[]
   roster?: {

@@ -145,11 +145,22 @@ function onKey(event: KeyboardEvent) {
 }
 .ks-modal[data-size=heroes] { inline-size: min(100%, 966px) }
 .ks-modal[data-size=quest] { inline-size: min(100%, 890px) }
-.ks-modal[data-size=report] { inline-size: min(100%, 986px) }
-.ks-modal:is([data-size=heroes],[data-size=quest],[data-size=report]) .ks-modal__header {
+.ks-modal[data-size=report] {
+  inline-size: min(100%, 986px); top: max(-20px, (640px - 100vh) / 2);
+  background: color-mix(in srgb, var(--ks-bg-card) 96%, var(--ks-gold-primary));
+  border-radius: var(--ks-radius-md); box-shadow: var(--ks-hud-shadow), inset 0 0 0 4px var(--ks-bg-card), inset 0 0 0 5px var(--ks-gold-muted);
+}
+.ks-modal-scrim:has(.ks-modal[data-size=report]) { background: color-mix(in srgb,var(--ks-bg-scrim) 21%,transparent) }
+.ks-modal[data-size=report] .ks-modal__body { padding: 18px 22px 15px 23px }
+.ks-modal[data-size=report] .ks-modal__header { height: 51px; padding: 6px 17px 2px; margin-inline: 5px; border-bottom: var(--ks-hud-frame) }
+.ks-modal[data-size=report] .ks-modal__title { width: 418px; justify-self: center }
+.ks-modal[data-size=report] .ks-modal__title h2 { font-size: 22px }
+.ks-modal[data-size=report] .ks-modal__title i { transform: scaleX(-1); box-shadow: 0 3px var(--ks-gold-muted) }
+.ks-modal[data-size=report] .ks-modal__close { min-height: 29px; height: 29px; background: var(--ks-gold-glow); color: var(--ks-gold-bright) }
+.ks-modal:is([data-size=heroes],[data-size=quest]) .ks-modal__header {
   height: 46px; padding-block: 5px; border-bottom: var(--ks-hud-frame); background: var(--ks-gold-glow);
 }
-.ks-modal:is([data-size=heroes],[data-size=quest],[data-size=report]) .ks-modal__title { width: 260px; justify-self: center }
+.ks-modal:is([data-size=heroes],[data-size=quest]) .ks-modal__title { width: 260px; justify-self: center }
 .ks-modal:is([data-size=heroes],[data-size=quest]) :deep(.ks-tabs button) { height: 36px; padding-inline: 22px }
 .ks-modal:is([data-size=heroes],[data-size=quest]) :deep(.ks-tabs button[aria-selected=true]) { background: transparent }
 </style>

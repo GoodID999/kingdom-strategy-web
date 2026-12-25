@@ -6,6 +6,8 @@ import FieldDetailModal from '../apps/client/src/components/modals/FieldDetailMo
 import { marchPosition } from '../apps/client/src/pixi/march-motion.ts'
 import ShelterModal from '../apps/client/src/components/modals/ShelterModal.vue'
 import type { QuestState, HeroState } from '@kingdom/shared'
+import QuestRewards from '../apps/client/src/components/modals/QuestRewards.vue'
+import TutorialOverlay from '../apps/client/src/components/modals/TutorialOverlay.vue'
 import QuestModal from '../apps/client/src/components/modals/QuestModal.vue'
 import HeroModal from '../apps/client/src/components/modals/HeroModal.vue'
 import FormationModal from '../apps/client/src/components/modals/FormationModal.vue'
@@ -38,7 +40,7 @@ import { createHudClock } from '../apps/client/src/hud-clock.ts'
 import { formatCompactNumber, formatDuration, formatFullNumber, truncateDisplayName } from '../apps/client/src/display-format.ts'
 import { nextPreviewReset } from '../apps/client/src/designer-panel.ts'
 import { interpolate } from '../apps/client/src/i18n/interpolate.ts'
-import { shelterCopy, questCopy, commandCopy, militaryCopy, hudCopy, zhTW as t } from '../apps/client/src/i18n/zh-TW.ts'
+import { shelterCopy, tutorialCopy, questCopy, commandCopy, militaryCopy, hudCopy, zhTW as t } from '../apps/client/src/i18n/zh-TW.ts'
 
 vi.mock('@kingdom/shared/asset-manifest.json', async importOriginal => {
   const { default: manifest } = await importOriginal<{ default: typeof assetManifest }>()
@@ -102,16 +104,9 @@ interface HostNode {
   querySelector: () => null
 }
 const node = (tag: string, text?: string): HostNode => ({ tag, text, props: {}, children: [], focus() {}, querySelector: () => null })
-function hostSelect() {
-  const select = node('select')
-  return Object.assign(select, {
-    options: select.children,
-    addEventListener(type: string, listener: EventListener) { select.props[type] = listener },
-  })
-}
 const teleportBody = node('body')
 const renderer = createRenderer<HostNode, HostNode>({
-  createElement: tag => tag === 'select' ? hostSelect() : tag === 'canvas' && typeof document !== 'undefined'
+  createElement: tag => tag === 'canvas' && typeof document !== 'undefined'
     ? Object.assign(mockCityCanvas(), node(tag)) : node(tag),
   insertStaticContent(html, parent, anchor) {
     const element = node('#static', html)
@@ -1163,6 +1158,10 @@ function commandState(cityId: string) {
     administration: 6, command: 26, capacity: 26,
     skills: [{ ...activeConfig.skill('attack',1), source: 'innate' as const }, ...Array(9).fill(null)] }
   return reactive<HeroState>({
+    levelTwoTalents: {
+      vanguard: { attack:2, defense:1, administration:1 }, guard: { attack:1, defense:2, administration:1 },
+      admin: { attack:1, defense:1, administration:2 },
+    },
     maxLevel: 60, invitations: 0, leaderlessCapacity: 8,
     roster: { snapshotId: 'daily', dayKey: '2026-12-17', bracketId: 'ORD_L1', nextReset: '2026-12-17T16:00:00Z',
       slots: Array.from({ length: 10 }, (_,i) => ({ ...profile, candidateId: String(i), gold: 8000, qualified: true })) },
@@ -1191,16 +1190,12 @@ it('shows ten slots and eight sockets, previews a daily offer and retries the or
     expect(content(teleportBody)).toContain(commandCopy.assigned)
     expect(content(teleportBody)).not.toMatch(/有效(攻擊|防禦|內政)/)
     expect(byClass(teleportBody,'role')).toHaveLength(2)
-    const select = elements(teleportBody).find(n=>n.tag==='select')!
-    const choose = async (value:string) => {
-      for (const option of select.children) Object.assign(option,{ selected: option.props.value===value })
-      const change = select.props.change as EventListener
-      change(new Event('change'))
-      await nextTick()
-    }
-    await choose('guard')
+    const filters = byClass(teleportBody,'filters')[0]!
+    press(buttonWith(filters,commandCopy.roles.guard))
+    await nextTick()
     expect(byClass(teleportBody,'hero-row')).toHaveLength(0)
-    await choose('')
+    press(buttonWith(filters,commandCopy.all))
+    await nextTick()
     expect(byClass(teleportBody,'hero-row')).toHaveLength(1)
     const slots = byClass(teleportBody,'skill')
     for (const slot of slots) {
@@ -1209,18 +1204,39 @@ it('shows ten slots and eight sockets, previews a daily offer and retries the or
     expect(byClass(byClass(teleportBody,'skills')[0]!,'learn')).toHaveLength(1)
     press(slots[0]!)
     await nextTick()
-    expect(content(byClass(teleportBody,'bubble')[0]!)).toMatch(/初級攻擊術.*先天/)
+    const tip = content(byClass(teleportBody,'bubble')[0]!)
+    expect(tip).toContain('初級攻擊術')
+    expect(tip).not.toMatch(/先天|後天/)
+    expect(content(teleportBody)).not.toMatch(/等級上限|\/\s*60|裝備加成|基礎屬性/)
+    for (const label of ['攻擊天賦','防禦天賦','內政天賦','自由點數','洗點','分配','改名','解僱','發布','轉生']) {
+      expect(content(teleportBody)).toContain(label)
+    }
+    const gear = byClass(teleportBody,'equipment')[0]!
+    for (const name of commandCopy.parts) expect(content(gear)).not.toContain(name)
+    expect(byClass(gear,'hud-icon').map(el=>el.props['data-icon'])).toEqual(Object.keys(commandCopy.partNames))
+    expect(byClass(teleportBody,'stats')).toHaveLength(1)
+    const controls = elements(byClass(teleportBody,'points')[0]!).filter(n => n.tag === 'button')
+    expect(controls.map(content)).toEqual(['+','−','+','−','+','−','洗點','分配'])
+    expect(controls.every(n => 'disabled' in n.props)).toBe(true)
     expect(byClass(teleportBody,'skill')).toHaveLength(10)
     expect(byClass(byClass(teleportBody,'equipment')[0]!,'ks-item-slot')).toHaveLength(8)
     press(tabs[1]!)
     await nextTick()
     expect(byClass(teleportBody,'candidate')).toHaveLength(10)
+    expect(byClass(teleportBody,'operations')).toHaveLength(0)
+    expect(byClass(teleportBody,'points')).toHaveLength(0)
+    expect(byClass(teleportBody,'equipment')).toHaveLength(0)
+    expect(byClass(teleportBody,'stats')).toHaveLength(1)
+    expect(content(teleportBody)).not.toMatch(/等級上限|\/\s*60|裝備加成|基礎屬性/)
     expect(byClass(teleportBody,'skill')).toHaveLength(10)
     expect(content(byClass(teleportBody,'short')[0]!)).toContain('8,000')
     expect(byClass(teleportBody,'recruit')[0]!.props.disabled).toBe(true)
     press(byClass(teleportBody,'skill')[0]!)
     await nextTick()
-    expect(content(byClass(teleportBody,'bubble')[0]!)).toContain('+3')
+    const preview = content(byClass(teleportBody,'bubble')[0]!)
+    expect(preview).toContain('+3')
+    expect(preview).not.toMatch(/先天|後天/)
+    for (const name of Object.values(commandCopy.talents)) expect(content(teleportBody)).toContain(name)
     gold.value = 9000
     await nextTick()
     press(byClass(teleportBody,'recruit')[0]!)
@@ -1233,6 +1249,55 @@ it('shows ten slots and eight sockets, previews a daily offer and retries the or
     app.unmount()
     host.dispose()
   }
+})
+
+it('keeps all main, side and daily rewards in up to six slots without losing any book or equipment', async () => {
+  const {sideQuests,dailyQuests} = activeConfig.growth!
+  const rewards = [...activeConfig.rules.quests,
+    ...[...sideQuests,...dailyQuests].map(q => q.reward)]
+  let max = 0
+  for (const reward of rewards) {
+    const root = node('root')
+    const app = renderer.createApp({render:() => h(QuestRewards,{reward})})
+    app.mount(root)
+    try {
+      const items = byClass(root,'reward-item')
+      expect(byClass(root,'gifts')).toHaveLength(1)
+      max = Math.max(items.length,max)
+      const count = items.reduce((sum,n) => sum + Number(content(n)),0)
+      const extra = 'books' in reward ? reward.books.length + reward.equipment.length : reward.fieldRefresh ?? 0
+      expect(count).toBe(reward.gold + reward.renown + extra)
+      for (const item of items.filter(n => n.props['data-tier'])) {
+        const quantity = Number(content(item))
+        press(item)
+        await nextTick()
+        const label = String(item.props['aria-label'])
+        expect(content(item)).toContain(label)
+        expect(label.split('、')).toHaveLength(quantity)
+      }
+    } finally { app.unmount() }
+  }
+  expect(max).toBe(6)
+})
+
+it('points step three at the lower left main quest for tracking and quick claims', async () => {
+  const root = node('root')
+  const dismiss = vi.fn()
+  const app = renderer.createApp({render:() => h(TutorialOverlay,{
+    steps:['tutorial.city','tutorial.army','tutorial.fields'],locked:false,onDismiss:dismiss,
+  })})
+  app.mount(root)
+  try {
+    for (let i=1;i<=2;i++) {
+      expect(byClass(root,'tutorial')[0]!.props['data-step']).toBe(i)
+      press(buttonWith(root,tutorialCopy.next))
+      await nextTick()
+    }
+    expect(byClass(root,'tutorial')[0]!.props['data-step']).toBe(3)
+    expect(content(root)).toMatch(/左下角.*主線任務快速導引.*追蹤目標.*快速領獎/)
+    press(buttonWith(root,tutorialCopy.complete))
+    expect(dismiss).toHaveBeenCalledExactlyOnceWith(true)
+  } finally { app.unmount() }
 })
 
 it('shows the two daily grades and disposes the server-based countdown on tab change and modal close', async () => {
@@ -1664,6 +1729,18 @@ it.each([true,false])('renders one report layout, replays the event stream and l
     expect(byClass(root,'unread')).toHaveLength(0)
     expect(byClass(teleportBody,'slots').map(s=>byClass(s,'ks-item-slot').length)).toEqual([8,8])
     expect(byClass(teleportBody,'fort')).toHaveLength(npc?0:1)
+    const comparison = byClass(teleportBody,'comparison')[0]!
+    expect(comparison.children.filter(n=>n.tag==='div')).toHaveLength(3)
+    expect(byClass(comparison,'strength').map(content)).toEqual(['2','2'])
+    expect(content(comparison).match(/50%/g)).toHaveLength(2)
+    expect(content(byClass(teleportBody,'loot')[0]!)).toContain('300')
+    expect(byClass(teleportBody,'fortifications')[0]!.children.filter(n=>n.tag==='div')).toHaveLength(4)
+    expect(byClass(teleportBody,'bonuses')).toHaveLength(0)
+    press(byClass(teleportBody,'commander')[0]!)
+    await nextTick()
+    expect(content(byClass(teleportBody,'bonuses')[0]!)).toMatch(/傷兵 1.*陣亡 0/)
+    press(byClass(teleportBody,'commander')[0]!)
+    await nextTick()
     expect(content(teleportBody).includes('NPC 守軍')).toBe(npc)
     press(buttonWith(teleportBody,'載入更多'))
     await vi.waitFor(()=>expect(byClass(teleportBody,'report-entry')).toHaveLength(2))

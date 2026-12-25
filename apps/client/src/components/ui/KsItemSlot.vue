@@ -11,7 +11,7 @@ withDefaults(defineProps<{
   item?: {
     assetId: string
     fallback: NonNullable<InstanceType<typeof HudIcon>['$props']['name']>
-    rarity: keyof typeof t.ui.rarity
+    rarity?: keyof typeof t.ui.rarity | undefined
     enhancement?: number
     quantity?: number | bigint
   }
@@ -22,7 +22,7 @@ withDefaults(defineProps<{
 <template>
   <span class="ks-item-slot ks-flow" role="img" :data-state="state" :data-rarity="item?.rarity"
     :aria-label="[
-      label, item ? t.ui.rarity[item.rarity] : t.ui.emptySlot,
+      label, !item ? t.ui.emptySlot : item.rarity && t.ui.rarity[item.rarity],
       item?.enhancement !== undefined ? interpolate(t.ui.enhancement, { level: item.enhancement }) : undefined,
       item?.quantity !== undefined ? interpolate(t.ui.quantity, { value: formatFullNumber(item.quantity) }) : undefined,
       state === 'default' ? undefined : t.ui.states[state],

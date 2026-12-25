@@ -6,11 +6,11 @@ import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
 import { SystemGameClock } from '../apps/server/src/system-game-clock.ts'
 
-const root = resolve('.cache/wo-021-p1')
+const root = resolve('.cache/wo-021-p2')
 const archive = resolve(root,'regression-archive')
 const latest = resolve(root,'latest-review')
 const destination = resolve(root,'review.html')
-// Only the four original files approved for WO-021-P1. Do not enumerate or copy the design vault.
+// Only the four original files approved for WO-021-P2. Do not enumerate or copy the design vault.
 const [heroes,skill,attack,defender] = [
   'file:///C:/RYAN/AI_SLG/03-design-vault/ui-confirmed/city-heroes-component-v7/02-my-heroes-three-of-ten.png',
   'file:///C:/RYAN/AI_SLG/03-design-vault/ui-confirmed/city-heroes-component-v7/03-ten-slots-skill-open.png',
@@ -20,18 +20,18 @@ const [heroes,skill,attack,defender] = [
 const modal = '../../docs/ui-references/modals/'
 const quest = modal + 'quest-panel-reward-ready.png'
 const pages = [
-  ['hero-my-heroes-8equip','我的英雄','growth/all-eight',heroes,'名單與英雄標頭以劍、盾及卷軸辨識類型。八件裝備分四列，技能書入口與十格技能同列。'],
-  ['hero-skill-open','技能詳情','growth/skill-open',skill,'技能槽只留下名稱。選取指揮術後顯示來源、階級與效果。'],
-  ['hero-recruit','普通招募','bracket/ORD_L4_30',modal+'hero-recruit-desktop.png','同屏檢視十位候選英雄的特長與報價。下方顯示邀請函及招募費用。'],
-  ['report-attack-open','戰報 · 攻方展開','growth/growth-report',attack,'比較雙方投入兵力與戰損率。展開攻方可查看技能、裝備和各兵種首段攻防。'],
-  ['report-defender-expanded','戰報 · 守方展開','growth/defender',defender,'同一份戰報捲至守方，核對裝備、投入、損失和傷兵。'],
+  ['hero-my-heroes-8equip','我的英雄','growth/all-eight',heroes,'八個部位僅顯示圖示。屬性合併為一列，三項天賦另列。配點和洗點尚未開放。'],
+  ['hero-skill-open','技能詳情','growth/skill-open',skill,'技能槽只顯示名稱，點選後查看階級與實際效果。'],
+  ['hero-recruit','普通招募','bracket/ORD_L4_30',modal+'hero-recruit-desktop.png','十名候選共用屬性、天賦與技能預覽，招募時隱藏裝備和個人操作。'],
+  ['report-attack-open','戰報 · 攻方展開','growth/growth-report',attack,'比較雙方投入兵力與戰損率。點選英雄查看技能、裝備與首段攻防。時間可開啟重播，己方戰損率可前往治療。'],
+  ['report-defender-expanded','戰報 · 守方展開','growth/defender',defender,'同一份戰報捲至守方，核對八格裝備、各兵種投入與損失。點選頭像查看傷亡。'],
   ['report-mutual','戰報 · 雙方同滅','mutual/mutual',attack,'沿用攻方展開版型，查看同滅判定與戰損。'],
-  ['report-shortage','戰報 · 欠糧','supply/debt',attack,'沿用攻方展開版型，查看缺糧狀態及首段攻防。'],
-  ['quest-daily','日常任務','growth/daily',quest,'沿用任務窗雙欄版型。普通與優良各有色條和徽章，重置依所在世界倒數。'],
-  ['quest-main','主線任務','tutorial/main',quest,'核對進度、獎勵和領取按鈕。'],
-  ['quest-side','支線任務','tutorial/side',quest,'沿用任務窗雙欄版型。五項支線同屏，獎勵可逐項查看。'],
+  ['report-shortage','戰報 · 欠糧','supply/debt',attack,'沿用攻方展開版型，點選英雄查看缺糧狀態及首段攻防。'],
+  ['quest-daily','日常任務','growth/daily',quest,'沿用任務窗雙欄版型。單排六格滿列，技能書依階級彙總，點開可查看書名。'],
+  ['quest-main','主線任務','tutorial/main',quest,'核對進度、單排大圖示、數量與領取按鈕。'],
+  ['quest-side','支線任務','tutorial/side',quest,'沿用任務窗雙欄版型。五項支線同屏，獎勵使用與主線和日常相同的單排元件。'],
   ['tutorial-opening','開局教學','tutorial/opening',null,'教學置於資源列左方，保留城市廣場定位與左下主線導引。'],
-  ['tutorial-reopen','重開教學','tutorial/complete-guide',null,'從訊息列重開教學，最後一步仍可關閉或完成。'],
+  ['tutorial-reopen','重開教學','tutorial/complete-guide',null,'第三步以金框及箭頭指向左下主線導引，可追蹤目標及快速領獎。'],
 ] as const
 const commit = execFileSync('git',['rev-parse','--short','HEAD'],{encoding:'utf8'}).trim()
 const dirty = execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).length > 0
@@ -39,7 +39,7 @@ const date = new SystemGameClock().now()
 const stamp = [date.getFullYear(),date.getMonth()+1,date.getDate(),date.getHours(),date.getMinutes(),date.getSeconds()]
   .map(n=>String(n).padStart(2,'0'))
 const timestamp = stamp.slice(0,3).join('-')+' '+stamp.slice(3).join(':')
-const order = 'WO-021-P1 最新實機視覺審查看板'
+const order = 'WO-021-P2 最新實機視覺審查看板'
 const logs = readdirSync(archive,{recursive:true,encoding:'utf8'}).filter(name=>basename(name)==='case.json')
 assert.equal(logs.length,25)
 let layouts = 0
@@ -47,7 +47,7 @@ for (const log of logs) {
   const events = JSON.parse(readFileSync(resolve(archive,log),'utf8'))
   assert.equal(events.at(-1).step,'complete',log)
   for (const e of events) if (e.step==='layout') {
-    assert.deepEqual([e.shift,e.overlap,e.overflow],[false,[],[]],log+' / '+e.screen)
+    assert.deepEqual([e.shift,e.overlap,e.overflow,e.singleRow,e.lootFits],[false,[],[],true,true],log+' / '+e.screen)
     layouts++
   }
 }

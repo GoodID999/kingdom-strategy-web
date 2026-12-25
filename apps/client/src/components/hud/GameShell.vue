@@ -385,7 +385,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
       :command="command" :city="city" :pending="pending" :prepare="prepareBuilding"
       @success="success" @close="modalOpen = false" />
     <BattleReportModal v-else-if="modalOpen && destination === 'reports' && reader && timezone" :reader="reader"
-      :cities="cities" :timezone="timezone" @close="modalOpen = false" @error="emit('error', $event)"
+      :cities="cities" :timezone="timezone" :gear="command?.equipment" @close="modalOpen = false" @error="emit('error', $event)"
       @shelter="recover" @unread="emit('unread', $event)" />
     <KsModal v-else-if="modalOpen" v-model="modalOpen" :title="t.destinations[destination]">
       <div v-if="destination === 'shop'" class="wallet">
@@ -501,6 +501,15 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
   height: 69px;
   padding: 3px 12px;
   font-size: var(--ks-font-xs);
+}
+.game-shell:has(.tutorial[data-step="3"]) .quick-quest {
+  outline: 2px solid var(--ks-gold-bright); outline-offset: 3px;
+  box-shadow: 0 0 0 7px var(--ks-bg-obsidian), 0 0 24px 7px var(--ks-gold-muted);
+}
+.game-shell:has(.tutorial[data-step="3"]) .quick-quest::after {
+  content: ""; position: absolute; left: calc(100% + 15px); pointer-events: none;
+  width: 24px; height: 22px; background: var(--ks-gold-bright);
+  clip-path: polygon(0 50%, 50% 0, 50% 33%, 100% 33%, 100% 67%, 50% 67%, 50% 100%);
 }
 .tutorial-help { font-size: var(--ks-font-xs); color: var(--ks-gold-bright); cursor: pointer; background: none; border: 0; white-space: nowrap }
 .message-title {

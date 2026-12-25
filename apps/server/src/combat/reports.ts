@@ -45,9 +45,12 @@ export function createReportInbox({ pool, redis, connectRedis }: Game, clock: Ga
         `SELECT d.report_id AS "reportId", d.created_at AS "createdAt", d.is_read AS "isRead", d.perspective,
                 r.battle_id AS "battleId", r.target_id AS "targetId", b.target_kind AS "targetKind",
                 b.field_template_id AS "fieldTemplateId", b.winner_side AS winner,
+                b.started_at AS "startedAt", c.x, c.y,
                 b.winner_side=d.perspective AS won, r.summary_json AS losses
            FROM battle_report_deliveries d JOIN battle_reports r USING (world_id,report_id)
            JOIN battles b USING (world_id,battle_id)
+           LEFT JOIN fields f ON f.world_id=b.world_id AND f.target_id=b.field_id
+           LEFT JOIN map_cells c ON c.world_id=f.world_id AND c.cell_id=f.cell_id
           WHERE d.world_id=$1 AND d.player_id=$2
             AND ($3::timestamptz IS NULL OR (d.created_at,d.report_id)<($3,$4::uuid))
           ORDER BY d.created_at DESC,d.report_id DESC LIMIT $5`, [...args, before, cursor, limit + 1])

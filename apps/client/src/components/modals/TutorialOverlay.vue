@@ -10,7 +10,7 @@ const page = ref(0)
 </script>
 
 <template>
-  <KsPanel class="tutorial" variant="accent" :title="t.title" aria-live="polite">
+  <KsPanel class="tutorial" :data-step="page + 1" variant="accent" :title="t.title" aria-live="polite">
     <template #actions><span class="ks-numeric">{{ page + 1 }} / {{ steps.length }}</span></template>
     <p>{{ t.steps[steps[page]!] }}</p>
     <footer>

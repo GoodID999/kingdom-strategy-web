@@ -136,7 +136,14 @@ export async function changeHeroes(db: PoolClient, owner: Owner, player: Player,
 export async function readCommand(db: PoolClient, owner: Owner, timezone: string, now: Date): Promise<HeroState> {
   const { formations, leaderlessCapacity } = await readFormations(db, owner)
   const snapshot = await current(db, owner, timezone, now)
-  const state: HeroState = { ...await readGrowth(db,owner,now), formations, leaderlessCapacity, maxLevel: activeConfig.rules.heroes.maxLevel,
+  const state: HeroState = {
+    // Canonical rules §19. These are first-level-up previews, never applied to combat or stored totals.
+    levelTwoTalents: {
+      vanguard: { attack:2, defense:1, administration:1 },
+      guard: { attack:1, defense:2, administration:1 },
+      admin: { attack:1, defense:1, administration:2 },
+    },
+    ...await readGrowth(db,owner,now), formations, leaderlessCapacity, maxLevel: activeConfig.rules.heroes.maxLevel,
     invitations: (await invitations(db, owner, now)).reduce((sum, row) => sum + Number(row.balance), 0) }
   if (snapshot) {
     const { rows } = await db.query<{ candidateId: string, terms: Terms, hired: boolean }>(
