@@ -67,7 +67,7 @@ export async function auditWorld(clock: GameClock, seed = 42, area = false) {
     await pool.query('CREATE SCHEMA '+schema)
     created = true
     const migrations = await migrate(pool,clock)
-    if (migrations.length!==10 || migrations[9]!=='0010_marches_and_fields.sql') throw new Error('Migration mismatch')
+    if (migrations.length!==11 || migrations[10]!=='0011_tutorial_quests_and_hero_growth.sql') throw new Error('Migration mismatch')
     const worldId = area ? uuid() : await createTestWorld(pool)
     if (area) {
       const { right, bottom } = activeConfig.areaA!
@@ -109,7 +109,7 @@ export async function auditWorld(clock: GameClock, seed = 42, area = false) {
       await createSettlementService(pool,redis,clock,()=>[])({...owner,requestId:uuid()},
         {kind:'post',reasonCode:'AUDIT_INVITATIONS',changes:[{assetId,delta:2}]})
     }
-    const advance = () => createMarchService(pool,redis,clock).advanceWorldByClock(worldId)
+    const advance = (seed?: () => number) => createMarchService(pool,redis,clock).advanceWorldByClock(worldId,seed)
     const fight = (battleId:string) => createBattleService(pool,redis,clock).advanceBattleSegments({worldId,battleId})
     return { url, pool, close, versions, uuid, invitations, packets, advance, fight }
   } catch (error) {

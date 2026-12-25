@@ -1,7 +1,8 @@
+import type { GrowthPack } from '../config/growth.ts'
 import type { CombatBalance } from '../config/schema.ts'
 
 export type Side = 'attacker' | 'defender'
-export type CombatConfig = { configVersion: string, rules: CombatBalance }
+export type CombatConfig = { configVersion: string, rules: CombatBalance, growth?: GrowthPack }
 
 type HeroSnapshot = {
   name?: string
@@ -10,7 +11,7 @@ type HeroSnapshot = {
   level: number
   baseAttack: number
   baseDefense: number
-  skills: (Pick<CombatBalance['skills'][number], 'family' | 'tier'> | null)[]
+  skills: ((Pick<GrowthPack['heroSkillBooks'][number], 'family' | 'tier'> & { source?: 'innate'|'learned' }) | null)[]
   visibleEquipment?: (string | null)[]
 }
 
@@ -34,6 +35,7 @@ export interface UnitResult {
 
 export interface TeamState extends Omit<BattleTeam, 'troops'> {
   side: Side
+  powerTrace?: { segment: number, shortage: boolean, unitId: string, attack: number, defenseInfantry: number }[]
   enteredSegment: number | null
   reinforcement: boolean
   exitedSegment: number | null

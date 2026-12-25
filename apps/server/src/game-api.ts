@@ -150,6 +150,28 @@ export function registerGameApi(
     async req => commands.submit({ request: player(req),
       intent: { kind: 'recruit', snapshotId: req.body.snapshotId, slotIndex: req.body.slotIndex } }))
 
+  api.post<{ Body: Owner & { completed?: boolean } }>('/tutorial/dismiss',
+    schema({ ...owner, completed: { type: 'boolean' } },Object.keys(owner)),
+    async req => commands.submit({ request: player(req), intent: { kind: 'dismiss', completed: req.body.completed ?? false } }))
+  api.post<{ Body: Owner }>('/tutorial/reopen',schema(owner),
+    async req => commands.submit({ request: player(req), intent: { kind: 'reopen' } }))
+  type HeroRoute<T> = { Params: { heroId: string }, Body: Owner & T }
+  function heroSchema(fields: Record<string, unknown>) {
+    const options = schema({ ...owner,...fields })
+    return { ...options, schema: { ...options.schema,
+      params: { type: 'object', required: ['heroId'], properties: { heroId: id } } } }
+  }
+  const slotType = { type: 'string', enum: activeConfig.growth.heroEquipments.map(g => g.slotType) }
+  api.post<HeroRoute<{ slotType: string, equipmentInstanceId: string }>>('/heroes/:heroId/equipment/equip',
+    heroSchema({ slotType, equipmentInstanceId: id }), async req => commands.submit({ request: player(req),
+      intent: { kind: 'equip', heroId: req.params.heroId, slotType: req.body.slotType, equipmentInstanceId: req.body.equipmentInstanceId } }))
+  api.post<HeroRoute<{ slotType: string }>>('/heroes/:heroId/equipment/unequip',heroSchema({ slotType }),
+    async req => commands.submit({ request: player(req),
+      intent: { kind: 'unequip', heroId: req.params.heroId, slotType: req.body.slotType } }))
+  api.post<HeroRoute<{ skillBookItemId: string }>>('/heroes/:heroId/skills/learn',heroSchema({ skillBookItemId: plot }),
+    async req => commands.submit({ request: player(req),
+      intent: { kind: 'learn', heroId: req.params.heroId, skillBookItemId: req.body.skillBookItemId } }))
+
   const formations = '/cities/:cityId/formations/'
   const heroId = { anyOf: [id, { type: 'null' }] }
   const troops = { type: 'object', additionalProperties: false,
@@ -254,12 +276,13 @@ export function registerGameApi(
   api.post<{ Body: Owner & { targetId: string } }>('/quests/events/view-gold-field',
     schema({ ...owner, targetId: id }), async req => commands.submit({ request: player(req),
       intent: { kind: 'view-gold-field', targetId: req.body.targetId } }))
-  const claim = schema({ ...owner, entrySource: { type: 'string', enum: ['quest-panel','quick-quest'] } })
-  api.post<{ Body: Owner & { entrySource: 'quest-panel' | 'quick-quest' }, Params: { questId: string } }>(
+  const claim = schema({ ...owner, entrySource: { type: 'string', enum: ['quest-panel','quick-quest'] },
+    resetWindow: { type: 'string', pattern: '^(permanent|[0-9]{4}-[0-9]{2}-[0-9]{2})$' } },[...Object.keys(owner),'entrySource'])
+  api.post<{ Body: Owner & { resetWindow?: string, entrySource: 'quest-panel' | 'quick-quest' }, Params: { questId: string } }>(
     '/quests/:questId/claim', { ...claim, schema: { ...claim.schema, params: { type: 'object', required: ['questId'],
-      properties: { questId: { type: 'string', enum: activeConfig.rules.quests.map(q => q.id) } } } } },
+      properties: { questId: { type: 'string', enum: [...activeConfig.rules.quests,...activeConfig.growth.sideQuests,...activeConfig.growth.dailyQuests].map(q => q.id) } } } } },
     async req => commands.submit({ request: player(req), intent: { kind: 'claim', questId: req.params.questId,
-      entrySource: req.body.entrySource } }))
+      resetWindow: req.body.resetWindow, entrySource: req.body.entrySource } }))
 
   api.post<{ Body: Owner }>('/offline/catch-up', schema(owner),
     async req => commands.submit({ request: player(req), intent: { kind: 'catchUp' } }))

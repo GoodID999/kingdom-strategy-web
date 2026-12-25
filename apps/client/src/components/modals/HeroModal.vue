@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import type { Hero, HeroState } from '@kingdom/shared'
+import type { Equipment, Hero, HeroState } from '@kingdom/shared'
 import { formatFullNumber } from '../../display-format'
 import { interpolate } from '../../i18n/interpolate'
 import { commandCopy as t, militaryCopy, buildingCopy, hudCopy, zhTW } from '../../i18n/zh-TW'
@@ -33,6 +33,7 @@ const { busy, locked, error, retry, send, resend } = useMilitaryOrder(props, act
     selected.value = Math.max(0, props.command.heroes.length - 1)
     emit('success', t.recruited)
   }
+  if (action.kind === 'learn' || action.kind === 'equip' || action.kind === 'unequip') emit('success',t.done)
   if (action.kind === 'refresh') emit('success', t.refreshed)
 }, code => {
   if (code === 'HERO_SNAPSHOT_EXPIRED') {
@@ -54,6 +55,28 @@ const skill = computed(() => bubble.value === undefined ? null : profile.value?.
 const stats = Object.keys(t.stats) as (keyof typeof t.stats)[]
 const short = computed(() => (candidate.value?.gold ?? 0) > props.gold)
 const equipment = ['army','helmet','guild','heroes','barracks','gem','gold','ruler'] as const
+const inspect = ref<number | 'books'>()
+watch(tab, () => { inspect.value = undefined })
+const deployed = computed(() => props.command.formations.some(f => f.heroId === hero.value?.heroId && f.status !== 'idle'))
+const part = computed(() => typeof inspect.value === 'number' ? props.command.slots?.[inspect.value] : undefined)
+const worn = computed(() => hero.value?.equipment.map(id => props.command.equipment?.find(g => g.equipmentInstanceId === id)))
+const selectedGear = computed(() => typeof inspect.value === 'number' ? worn.value?.[inspect.value] : undefined)
+const available = computed(() => props.command.equipment?.filter(g => !g.equippedHeroId && g.slotType === part.value))
+function compare(g?: Equipment) {
+  const before = selectedGear.value
+  const h = hero.value!
+  return (['attack','defense','administration','capacity'] as const).flatMap(stat => {
+    const key = stat === 'capacity' ? 'command' : stat
+    const delta = (g?.[key] ?? 0) - (before?.[key] ?? 0)
+    return delta ? [t.stats[stat] + ' ' + h[stat] + ' → ' + (h[stat] + delta)] : []
+  }).join(' · ')
+}
+const books = computed(() => (props.command.books ?? []).map(book => {
+  const level = hero.value?.skills.find(s => s?.family === book.family)?.tier ?? 0
+  const reason = deployed.value ? t.errors.HERO_LOCKED_IN_DEPLOYMENT : level >= book.tier ? t.learnedAlready :
+    level + 1 < book.tier ? t.previous : !level && !hero.value?.skills.includes(null) ? t.errors.HERO_SKILLS_FULL : ''
+  return { ...book, reason, label: level ? t.improve : t.study }
+}))
 function assignment(h: Hero) {
   const team = props.command.formations.find(f => f.heroId === h.heroId)
   if (!team) return t.idle
@@ -79,7 +102,36 @@ function recruit() {
   <KsModal size="command" :model-value="true" :title="hudCopy.destinations.heroes" @update:model-value="!busy && emit('close')">
     <KsTabs v-model="tab" :items="tabs" :label="hudCopy.destinations.heroes" :state="locked ? 'disabled' : 'default'">
       <div class="heroes ks-numeric">
-        <section class="list inset">
+        <section v-if="mine && hero && inspect !== undefined" class="list inset inventory">
+          <header>{{ inspect === 'books' ? t.learn : t.bag + ' · ' + t.parts[inspect] }}
+            <button class="back" :aria-label="zhTW.ui.close" @click="inspect = undefined">×</button>
+          </header>
+          <p v-if="deployed" class="short">{{ t.errors.HERO_LOCKED_IN_DEPLOYMENT }}</p>
+          <template v-if="inspect === 'books'">
+            <p v-if="!books.length">{{ t.noBooks }}</p>
+            <button v-for="b in books" :key="b.itemId" :data-book="b.itemId" :disabled="locked || !!b.reason"
+              @click="send({ kind: 'learn', heroId: hero.heroId, skillBookItemId: b.itemId })">
+              <span>{{ t.tier[b.tier-1] }}{{ t.families[b.family] }} × {{ b.count }}
+                <small>{{ b.perLevel ? interpolate(t.scale,{ rate:b.perLevel }) : interpolate(t.effect,{ value:b.percent }) }}</small>
+              </span>
+              <strong>{{ deployed ? t.readOnly : b.reason || b.label }}</strong>
+            </button>
+          </template>
+          <template v-else-if="part">
+            <button v-if="selectedGear" class="unequip" :disabled="locked || deployed"
+              @click="send({ kind: 'unequip', heroId: hero.heroId, slotType: part })">
+              <span>{{ t.remove }} · {{ t.parts[inspect] }}<small>{{ compare() }}</small></span>
+            </button>
+            <button v-for="g in available" :key="g.equipmentInstanceId" class="equip" :disabled="locked || deployed"
+              @click="send({ kind: 'equip', heroId: hero.heroId, slotType: part, equipmentInstanceId: g.equipmentInstanceId })">
+              <KsItemSlot :label="t.parts[inspect]!" :item="{ assetId: g.templateId, fallback: equipment[inspect]!, rarity: g.rarity }" />
+              <span>{{ zhTW.ui.rarity[g.rarity] }} · {{ t.parts[inspect] }}<small>{{ compare(g) }}</small></span>
+              <strong>{{ selectedGear ? t.swap : t.equip }}</strong>
+            </button>
+            <p v-if="!available?.length">{{ t.noGear }}</p>
+          </template>
+        </section>
+        <section v-else class="list inset">
           <header>{{ mine ? t.mine : t.candidates }} <span>{{ mine ? command.heroes.length : roster?.slots.length }}</span></header>
           <template v-if="mine">
             <button v-for="(h,i) in command.heroes" :key="h.heroId" class="hero-row" :aria-pressed="selected === i" @click="choose(i)">
@@ -113,10 +165,15 @@ function recruit() {
             <span v-for="key in stats" :key="key" class="inset">{{ t.stats[key] }}<b>{{ profile[key] }}</b></span>
           </div>
           <div v-if="mine && hero" class="equipment">
-            <span>{{ t.gear }}<small>0 / {{ hero.equipment.length }}</small></span>
+            <span>{{ t.gear }}<small>{{ hero.equipment.filter(Boolean).length }} / {{ hero.equipment.length }}</small></span>
             <div>
-              <KsItemSlot v-for="(part,i) in t.parts" :key="part" :title="part" :label="part" :silhouette="equipment[i]" />
+              <button v-for="(name,i) in t.parts" :key="name" :title="name" :aria-label="name" :aria-pressed="inspect === i"
+                :disabled="locked" @click="inspect = inspect === i ? undefined : i; bubble = undefined">
+                <KsItemSlot :label="name" :silhouette="equipment[i]" :state="inspect === i ? 'selected' : 'default'"
+                  :item="worn?.[i] ? { assetId: worn[i]!.templateId, fallback: equipment[i]!, rarity: worn[i]!.rarity } : undefined" />
+              </button>
             </div>
+            <KsButton v-if="mine" size="sm" class="learn" :disabled="locked" @click="inspect = 'books'; bubble = undefined">{{ t.learn }}</KsButton>
           </div>
           <div class="skills">
             <header>{{ t.skills }} <span>{{ profile.skills.filter(Boolean).length }} / {{ profile.skills.length }}</span></header>
@@ -126,6 +183,7 @@ function recruit() {
                 @click="bubble = bubble === i ? undefined : i">
                 <KsItemSlot :label="s ? t.families[s.family] : t.skills" :state="bubble === i ? 'selected' : 'default'"
                   :item="s ? { assetId: 'ui.skill.' + s.family, fallback: s.family === 'attack' ? 'army' : s.family === 'guard' ? 'guild' : 'research', rarity: s.source === 'innate' ? 'legendary' : 'rare' } : undefined" />
+                <small v-if="s"><b>{{ t.families[s.family] }}</b><br>{{ t[s.source] }} · {{ t.tier[s.tier-1] }}</small>
               </button>
             </div>
             <aside v-if="skill" role="tooltip" class="bubble">
@@ -150,7 +208,7 @@ function recruit() {
         <div>
           <KsButton size="sm" :disabled="locked || expired || !command.invitations"
             @click="send({ kind: 'refresh', snapshotId: roster.snapshotId })">{{ t.invitation }}</KsButton>
-          <small>{{ t.tomorrow }} · {{ interpolate(t.tickets, { count: command.invitations }) }}</small>
+          <small>{{ t.bracket }} {{ roster.bracketId }} · {{ t.tomorrow }} · {{ interpolate(t.tickets, { count: command.invitations }) }}</small>
         </div>
         <span v-if="candidate" :class="{ short }">{{ t.price }} <HudIcon name="gold" /> <b>{{ formatFullNumber(candidate.gold) }}</b></span>
         <KsButton variant="primary" class="recruit" :disabled="!candidate || short || locked || expired || stale"
@@ -194,9 +252,19 @@ small, .stats b { display: block; margin-top: 4px }
 .equipment > div { display: grid; grid-template-columns: repeat(4,1fr); gap: 4px }
 .ks-item-slot { width: 46px }
 .skills { position: relative; padding: 4px 12px 12px }
-.slots { justify-content: space-between; margin-top: 4px }
+.slots { align-items: flex-start; justify-content: space-between; margin-top: 4px }
+.skill { flex-direction: column; gap: 0 }
+.skill small { text-align: center; line-height: 1.4; font-size: var(--ks-font-caption); white-space: nowrap }
+.skill b { color: var(--ks-gold-bright); font-size: var(--ks-font-xs) }
+.inventory button { min-height: 62px }
+.inventory .back { width: auto; min-height: 0; font-size: var(--ks-font-lg) }
+.inventory p { padding: var(--ks-space-3); color: var(--ks-text-secondary) }
+.inventory .ks-item-slot { flex: none }
+.inventory strong { white-space: nowrap }
+.inventory button:disabled strong { color: var(--ks-text-muted) }
+.learn { margin-left: auto }
 .skill:disabled :deep(svg) { visibility: hidden }
-.bubble { position: absolute; bottom: 68px; left: 10px; width: 238px; background: var(--ks-bg-floating); border: var(--ks-hud-rim); box-shadow: var(--ks-shadow); border-radius: var(--ks-radius-sm); padding: var(--ks-space-3); z-index: var(--ks-z-tooltip) }
+.bubble { position: absolute; bottom: 98px; left: 10px; width: 238px; background: var(--ks-bg-floating); border: var(--ks-hud-rim); box-shadow: var(--ks-shadow); border-radius: var(--ks-radius-sm); padding: var(--ks-space-3); z-index: var(--ks-z-tooltip) }
 .bubble header { border-bottom: var(--ks-hud-frame); padding: 0; margin-bottom: var(--ks-space-2) }
 .bubble button { font-size: var(--ks-font-lg) }
 .empty { display: grid; align-content: center; justify-items: center; gap: var(--ks-space-4); font-size: var(--ks-font-md) }

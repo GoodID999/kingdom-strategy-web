@@ -3,9 +3,10 @@ import { relative, resolve, isAbsolute, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import { assertConservation, battleReport, createBattleSession, injectReinforcement, resolveBattleToEnd,
   stepBattleSegment, type BattleReportPayload, type BattleTeam, type CombatConfig } from '@kingdom/shared/combat'
+import { loadConfig } from '@kingdom/shared/config'
 import { simBaseline, simulationConfig } from './sim-baseline.ts'
 
-const scenarios = ['gold', 'wood', 'waves', 'four-defense', 'hero', 'shortage'] as const
+const scenarios = ['gold', 'wood', 'waves', 'four-defense', 'hero', 'growth', 'shortage'] as const
 type Scenario = typeof scenarios[number]
 
 function team(id: string, count: number, unitId = 'infantry'): BattleTeam {
@@ -18,13 +19,21 @@ function simulate(config: CombatConfig, name: Scenario, index: number, seed: num
   const magic = rules.units.find(u => u.unitCategory === 'magic')
   const channels = ['infantry','archer','cavalry', ...(magic ? [magic.id] : [])]
   const variants = name === 'four-defense' ? channels : name === 'hero' ? ['unskilled','tenSkills'] :
-    name === 'shortage' ? ['supplied','shortage'] : [name]
+    name === 'growth' ? ['base','equipped'] : name === 'shortage' ? ['supplied','shortage'] : [name]
   const variant = variants[index % variants.length]!
   const battleSeed = (seed + Math.floor(index / variants.length)) >>> 0
   const opening = { battleSeed, battleId: 'sim.' + index, targetId: 'target' }
   const a = team('a', 9), d = team('d', 9)
   if (name === 'four-defense') a.troops = [{ unitId: variant, count: 9 }]
   if (name === 'shortage') a.shortage = variant === 'shortage'
+  if (name === 'growth') {
+    const growth = config.growth!
+    const equipped = variant === 'equipped'
+    a.hero = { heroId: 'leader', level: 2, baseAttack: 5, baseDefense: 5,
+      visibleEquipment: growth.heroEquipments.map(g => equipped ? g.templateId : null),
+      skills: equipped ? [{ family: 'attack',tier: 1 },{ family: 'command',tier: 2 },{ family: 'infantry',tier: 3 }] : [] }
+    d.troops[0]!.count = 15
+  }
   if (name === 'hero') {
     a.troops = channels.slice(0,3).map(unitId => ({ unitId, count: 3 }))
     const skills = rules.skills.filter(s => s.tier === 1 && !['administration','guard','trap'].includes(s.family))
@@ -96,6 +105,7 @@ function summary(stats: ReturnType<typeof totals>) {
 }
 
 export function runSimulation(config: CombatConfig, name: Scenario, battles = 1000, seed = 15) {
+  if (name === 'growth' && !config.growth) config = { ...config,growth:loadConfig('release').growth! }
   if (!scenarios.includes(name) || !Number.isSafeInteger(battles) || battles < 1 ||
       !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error('Invalid scenario, battles or seed')
   const start = performance.now()
@@ -105,13 +115,13 @@ export function runSimulation(config: CombatConfig, name: Scenario, battles = 10
     const { report, variant } = simulate(config, name, i, seed)
     conserved++
     record(all, report)
-    if (name === 'four-defense' || name === 'hero' || name === 'shortage') {
+    if (name === 'four-defense' || name === 'hero' || name === 'growth' || name === 'shortage') {
       const stats = variants.get(variant) ?? totals()
       record(stats, report)
       variants.set(variant, stats)
     }
   }
-  return { name, seed, configVersion: config.configVersion, ...summary(all), conservationRate: conserved / battles,
+  return { name, seed, configVersion: config.configVersion, ...(name === 'growth' && { growthVersion:config.growth!.version }), ...summary(all), conservationRate: conserved / battles,
     variants: Object.fromEntries([...variants].map(([key, stats]) => [key, summary(stats)])),
     elapsedMs: Number((performance.now() - start).toFixed(2)) }
 }
@@ -151,14 +161,15 @@ if (import.meta.main) {
     (!args[i + 1] || args[i + 1]!.startsWith('--')) ? '--json=.cache/combat-sim.json' : arg),
   options: { config: { type: 'string' }, scenario: { type: 'string' },
     battles: { type: 'string', default: '1000' }, seed: { type: 'string', default: '15' }, json: { type: 'string' } } })
-  let config = simBaseline
+  const release = loadConfig('release')
+  let config: CombatConfig = values.scenario === 'growth' ? { configVersion:release.configVersion,rules:release.combat!,growth:release.growth } : simBaseline
   if (values.config) {
     const input = JSON.parse(readFileSync(workspacePath(values.config), 'utf8'))
     config = simulationConfig(input.rules ?? input, input.configVersion ?? 'custom')
   }
   const selected = scenarios.filter(name => !values.scenario || name === values.scenario)
   if (!selected.length) throw new Error('Expected --scenario ' + scenarios.join('|'))
-  const results = selected.map(name => runSimulation(config, name, Number(values.battles), Number(values.seed)))
+  const results = selected.map(name => runSimulation(name === 'growth' ? { ...config,growth:release.growth } : config, name, Number(values.battles), Number(values.seed)))
   results.forEach(print)
   if (values.json) writeFileSync(workspacePath(values.json, true), JSON.stringify(results, null, 2) + '\n', { flag: 'wx' })
 }

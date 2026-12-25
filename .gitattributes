@@ -1,2 +1,3 @@
 docs/ui-references/modals/reward-*.svg -text
 apps/client/public/assets/world-map/*.json -text
+packages/shared/src/config/generated/release/p5a-growth-pack.json -text

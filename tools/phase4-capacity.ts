@@ -7,6 +7,7 @@ import type { Session } from './phase3-browser.ts'
 async function map(s:Session) {
   const {page}=s
   await page.reload()
+  await page.locator('.shell-status__connection[data-status=online]').waitFor()
   await page.locator('.city canvas[data-state=ready]').waitFor()
   await page.locator('.scenes button').nth(1).click()
   await page.locator('canvas[data-state=ready][data-scale=near]').waitFor()
@@ -226,6 +227,7 @@ export async function early(s:Session) {
   await reconcile(s,'early-claims',state())
   await page.reload()
   await page.locator('.city canvas[data-state=ready]').waitFor()
+  await page.locator('.shell-status__connection[data-status=online]').waitFor()
   await s.nav('quests')
   assert((await page.getByRole('dialog').innerText()).includes('15/15'))
   await capture('early-complete')

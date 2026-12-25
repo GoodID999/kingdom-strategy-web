@@ -23,6 +23,10 @@ export class ManualGameClock implements GameClock {
   }
 }
 
+export function dailyWindow(now: Date) {
+  return Temporal.Instant.fromEpochMilliseconds(now.getTime()).toZonedDateTimeISO('Asia/Taipei').toPlainDate().toString()
+}
+
 export function latestWeeklyReset(now: Date, timezone: string) {
   const local = Temporal.Instant.fromEpochMilliseconds(now.getTime()).toZonedDateTimeISO(timezone)
   const { weekday, time } = activeConfig.rules.manpower

@@ -1,9 +1,10 @@
+import { changeGrowth } from './growth.ts'
 import { claimQuest, priorGrant, unlockNext, viewGoldField } from './quests.ts'
 import { changeShelter } from './shelter.ts'
 import { digest, guarded, readReceipt, saveReceipt } from './request-lock.ts'
 import { changeHeroes, checkRoster, ensureRoster } from './heroes.ts'
 import { changeFormation, guardCombat, type FormationIntent } from './formations.ts'
-import type { GameClock, HeroAction, QuestAction, ShelterAction } from '@kingdom/shared'
+import type { GameClock, GrowthAction, HeroAction, QuestAction, ShelterAction } from '@kingdom/shared'
 import type { Redis } from 'ioredis'
 import type { Pool } from 'pg'
 import { CityActionError, type PlayerRequest } from './database.ts'
@@ -85,7 +86,7 @@ export function createGuestService(pool: Pool, redis: Redis, clock: GameClock, c
 }
 
 type PlayerIntent = Exclude<MapIntent, { kind: 'hibernate' }> | Binding | BuildingIntent | MilitaryIntent
-  | QuestAction | (ShelterAction & { cityId: string }) | FormationIntent | Exclude<HeroAction, { kind: 'state' }> | { kind: 'catchUp' }
+  | GrowthAction | QuestAction | (ShelterAction & { cityId: string }) | FormationIntent | Exclude<HeroAction, { kind: 'state' }> | { kind: 'catchUp' }
 type Operation =
   | { request: PlayerRequest, intent: PlayerIntent }
   | { request: OwnerRequest, intent: { kind: 'hibernate' }, policy: IdlePolicy }
@@ -121,7 +122,7 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
       throw new Error('Invalid request')
     }
     // JSON object order is immaterial. Keep exact retries of pre-normalization receipts readable.
-    const normalized = intent.kind === 'claim' ? { kind: intent.kind, questId: intent.questId }
+    const normalized = intent.kind === 'claim' ? { kind: intent.kind, questId: intent.questId, resetWindow: intent.resetWindow }
       : 'troops' in intent ? { ...intent, troops: Object.fromEntries(Object.entries(intent.troops).sort(([a],[b]) =>
         a < b ? -1 : a > b ? 1 : 0)) } : intent
     const hash = digest([expectedRevision, normalized])
@@ -136,7 +137,7 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
       let previous = await readReceipt(db, request, hash, legacyHash)
       const quest = intent.kind === 'claim' || intent.kind === 'view-gold-field'
       if (!previous && intent.kind === 'claim') {
-        previous = await priorGrant(db, request, intent.questId)
+        previous = await priorGrant(db, request, intent, now)
         if (previous) {
           await acquire()
           await saveReceipt(db, request, player.origin_world_id, hash, previous, uuid(), clock.now())
@@ -147,7 +148,9 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
       const military = intent.kind === 'purchase-manpower' || intent.kind === 'enqueue'
       const heroes = intent.kind === 'recruit' || intent.kind === 'refresh'
       const formation = intent.kind === 'create' || intent.kind === 'update' || intent.kind === 'disband'
-      const withSnapshot = quest || shelter || heroes || formation || building || military || intent.kind === 'catchUp'
+      const growth = intent.kind === 'dismiss' || intent.kind === 'reopen' || intent.kind === 'equip' ||
+        intent.kind === 'unequip' || intent.kind === 'learn'
+      const withSnapshot = growth || quest || shelter || heroes || formation || building || military || intent.kind === 'catchUp'
       if (!previous && (intent.kind === 'update' || intent.kind === 'disband')) await guardCombat(db, request, intent)
       if (!previous && heroes) await checkRoster(db, request, player, now, intent.snapshotId)
       if (!previous && player.revision !== expectedRevision) throw new StaleRevision(player.revision)
@@ -162,8 +165,10 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
           snapshot: withSnapshot ? await readSnapshot(db, request, player, now) : undefined }
       }
       await acquire()
+      if (growth || quest) await db.query(
+        'SELECT city_id FROM cities WHERE world_id=$1 AND player_id=$2 ORDER BY city_id ASC FOR UPDATE',[worldId,playerId])
       const completed = intent.kind !== 'bind' && await settleCityEvents(db, request, player, now, uuid,
-        formation || building || military || shelter ? intent : intent.kind === 'catchUp' ? 'catchUp' : heroes || quest ? 'view' : 'map')
+        formation || building || military || shelter ? intent : intent.kind === 'catchUp' ? 'catchUp' : heroes || quest || growth ? 'view' : 'map')
       const result: Result = {
         eventId: uuid(), requestId, configVersion: player.config_version, committedRevision: player.revision + 1,
         reasonCode: intent.kind === 'catchUp' ? 'NATURAL_PRODUCTION' : intent.kind.toUpperCase(),
@@ -172,7 +177,11 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
       let kind: string
       let cityIds: string[] = []
       let nextQuest: string | undefined
-      if (intent.kind === 'claim') {
+      if (growth) {
+        const change = await changeGrowth(db, request, intent, now, uuid)
+        Object.assign(result, change)
+        kind = change.reasonCode
+      } else if (intent.kind === 'claim') {
         const { next, ...change } = await claimQuest(db, request, player.origin_world_id, intent, result, now, uuid)
         player.level = change.rewardSnapshot.level
         nextQuest = next

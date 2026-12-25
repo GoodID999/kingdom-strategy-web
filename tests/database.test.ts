@@ -13,7 +13,7 @@ function post(reasonCode: string, ...lines: [string, number][]) {
 }
 
 it('applies each version once, rejects changed history and stores logical UTC timestamps', async () => {
-  expect(applied).toEqual(['0001_worlds_and_players.sql', '0002_economy.sql', '0003_world_map.sql', '0004_city_buildings.sql', '0005_building_jobs.sql', '0006_city_training.sql', '0007_heroes_and_formations.sql', '0008_shelter_and_quests.sql', '0009_combat_and_reports.sql', '0010_marches_and_fields.sql'])
+  expect(applied).toEqual(['0001_worlds_and_players.sql', '0002_economy.sql', '0003_world_map.sql', '0004_city_buildings.sql', '0005_building_jobs.sql', '0006_city_training.sql', '0007_heroes_and_formations.sql', '0008_shelter_and_quests.sql', '0009_combat_and_reports.sql', '0010_marches_and_fields.sql', '0011_tutorial_quests_and_hero_growth.sql'])
   expect(await Promise.all([migrate(pool, clock), migrate(pool, clock)])).toEqual([[], []])
   const { rows } = await pool.query("SELECT name, checksum, applied_at, current_setting('timezone') AS tz FROM schema_migrations")
   expect(rows.map(row => ({ applied_at: row.applied_at, tz: row.tz }))).toEqual(Array(applied.length).fill({ applied_at: clock.now(), tz: 'UTC' }))

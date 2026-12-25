@@ -70,7 +70,7 @@ export async function lockContext(db: PoolClient, worldId: string, uuid: () => s
   if (!world) throw new Error('Unknown world')
   const registry = configFor(world.config_version)
   if (!registry.combat) throw new Error('COMBAT_CONFIG_REQUIRED')
-  const config = { configVersion: registry.configVersion, rules: registry.combat }
+  const config = { configVersion: registry.configVersion, rules: registry.combat, growth: registry.growth }
   const battles = new Map<string, Battle>()
   for (const row of rows) {
     const state = parseBattleState(row.engine_state_json, config)

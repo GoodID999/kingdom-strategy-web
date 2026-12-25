@@ -17,7 +17,9 @@ function controls({page,world,record,nav,capture,close}: Session) {
   const check = async (n: number,ready=false) => {
     await page.locator('.quick-quest[data-quest="'+step(n)+'"]'+(ready ? '.ready' : ':not(.ready)')).waitFor()
     assert.equal(await quick.count(),1)
-    assert.equal(await dot.count(),Number(ready))
+    const extra = await world.pool.query(`SELECT 1 FROM growth_quests g JOIN players p USING(player_id)
+      WHERE g.achieved_at IS NOT NULL AND g.grant_id IS NULL AND (g.reset_window='permanent' OR p.daily_unlocked_at IS NOT NULL)`)
+    assert.equal(await dot.count(),Number(ready || !!extra.rowCount))
   }
   async function sql() {
     const {rows:[row]} = await world.pool.query(`SELECT
@@ -162,8 +164,8 @@ export async function route(s: Session,resource: 'lumberyard'|'quarry'|'forge'|'
     }
     if (type==='plaza') {
       assert((await details.locator('.time').innerText()).includes(hudCopy.population))
-      const path = ' [data-icon=population] path'
-      assert.equal(await page.locator('.population'+path).getAttribute('d'),await details.locator('.time'+path).getAttribute('d'))
+      assert.equal(await page.locator('.population [data-icon-track=painted]').getAttribute('data-asset-id'),'ui.icon.resource.pop')
+      assert(await details.locator('.time [data-icon=population] path').getAttribute('d'))
     }
     assert(await confirm.isEnabled(),await details.innerText())
     await capture(id+'-before')
@@ -394,7 +396,7 @@ export async function route(s: Session,resource: 'lumberyard'|'quarry'|'forge'|'
       {kind:'FIELD_EXPIRED',n:6,lines:0},{kind:'FIELD_REFILLED',n:5,lines:0}])
   }
   assert(audit.every(r=>[...(area?['FIELD_EXPIRED','FIELD_REFILLED']:[]),
-    'guest.created','resources.produced','BUILDING_STARTED','BUILDING_COMPLETED','HERO_RECRUITED',
+    'TUTORIAL_DISMISSED','guest.created','resources.produced','BUILDING_STARTED','BUILDING_COMPLETED','HERO_RECRUITED',
     'TRAINING_ENQUEUED','TROOPS_TRAINED','FORMATION_CREATED','FORMATION_SAVED','QUEST_CLAIMED'].includes(r.kind)))
   record('reconciled',{unit,audit})
 }

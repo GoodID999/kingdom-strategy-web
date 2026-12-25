@@ -1,17 +1,19 @@
 import type { QuestState } from '@kingdom/shared'
 import type { PoolClient } from 'pg'
+import { dailyWindow } from './game-time.ts'
 import { activeConfig } from './balance.ts'
 import type { BuildingJob } from './buildings.ts'
 import { createUuidV7 } from './uuid.ts'
 
 type Owner = { worldId: string, playerId: string }
 const topics = ['BUILDING_COMPLETED','HERO_RECRUITED','TROOPS_TRAINED','FORMATION_CREATED',
-  'GOLD_FIELD_VIEWED','GOLD_FIELD_CLEARED','RESOURCE_GARRISON_ACTIVE','MAIN_TEAM_DISPATCHED']
+  'GOLD_FIELD_VIEWED','GOLD_FIELD_CLEARED','RESOURCE_GARRISON_ACTIVE','MAIN_TEAM_DISPATCHED',
+  'RESOURCE_FIELD_CLEARED','HERO_EQUIPPED','HERO_SKILL_LEARNED','MARCH_COMPLETED']
 interface Evidence {
   event_id: string, kind: string, occurred_at: Date, committed_revision: number
   result_snapshot: {
     job?: BuildingJob, cityId?: string, jobId?: string, deliveredAt?: string, quantity?: number, unitId?: string
-    heroId?: string, candidateId?: string, formationId?: string, targetId?: string
+    marchId?: string, eliminated?: boolean, heroId?: string, candidateId?: string, formationId?: string, targetId?: string
   }
 }
 
@@ -47,6 +49,41 @@ function objective(event: Evidence, capital: string): QuestState['objective'] | 
   }
 }
 
+// Credit by the authoritative event time, even if a later login delivers yesterday's backlog.
+async function creditGrowth(db: PoolClient, params: string[], origin: string, event: Evidence) {
+  const { kind, occurred_at: at, result_snapshot: fact } = event
+  if (kind === 'MARCH_COMPLETED') {
+    if (fact.marchId && !fact.eliminated) {
+      await db.query(`UPDATE players SET daily_unlocked_at=$3 WHERE world_id=$1 AND player_id=$2
+        AND daily_unlocked_at IS NULL AND EXISTS (SELECT 1 FROM domain_events
+          WHERE world_id=$1 AND player_id=$2 AND kind='GOLD_FIELD_CLEARED'
+            AND result_snapshot->>'marchId'=$4)`, [...params,at,fact.marchId])
+    }
+    return
+  }
+  const { sideQuests, dailyQuests } = activeConfig.growth
+  const matches = [...sideQuests,...dailyQuests].filter(q => q.events.some(k => k === kind))
+  if (!matches.length) return
+  let amount = 1
+  if (kind === 'TROOPS_TRAINED') {
+    if (!fact.jobId || !fact.deliveredAt || !fact.unitId || !fact.quantity || fact.quantity < 1) return
+    amount = activeConfig.unit(fact.unitId).populationCost * fact.quantity
+  } else if (kind === 'BUILDING_COMPLETED' ? !fact.job?.jobId :
+    kind.startsWith('HERO_') ? !fact.heroId : !fact.targetId) return
+  const uuid = createUuidV7({ now: () => at })
+  for (const q of matches) {
+    const window = q.id.startsWith('D') ? dailyWindow(at) : 'permanent'
+    await db.query(`INSERT INTO growth_quests AS g
+      (world_id,player_id,origin_world_id,quest_id,definition_id,reset_window,source_events,progress,achieved_at)
+      VALUES ($1,$2,$3,$4,$5,$6,ARRAY[$7::uuid],least($8::int,$9::int),CASE WHEN $8 >= $9 THEN $10::timestamptz END)
+      ON CONFLICT (player_id,definition_id,reset_window) DO UPDATE SET
+        progress=least(g.progress+$8,$9),source_events=array_append(g.source_events,$7::uuid),
+        achieved_at=CASE WHEN g.progress+$8 >= $9 THEN $10 END
+      WHERE g.achieved_at IS NULL AND NOT ($7::uuid=ANY(g.source_events))`,
+    [...params,origin,uuid(),q.id,window,event.event_id,amount,q.target,at])
+  }
+}
+
 // Transactional, read-your-writes subscriber. The player lock serializes this cursor with claims.
 // Replaying an old world reads the same outbox, including rows already delivered to other channels.
 export async function subscribeQuests(db: PoolClient, owner: Owner, now: Date, topic?: string) {
@@ -69,6 +106,7 @@ export async function subscribeQuests(db: PoolClient, owner: Owner, now: Date, t
     WHERE e.world_id=$1 AND e.player_id=$2 AND e.committed_revision>$3 AND e.kind=ANY($4)
     ORDER BY e.committed_revision`, [...params, player.quest_cursor ?? 0, topics])
   for (const event of rows) {
+    await creditGrowth(db,params,player.origin_world_id,event)
     const goal = objective(event, player.main_city_id)
     const quest = definitions.find(q => q.objective === goal)
     if (!quest) continue

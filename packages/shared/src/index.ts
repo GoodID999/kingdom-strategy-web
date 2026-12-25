@@ -1,3 +1,4 @@
+import type { GrowthPack } from './config/growth.ts'
 import type { BuildingType, CombatBalance, Rules } from './config/schema.ts'
 
 type BuildingLevel = Rules['buildings'][number]
@@ -23,6 +24,16 @@ export type UnitId = Unit['id']
 export type MilitaryAction = { kind: 'purchase-manpower', quantity: number }
   | { kind: 'enqueue', quantity: number, unitId: UnitId }
 
+type Book = GrowthPack['heroSkillBooks'][number]
+type Gear = GrowthPack['heroEquipments'][number]
+export type Equipment = Gear & { equipmentInstanceId: string, equippedHeroId: string | null }
+export type GrowthAction = { kind: 'dismiss', completed?: boolean } | { kind: 'reopen' }
+  | { kind: 'equip', heroId: string, equipmentInstanceId: string, slotType: string }
+  | { kind: 'unequip', heroId: string, slotType: string }
+  | { kind: 'learn', heroId: string, skillBookItemId: string }
+export type ExtraQuest = Pick<GrowthPack['sideQuests'][number],'id'|'target'|'reward'> & {
+  track: 'side' | 'daily', resetWindow: string, progress: number, status: QuestState['status'], claimedConfigVersion?: string
+}
 export type HeroAction = { kind: 'state' } | { kind: 'refresh', snapshotId: string }
   | { kind: 'recruit', snapshotId: string, slotIndex: number }
 export type Troops = Partial<Record<UnitId, number>>
@@ -52,7 +63,7 @@ export type FormationAction =
 export interface HeroProfile extends Pick<CombatBalance['heroes'], 'rarity' | 'exclusiveSkillId' | 'equipmentSlots'> {
   template: string, name: string, role: 'vanguard' | 'guard' | 'admin'
   attack: number, defense: number, administration: number, command: number, capacity: number
-  skills: (null | (Rules['skills'][number] & { source: 'innate' | 'learned' }))[]
+  skills: (null | (Omit<Book,'itemId'> & { source: 'innate' | 'learned' }))[]
 }
 export interface Hero extends HeroProfile {
   heroId: string, level: number, xp: number, equipment: (string | null)[]
@@ -62,6 +73,7 @@ export interface Formation {
   status: 'idle' | 'marching' | 'marching_outbound' | 'returning' | 'garrisoned' | 'battling'
 }
 export interface HeroState {
+  equipment?: Equipment[], books?: (Book & { count: number })[], slots?: Gear['slotType'][]
   heroes: Hero[], maxLevel: number, invitations: number, leaderlessCapacity: number, formations: Formation[]
   roster?: {
     snapshotId: string, dayKey: string, bracketId: string, nextReset: string
@@ -124,7 +136,7 @@ export interface WorldCell {
   expires_at: string | null
 }
 
-export type QuestAction = { kind: 'claim', questId: string, entrySource: 'quest-panel' | 'quick-quest' }
+export type QuestAction = { kind: 'claim', questId: string, resetWindow?: string, entrySource: 'quest-panel' | 'quick-quest' }
   | { kind: 'view-gold-field', targetId: string }
 export interface QuestState {
   id: string, objective: Rules['quests'][number]['objective'], status: 'locked' | 'active' | 'claimable' | 'claimed'
@@ -171,6 +183,9 @@ export interface FieldDetail {
 export interface PlayerSnapshot {
   marches: MarchState[]
   unreadReportCount: number
+  tutorial?: { status: 'open' | 'dismissed' | 'completed', steps: GrowthPack['tutorialSteps'] }
+  extraQuests?: ExtraQuest[]
+  dailyReset?: string
   quests: QuestState[]
   targets: QuestTarget[]
   command: HeroState

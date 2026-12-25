@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto'
+import { readGrowth } from './growth.ts'
 import { Temporal } from '@js-temporal/polyfill'
-import type { Hero, HeroAction, HeroProfile, HeroState } from '@kingdom/shared'
+import type { HeroAction, HeroProfile, HeroState } from '@kingdom/shared'
 import type { PoolClient } from 'pg'
 import { activeConfig, configFor } from './balance.ts'
 import { CityActionError, type PlayerRequest } from './database.ts'
@@ -133,18 +134,9 @@ export async function changeHeroes(db: PoolClient, owner: Owner, player: Player,
 }
 
 export async function readCommand(db: PoolClient, owner: Owner, timezone: string, now: Date): Promise<HeroState> {
-  const { rows: heroes } = await db.query<Hero>(
-    `SELECT hero_id AS "heroId",template_id AS template,display_name AS name,role,level,xp::int,attack,defense,
-      administration::float,command::float,capacity,skills,equipment FROM heroes
-      WHERE world_id=$1 AND player_id=$2 ORDER BY hero_id`, [owner.worldId, owner.playerId])
-  for (const hero of heroes) {
-    hero.skills = hero.skills.map(skill => skill && {
-      ...activeConfig.skill(skill.family, skill.tier), source: skill.source,
-    })
-  }
   const { formations, leaderlessCapacity } = await readFormations(db, owner)
   const snapshot = await current(db, owner, timezone, now)
-  const state: HeroState = { heroes, formations, leaderlessCapacity, maxLevel: activeConfig.rules.heroes.maxLevel,
+  const state: HeroState = { ...await readGrowth(db,owner,now), formations, leaderlessCapacity, maxLevel: activeConfig.rules.heroes.maxLevel,
     invitations: (await invitations(db, owner, now)).reduce((sum, row) => sum + Number(row.balance), 0) }
   if (snapshot) {
     const { rows } = await db.query<{ candidateId: string, terms: Terms, hired: boolean }>(

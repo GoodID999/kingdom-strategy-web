@@ -11,7 +11,7 @@ const types = [...openingTypes, ...facilities, 'plaza', 'shelter', 'seminary', '
 export const baseUnits = ['infantry', 'archer', 'cavalry', 'scout'] as const
 const objectives = ['buildPlaza', 'secondHouse', 'hall2', 'recruit', 'resource2', 'hall3', 'buildBarracks',
   'deliverMain', 'buildTower', 'deliverScout', 'formTeam', 'viewGold', 'clearGold', 'garrison', 'dispatchAgain'] as const
-const families = ['formation', 'precision', 'charge', 'defense', 'dodge', 'trap', 'attack', 'guard',
+export const families = ['formation', 'precision', 'charge', 'defense', 'dodge', 'trap', 'attack', 'guard',
   'administration', 'command', 'infantry', 'archery', 'cavalry'] as const
 
 const opening = z.strictObject({
@@ -249,4 +249,5 @@ export const manifestSchema = z.strictObject({
       s.ready === (s.areaReady && s.heroPending === 0)).optional(),
   sources: z.array(z.strictObject({ name: z.string().regex(/^[^/\\]+\.xlsx$/i), sha256: hash,
     sheets: z.array(z.strictObject({ name: z.string().min(1), records: quantity, pending: quantity })).min(1) })).min(1),
+  growth: z.strictObject({ version: z.string().regex(/^p5a-[a-f0-9]{16}$/), sha256: hash }).optional(),
 })

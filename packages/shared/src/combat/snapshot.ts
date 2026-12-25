@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { skill } from '../config/schema.ts'
+import { growthSkill } from '../config/growth.ts'
 import { nextRandomState } from './exchange.ts'
 import { assertConservation, invariant, unitFor, type BattleSession, type CombatConfig, type TeamState } from './model.ts'
 
@@ -12,11 +12,13 @@ const side = z.enum(['attacker', 'defender'])
 const hero = z.strictObject({
   name: id.optional(), role: z.enum(['guard','admin','vanguard']).optional(),
   heroId: id, level: positive, baseAttack: count, baseDefense: count,
-  skills: z.array(skill.pick({ family: true, tier: true }).nullable()),
+  skills: z.array(growthSkill.pick({ family: true, tier: true }).extend({ source: z.enum(['innate','learned']).optional() }).nullable()),
   visibleEquipment: z.array(id.nullable()).optional(),
 })
 const team = z.strictObject({
   teamId: id, lordId: id, cityId: id, participantType: z.enum(['player', 'npc']), hero: hero.nullable(),
+  powerTrace: z.array(z.strictObject({ segment: positive, shortage: z.boolean(), unitId: id,
+    attack: amount, defenseInfantry: amount })).optional(),
   shortage: z.boolean(), side, enteredSegment: positive.nullable(), exitedSegment: count.nullable(),
   reinforcement: z.boolean(), troops: z.array(z.strictObject({
     unitId: id, initialCount: positive, survivors: count, wounded: count, dead: count,

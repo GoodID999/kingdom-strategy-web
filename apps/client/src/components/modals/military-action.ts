@@ -1,5 +1,5 @@
 import { computed, ref, shallowRef } from 'vue'
-import type { FieldAction, FormationAction, QuestAction, ShelterAction, HeroAction, MilitaryAction } from '@kingdom/shared'
+import type { GrowthAction, FieldAction, FormationAction, QuestAction, ShelterAction, HeroAction, MilitaryAction } from '@kingdom/shared'
 import { GameError } from '../../api/game-client'
 import { formatDuration } from '../../display-format'
 import { fieldCopy, questCopy, shelterCopy, commandCopy, buildingCopy, militaryCopy, zhTW } from '../../i18n/zh-TW'
@@ -10,7 +10,7 @@ export function duration(seconds: number) {
   return formatDuration(seconds, (days, time) => interpolate(zhTW.ui.durationDays, { days, time }))
 }
 
-type Order = FieldAction | QuestAction | ShelterAction | MilitaryAction | HeroAction | FormationAction
+type Order = GrowthAction | FieldAction | QuestAction | ShelterAction | MilitaryAction | HeroAction | FormationAction
 
 export function useMilitaryOrder(props: { city: HudCity, prepare: PrepareCityAction, pending?: boolean },
   success: (action: Order) => void, rejected?: (code: string) => void) {

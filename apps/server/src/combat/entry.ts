@@ -1,3 +1,4 @@
+import { baseStats } from '../growth.ts'
 import { randomInt } from 'node:crypto'
 import type { HeroProfile } from '@kingdom/shared'
 import { createBattleSession, injectReinforcement, type BattleTeam, type BattleSession } from '@kingdom/shared/combat'
@@ -21,8 +22,8 @@ async function formation(tx: Transaction, input: Dispatch, now: Date, defending 
   const args = [worldId, playerId, cityId, formationId]
   const { rows: [row] } = await db.query<{
     status: string, revision: number, city_map_status: string, hero_id: string | null,
-    display_name: string, role: HeroProfile['role'], level: number, attack: number, defense: number, skills: HeroProfile['skills'], capacity: number
-  }>(`SELECT t.status,t.revision,t.capacity,c.city_map_status,t.hero_id,h.display_name,h.role,h.level,h.attack,h.defense,h.skills
+    display_name: string, role: HeroProfile['role'], level: number, administration: number, attack: number, defense: number, skills: HeroProfile['skills'], capacity: number
+  }>(`SELECT t.status,t.revision,t.capacity,c.city_map_status,t.hero_id,h.display_name,h.role,h.level,h.administration::float,h.attack,h.defense,h.skills
     FROM teams t JOIN cities c USING(world_id,player_id,city_id)
     LEFT JOIN heroes h USING(world_id,player_id,hero_id)
     WHERE t.world_id=$1 AND t.player_id=$2 AND t.city_id=$3 AND t.team_id=$4 FOR UPDATE OF t`, args)
@@ -44,14 +45,18 @@ async function formation(tx: Transaction, input: Dispatch, now: Date, defending 
   if (troops.reduce((n,t,i) => n + t.count * units[i]!.populationCost, 0) > row.capacity) {
     throw new CityActionError('FORMATION_CAPACITY')
   }
-  // WO-012 stores effective innate values. The engine applies that bonus once, at exchange time.
-  const base = (family: 'attack' | 'guard', value: number) => {
-    const innate = row.skills.find(skill => skill?.source === 'innate' && skill.family === family)
-    return value - (innate?.perLevel ?? 0) * row.level
+  let hero: BattleTeam['hero'] = null
+  if (row.hero_id) {
+    const base = baseStats(row)
+    const { rows } = await db.query<{ template_id: string }>(
+      'SELECT template_id FROM hero_equipment WHERE world_id=$1 AND player_id=$2 AND equipped_hero_id=$3',
+      [worldId,playerId,row.hero_id])
+    const visibleEquipment = config.growth!.heroEquipments.map(g =>
+      rows.some(r => r.template_id === g.templateId) ? g.templateId : null)
+    hero = { heroId: row.hero_id, name: row.display_name, role: row.role, level: row.level,
+      baseAttack: base.attack, baseDefense: base.defense, visibleEquipment,
+      skills: row.skills.map(s => s && ({ family: s.family, tier: s.tier, source: s.source })) }
   }
-  const hero = row.hero_id ? { heroId: row.hero_id, name: row.display_name, role: row.role, level: row.level,
-    baseAttack: base('attack',row.attack), baseDefense: base('guard',row.defense),
-    skills: row.skills.map(skill => skill && ({ family: skill.family, tier: skill.tier })) } : null
   const shortages = await settleSupply(tx, now, new Map([[cityId, playerId]]))
   return { teamId: formationId, participantType: 'player', lordId: playerId, cityId,
     hero, shortage: shortages.has(cityId), troops }
@@ -88,7 +93,7 @@ export async function enterFieldBattle(tx: Transaction, input: Opening | Reinfor
     const defenders = await defendersAt(tx,input.targetId,now)
     const state = createBattleSession(tx.config, { battleId: uuid(), targetId: input.targetId,
       ...(defenders ? { defenders } : { templateId: input.fieldTemplateId }),
-      battleSeed: randomInt(2 ** 32), attackers: [team] })
+      battleSeed: tx.battleSeed?.() ?? randomInt(2 ** 32), attackers: [team] })
     battle = { state, origin, startedAt: now, revision: 0, reportId: null }
   } else {
     battle = active!

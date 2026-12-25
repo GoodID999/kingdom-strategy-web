@@ -1,5 +1,6 @@
 import type { Formation, FormationAction, Troops, UnitId } from '@kingdom/shared'
 import type { PoolClient } from 'pg'
+import { heroLimit } from './growth.ts'
 import { activeConfig } from './balance.ts'
 import { CityActionError, type PlayerRequest } from './database.ts'
 import { prepareLines } from './settlement.ts'
@@ -44,7 +45,7 @@ async function heroCapacity(db: PoolClient, owner: Owner, heroId: string | null)
     [owner.worldId, owner.playerId, heroId])
   if (!hero) throw new CityActionError('HERO_OWNERSHIP')
   if (hero.assigned) throw new CityActionError('HERO_ASSIGNED')
-  return hero.capacity
+  return heroLimit(db,owner,heroId)
 }
 
 function validate(troops: Troops, capacity: number) {

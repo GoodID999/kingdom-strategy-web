@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import type { BattleReportPayload } from '@kingdom/shared/combat'
-import type { FieldAction, FieldDetail, BuildingAction, ShelterAction, QuestAction, MilitaryAction, HeroAction, FormationAction, PlayerSnapshot, WorldCell, WorldConfig } from '@kingdom/shared'
+import type { GrowthAction, FieldAction, FieldDetail, BuildingAction, ShelterAction, QuestAction, MilitaryAction, HeroAction, FormationAction, PlayerSnapshot, WorldCell, WorldConfig } from '@kingdom/shared'
 import type { LocalStep } from '../designer-panel'
 import { camera, WorldData } from '../pixi/world-map-model'
 import { buildingCopy, militaryCopy, hudCopy, mapCopy, zhTW } from '../i18n/zh-TW'
@@ -85,6 +85,7 @@ function project(snapshot: PlayerSnapshot, playerId: string) {
     }
   })
   return { marches: snapshot.marches, unreadReportCount: snapshot.unreadReportCount, fieldRefresh: shared('fieldRefresh'),
+    tutorial: snapshot.tutorial, extraQuests: snapshot.extraQuests, dailyReset: snapshot.dailyReset,
     quests: snapshot.quests, targets: snapshot.targets, command: snapshot.command, ruler, cities, wallet: { gold: shared('gold'), gem: shared('premium') } }
 }
 
@@ -173,7 +174,7 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
     }
   }
 
-  function prepare(cityId: string, action: FieldAction | BuildingAction | QuestAction | ShelterAction | MilitaryAction | HeroAction | FormationAction) {
+  function prepare(cityId: string, action: GrowthAction | FieldAction | BuildingAction | QuestAction | ShelterAction | MilitaryAction | HeroAction | FormationAction) {
     if (!session) throw new GameError('INVALID_SESSION')
     const { kind, ...payload } = action
     const { formationId, questId, ...fields } = { questId: undefined, formationId: undefined, ...payload }
@@ -190,6 +191,12 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
       body = kind === 'withdraw' ? { formationId } :
         { beneficiaryCityId: action.beneficiaryCityId, replaceTargetId: action.replaceTargetId }
     } else if (kind === 'heal' || kind === 'expand-slots') route = city + 'shelter/' + kind
+    else if (kind === 'dismiss' || kind === 'reopen') route = 'tutorial/' + kind
+    else if (kind === 'learn' || kind === 'equip' || kind === 'unequip') {
+      const { heroId,...data } = payload as Omit<Extract<GrowthAction,{ heroId: string }>,'kind'>
+      route = 'heroes/' + heroId + (kind === 'learn' ? '/skills/' : '/equipment/') + kind
+      body = data
+    }
     else if (kind === 'claim') route = 'quests/' + questId + '/claim'
     else if (kind === 'view-gold-field') route = 'quests/events/' + kind
     else if (kind === 'recruit' || kind === 'refresh' || kind === 'state') route = 'heroes/' + kind

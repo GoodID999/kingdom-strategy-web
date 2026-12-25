@@ -36,7 +36,7 @@ interface Result {
   occurredAt: string
   lines: Line[]
   debtPayments?: { assetId: string, paid: string }[]
-  rewardSnapshot?: { questId: string, grantId: string, configVersion: string, items: Change[] }
+  rewardSnapshot?: { track?: 'side' | 'daily', questId: string, grantId: string, configVersion: string, items: Change[] }
 }
 
 function digest(input: unknown) {
@@ -153,7 +153,12 @@ export async function recordEvent(
       kind, result.reasonCode,
       result.configVersion, committedRevision, occurredAt, result],
   )
-  if (rewardSnapshot) {
+  if (rewardSnapshot?.track) {
+    const changed = await client.query(`UPDATE growth_quests SET grant_id=$4,claimed_at=$5,reward_snapshot=$6
+      WHERE world_id=$1 AND player_id=$2 AND quest_id=$3 AND grant_id IS NULL`,
+    [worldId,playerId,rewardSnapshot.questId,eventId,occurredAt,rewardSnapshot])
+    if (!changed.rowCount) throw new Error('Missing quest grant')
+  } else if (rewardSnapshot) {
     await client.query(
       `UPDATE main_quests SET grant_id = $4, claimed_at = $5, reward_snapshot = $6,
               revision = revision + 1, updated_at = $5

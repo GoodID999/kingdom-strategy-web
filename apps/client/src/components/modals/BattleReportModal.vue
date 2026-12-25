@@ -144,7 +144,7 @@ onBeforeUnmount(() => { stop(); controller.abort() })
         <KsEmptyState v-if="!entries.length && !busy && !retry" :title="t.empty" />
         <template v-if="detail && current">
           <header><h3>{{ title(current) }}</h3>
-            <strong :class="{ won: current.won }">{{ t.side[detail.winner] }}{{ t.won }}</strong>
+            <strong :class="{ won: current.won }">{{ detail.mutualElimination ? commandCopy.mutual : t.side[detail.winner] + t.won }}</strong>
           </header>
           <div class="loot">
             {{ fieldCopy.loot }}
@@ -176,10 +176,24 @@ onBeforeUnmount(() => { stop(); controller.abort() })
             </header>
             <details v-for="(team,i) in group.teams" :key="team.teamId" :open="i === 0">
               <summary>{{ identity(team) }} · {{ team.hero?.name ?? commandCopy.none }}</summary>
+              <small v-if="team.participantType === 'player'" class="effects">
+                {{ team.shortage ? commandCopy.shortage : commandCopy.supplied }}
+                <span v-for="s in team.effects?.skills" :key="s.family">
+                  · {{ commandCopy.tier[s.tier-1] }}{{ commandCopy.families[s.family] }} +{{ s.percent ? s.percent + '%' : s.flat }}
+                </span>
+                <span v-if="team.effects?.gear.length" class="bonuses">{{ commandCopy.gearPower }}
+                  <span v-for="g in team.effects.gear" :key="g.slot">{{ commandCopy.parts[g.slot] }} +{{ g.attack }}/+{{ g.defense }}</span>
+                </span>
+                <span v-if="team.powerTrace?.length" class="bonuses">{{ commandCopy.firstPower }}
+                  <span v-for="row in team.powerTrace.filter(r => r.segment === team.enteredSegment)" :key="row.unitId">
+                    {{ unitName(row.unitId) }} {{ damage.format(row.attack) }}/{{ damage.format(row.defenseInfantry) }}
+                  </span>
+                </span>
+              </small>
               <div class="report-team">
                 <div class="commander"><HeroPortrait :hero="hero(team)" /><small class="ks-ellipsis">{{ team.hero?.name ?? commandCopy.none }}</small></div>
                 <div class="slots">
-                  <KsItemSlot v-for="(part,j) in commandCopy.parts" :key="part" :label="part" :silhouette="equipment[j]"
+                  <KsItemSlot v-for="(part,j) in commandCopy.parts" :key="part" :label="part" :title="part" :silhouette="equipment[j]"
                     :item="team.hero?.visibleEquipment?.[j] ? { assetId: team.hero.visibleEquipment[j]!, fallback: equipment[j]!, rarity: 'common' } : undefined" />
                 </div>
                 <div class="lines">
@@ -224,6 +238,9 @@ header strong { background: var(--ks-bg-card); border: 1px solid; border-radius:
 [data-side=defender] header, [data-side=defender] details[open] { background: var(--ks-success-bg) }
 details { margin-top: 4px; padding: 6px 12px; border: var(--ks-hud-separator); border-radius: var(--ks-radius-sm); background: var(--ks-bg-panel) }
 summary { cursor: pointer; color: var(--ks-gold-bright); font-weight: bold; line-height: 24px }
+.effects { display: block; line-height: 1.65; font-variant-numeric: tabular-nums }
+.bonuses { display: flex; flex-wrap: wrap; column-gap: var(--ks-space-3) }
+.bonuses span { white-space: nowrap; color: var(--ks-text-primary) }
 .report-team { min-height: 114px }
 .commander, .lines > div { display: grid; justify-items: center; line-height: 16px }
 .commander { width: 68px; flex: none; gap: 4px }

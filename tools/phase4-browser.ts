@@ -435,7 +435,8 @@ export async function journey(s: Session, visuals = false, entry?:'panel'|'quick
   await modal.locator('.receipt').waitFor()
   await close()
   assert(await page.locator('.messages').isVisible())
-  assert.equal(await page.locator('.main-nav .reward').count(),0)
+  assert.equal(await page.locator('.main-nav .reward').count(),1)
+  assert((await world.pool.query("SELECT 1 FROM growth_quests WHERE definition_id='S01' AND grant_id IS NULL")).rowCount)
   if (entry) {
     await rotateSession(s)
     await nav('quests')
@@ -562,7 +563,7 @@ export async function journey(s: Session, visuals = false, entry?:'panel'|'quick
   }
 }
 
-async function verifyHud({page,begin,capture,record}: Session) {
+export async function verifyHud({page,begin,capture,record}: Session) {
   const loaded = new Set<string>()
   page.on('response', response => {
     if (response.status() === 200 && new URL(response.url()).pathname.startsWith('/assets/ui-hud/')) {

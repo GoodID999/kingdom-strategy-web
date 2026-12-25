@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { growthForRelease } from '../packages/shared/src/config/growth.ts'
 import { manifestSchema, parseRules, requiredSheets } from '../packages/shared/src/config/schema.ts'
 import { readExcel, table } from './excel.ts'
 import { readiness, supplement, verifySupplements } from './supplements.ts'
@@ -124,7 +125,8 @@ export function serializeDelivery(delivery: Delivery) {
   const configVersion = prefix + digest.slice(0, 16)
   const data = JSON.stringify({ configVersion, rules }, null, 2) + '\n'
   const extra = JSON.stringify(supplemental, null, 2) + '\n'
-  const manifest = manifestSchema.parse({ configVersion, sha256: sha(data), sources, supplementSha256: sha(extra), status })
+  const manifest = manifestSchema.parse({ configVersion, sha256: sha(data), sources,
+    supplementSha256: sha(extra), status, growth:growthForRelease(configVersion) })
   return { data, extra, manifest }
 }
 

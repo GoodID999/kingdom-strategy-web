@@ -49,7 +49,7 @@ function register(state: BattleSession, side: Side, input: BattleTeam, opening: 
     invariant(hero.heroId && Number.isSafeInteger(hero.level) && hero.level >= 1 && hero.level <= rules.heroes.maxLevel &&
       [hero.baseAttack, hero.baseDefense].every(n => Number.isSafeInteger(n) && n >= 0) &&
       hero.skills.length <= rules.heroes.slots && new Set(skills.map(s => s.family)).size === skills.length &&
-      skills.every(s => rules.skills.some(row => row.family === s.family && row.tier === s.tier)), 'INVALID_HERO')
+      skills.every(s => (state.config.growth?.heroSkillBooks ?? rules.skills).some(row => row.family === s.family && row.tier === s.tier)), 'INVALID_HERO')
   }
   const team: TeamState = { ...structuredClone(input), side, reinforcement: !opening, enteredSegment: null, exitedSegment: null,
     troops: troops.map(({ unitId, count }) => {

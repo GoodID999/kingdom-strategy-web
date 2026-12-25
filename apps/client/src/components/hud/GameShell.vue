@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { WorldReader } from '../../api/game-client'
 import BattleReportModal from '../modals/BattleReportModal.vue'
-import type { MarchState, HeroState, QuestState, QuestTarget, Treatment, UnitId } from '@kingdom/shared'
+import TutorialOverlay from '../modals/TutorialOverlay.vue'
+import type { PlayerSnapshot, ExtraQuest, MarchState, HeroState, QuestState, QuestTarget, Treatment, UnitId } from '@kingdom/shared'
 import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { interpolate } from '../../i18n/interpolate'
-import { fieldCopy as f, questCopy as q, shelterCopy as qHeal, buildingCopy, militaryCopy, hudCopy as t } from '../../i18n/zh-TW'
+import { tutorialCopy, fieldCopy as f, questCopy as q, shelterCopy as qHeal, buildingCopy, militaryCopy, hudCopy as t } from '../../i18n/zh-TW'
 import { camera, previewWorld, type Scale, type WorldData } from '../../pixi/world-map-model'
 import type { Rect } from '../../pixi/asset-loader'
 import WorldMapCanvas from '../WorldMapCanvas.vue'
@@ -49,6 +50,9 @@ const props = defineProps<{
   live?: boolean
   pending?: boolean
   message?: string
+  tutorial?: PlayerSnapshot['tutorial']
+  extraQuests?: ExtraQuest[]
+  dailyReset?: string
   quests?: QuestState[]
   targets?: QuestTarget[]
   command?: HeroState
@@ -219,11 +223,11 @@ const { send, resend, busy, retry, locked, error } = useMilitaryOrder({
   get city() { return props.city }, get pending() { return props.pending },
   prepare: (id, action) => props.prepareBuilding!(id,action),
 }, action => {
-  if (action.kind === 'claim') success(action.questId === 'B15' ? f.done : q.confirmed)
+  if (action.kind === 'claim') success(action.questId === 'B15' ? f.done : action.questId.startsWith('B') ? q.confirmed : q.received)
   if (action.kind === 'field-refresh') success(f.refreshed)
   if (action.kind === 'view-gold-field') success(q.viewed)
 }, code => {
-  if (code === 'INVALID_GOLD_FIELD') emit('refreshStock')
+  if (code === 'INVALID_GOLD_FIELD' || code === 'QUEST_WINDOW_EXPIRED') emit('refreshStock')
 })
 function inspectGold(targetId: string) {
   const view = props.quests?.find(quest => quest.objective === 'viewGold')
@@ -343,15 +347,19 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
       <KsActionFeedback v-if="retry" persistent state="retryable" :message="q.retry" @retry="resend" />
       <button v-else role="alert" @click="error = ''">{{ error }} ×</button>
     </div>
+    <TutorialOverlay v-if="tutorial?.status === 'open' && !covered" :steps="tutorial.steps" :locked="locked"
+      @dismiss="send({ kind: 'dismiss', completed: $event })" />
     <KsPanel class="hud-frame messages">
       <div class="message-title">
         <HudIcon name="message" />{{ t.messages }}
+        <button v-if="tutorial && tutorial.status !== 'open'" class="tutorial-help" :disabled="locked"
+          @click="send({ kind: 'reopen' })">{{ tutorialCopy.reopen }}</button>
         <slot name="status" />
       </div>
       <p v-if="message" role="alert">{{ message }}</p>
       <p v-else><span>{{ t.system }}</span>{{ t.noMessages }}</p>
     </KsPanel>
-    <BottomNavBar :unread-reports="unreadReportCount" :gem="wallet.gem" :reward-ready="current?.status === 'claimable'" :active="modalOpen ? destination : undefined" @open="openDestination" />
+    <BottomNavBar :unread-reports="unreadReportCount" :gem="wallet.gem" :reward-ready="current?.status === 'claimable' || !!extraQuests?.some(row => row.status === 'claimable')" :active="modalOpen ? destination : undefined" @open="openDestination" />
 
     <BarracksModal v-if="militaryUnit && prepareBuilding && city.military" :city="city" :initial="militaryUnit"
       :prepare="prepareBuilding" :pending="pending" :now="now" @close="militaryUnit = undefined" @upgrade="upgradeFacility" />
@@ -367,6 +375,8 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
       :completed="recent.some(row => row.id === site?.slotId)" :prepare="prepareBuilding" :pending="pending"
       @close="slot = undefined" @select="slot = $event" @cancelled="cancelled" />
     <QuestModal v-if="modalOpen && destination === 'quests' && quests" :quests="quests" :busy="busy" :locked="locked"
+      :extra="extraQuests" :now="now" :reset="dailyReset"
+      @claim="send({ kind: 'claim', questId: $event.id, resetWindow: $event.resetWindow, entrySource: 'quest-panel' })"
       :countdown="countdown" :retry="!!retry" :error="error" @activate="guide(true)" @resend="resend" @close="modalOpen = false" />
     <HeroModal :recruit-first="recruitFirst" v-else-if="modalOpen && destination === 'heroes' && command && prepareBuilding"
       :command="command" :city="city" :cities="cities" :gold="wallet.gold" :now="now" :pending="pending"
@@ -492,6 +502,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
   padding: 3px 12px;
   font-size: var(--ks-font-xs);
 }
+.tutorial-help { font-size: var(--ks-font-xs); color: var(--ks-gold-bright); cursor: pointer; background: none; border: 0; white-space: nowrap }
 .message-title {
   display: flex;
   align-items: center;

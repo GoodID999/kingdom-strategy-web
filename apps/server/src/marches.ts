@@ -159,7 +159,7 @@ export function createMarchService(pool: Pool, redis: Redis, clock: GameClock, c
     return (await deadlines(clock.now())).map(row => row.world_id)
   }
 
-  async function advanceWorldByClock(worldId?: string) {
+  async function advanceWorldByClock(worldId?: string, battleSeed?: () => number) {
     const through = clock.now()
     const rows = await deadlines(through,worldId)
     let processed = 0
@@ -175,6 +175,7 @@ export function createMarchService(pool: Pool, redis: Redis, clock: GameClock, c
               ['timeline/'+world])
             if (!lease!.acquired) return 0
             const { tx,battles } = await lockContext(db,world,uuid,undefined,undefined,undefined,owners)
+            tx.battleSeed = battleSeed
             return advanceTimeline(tx,battles,through,acquire)
           })
       } catch (error) {

@@ -1,0 +1,673 @@
+{
+  "tutorialSteps": [
+    "tutorial.city",
+    "tutorial.army",
+    "tutorial.fields"
+  ],
+  "sideQuests": [
+    {
+      "id": "S01",
+      "events": [
+        "BUILDING_COMPLETED"
+      ],
+      "target": 1,
+      "reward": {
+        "gold": 150,
+        "renown": 50,
+        "equipment": [
+          "gear.weapon",
+          "gear.helm"
+        ],
+        "books": [
+          "book.command.1"
+        ]
+      }
+    },
+    {
+      "id": "S02",
+      "events": [
+        "TROOPS_TRAINED"
+      ],
+      "target": 4,
+      "reward": {
+        "gold": 150,
+        "renown": 60,
+        "equipment": [
+          "gear.armor",
+          "gear.boots"
+        ],
+        "books": [
+          "book.command.2"
+        ]
+      }
+    },
+    {
+      "id": "S03",
+      "events": [
+        "HERO_EQUIPPED",
+        "HERO_SKILL_LEARNED"
+      ],
+      "target": 1,
+      "reward": {
+        "gold": 100,
+        "renown": 10,
+        "equipment": [
+          "gear.cloak",
+          "gear.charm"
+        ],
+        "books": [
+          "book.command.3"
+        ]
+      }
+    },
+    {
+      "id": "S04",
+      "events": [
+        "GOLD_FIELD_CLEARED",
+        "RESOURCE_FIELD_CLEARED"
+      ],
+      "target": 1,
+      "reward": {
+        "gold": 200,
+        "renown": 20,
+        "equipment": [
+          "gear.mount",
+          "gear.seal"
+        ],
+        "books": [
+          "book.infantry.1"
+        ]
+      }
+    },
+    {
+      "id": "S05",
+      "events": [
+        "BUILDING_COMPLETED"
+      ],
+      "target": 4,
+      "reward": {
+        "gold": 150,
+        "renown": 70,
+        "equipment": [
+          "gear.seal"
+        ],
+        "books": [
+          "book.administration.1",
+          "book.attack.1",
+          "book.guard.1"
+        ]
+      }
+    }
+  ],
+  "dailyQuests": [
+    {
+      "id": "D01",
+      "events": [
+        "BUILDING_COMPLETED"
+      ],
+      "target": 1,
+      "reward": {
+        "gold": 150,
+        "renown": 5,
+        "equipment": [
+          "gear.weapon"
+        ],
+        "books": [
+          "book.formation.1",
+          "book.precision.2",
+          "book.charge.3",
+          "book.dodge.1",
+          "book.trap.2",
+          "book.attack.3",
+          "book.administration.1",
+          "book.command.2",
+          "book.infantry.3",
+          "book.cavalry.1",
+          "book.ballistics.2",
+          "book.fortification.3",
+          "book.luck.1",
+          "book.mage.2"
+        ]
+      }
+    },
+    {
+      "id": "D02",
+      "events": [
+        "TROOPS_TRAINED"
+      ],
+      "target": 4,
+      "reward": {
+        "gold": 150,
+        "renown": 5,
+        "equipment": [],
+        "books": [
+          "book.formation.2",
+          "book.precision.3",
+          "book.defense.1",
+          "book.dodge.2",
+          "book.trap.3",
+          "book.guard.1",
+          "book.administration.2",
+          "book.command.3",
+          "book.archery.1",
+          "book.cavalry.2",
+          "book.ballistics.3",
+          "book.spell.1",
+          "book.luck.2",
+          "book.mage.3"
+        ]
+      }
+    },
+    {
+      "id": "D03",
+      "events": [
+        "GOLD_FIELD_CLEARED",
+        "RESOURCE_FIELD_CLEARED"
+      ],
+      "target": 1,
+      "reward": {
+        "gold": 220,
+        "renown": 8,
+        "equipment": [],
+        "books": [
+          "book.formation.3",
+          "book.charge.1",
+          "book.defense.2",
+          "book.dodge.3",
+          "book.attack.1",
+          "book.guard.2",
+          "book.administration.3",
+          "book.infantry.1",
+          "book.archery.2",
+          "book.cavalry.3",
+          "book.fortification.1",
+          "book.spell.2",
+          "book.luck.3"
+        ]
+      }
+    },
+    {
+      "id": "D04",
+      "events": [
+        "RESOURCE_GARRISON_ACTIVE"
+      ],
+      "target": 1,
+      "reward": {
+        "gold": 220,
+        "renown": 8,
+        "equipment": [
+          "gear.mount"
+        ],
+        "books": [
+          "book.precision.1",
+          "book.charge.2",
+          "book.defense.3",
+          "book.trap.1",
+          "book.attack.2",
+          "book.guard.3",
+          "book.command.1",
+          "book.infantry.2",
+          "book.archery.3",
+          "book.ballistics.1",
+          "book.fortification.2",
+          "book.spell.3",
+          "book.mage.1"
+        ]
+      }
+    }
+  ],
+  "heroEquipments": [
+    {
+      "templateId": "gear.weapon",
+      "slotType": "weapon",
+      "rarity": "common",
+      "attack": 3,
+      "defense": 0,
+      "command": 0,
+      "administration": 0
+    },
+    {
+      "templateId": "gear.helm",
+      "slotType": "helm",
+      "rarity": "common",
+      "attack": 0,
+      "defense": 2,
+      "command": 0,
+      "administration": 0
+    },
+    {
+      "templateId": "gear.armor",
+      "slotType": "armor",
+      "rarity": "uncommon",
+      "attack": 0,
+      "defense": 3,
+      "command": 0,
+      "administration": 0
+    },
+    {
+      "templateId": "gear.boots",
+      "slotType": "boots",
+      "rarity": "uncommon",
+      "attack": 1,
+      "defense": 0,
+      "command": 1,
+      "administration": 0
+    },
+    {
+      "templateId": "gear.cloak",
+      "slotType": "cloak",
+      "rarity": "rare",
+      "attack": 0,
+      "defense": 1,
+      "command": 0,
+      "administration": 2
+    },
+    {
+      "templateId": "gear.charm",
+      "slotType": "charm",
+      "rarity": "rare",
+      "attack": 1,
+      "defense": 0,
+      "command": 0,
+      "administration": 2
+    },
+    {
+      "templateId": "gear.mount",
+      "slotType": "mount",
+      "rarity": "epic",
+      "attack": 1,
+      "defense": 0,
+      "command": 3,
+      "administration": 0
+    },
+    {
+      "templateId": "gear.seal",
+      "slotType": "seal",
+      "rarity": "legendary",
+      "attack": 0,
+      "defense": 1,
+      "command": 5,
+      "administration": 1
+    }
+  ],
+  "heroSkillBooks": [
+    {
+      "family": "formation",
+      "tier": 1,
+      "perLevel": 0,
+      "percent": 10,
+      "itemId": "book.formation.1"
+    },
+    {
+      "family": "formation",
+      "tier": 2,
+      "perLevel": 0,
+      "percent": 20,
+      "itemId": "book.formation.2"
+    },
+    {
+      "family": "formation",
+      "tier": 3,
+      "perLevel": 0,
+      "percent": 30,
+      "itemId": "book.formation.3"
+    },
+    {
+      "family": "precision",
+      "tier": 1,
+      "perLevel": 0,
+      "percent": 10,
+      "itemId": "book.precision.1"
+    },
+    {
+      "family": "precision",
+      "tier": 2,
+      "perLevel": 0,
+      "percent": 20,
+      "itemId": "book.precision.2"
+    },
+    {
+      "family": "precision",
+      "tier": 3,
+      "perLevel": 0,
+      "percent": 30,
+      "itemId": "book.precision.3"
+    },
+    {
+      "family": "charge",
+      "tier": 1,
+      "perLevel": 0,
+      "percent": 10,
+      "itemId": "book.charge.1"
+    },
+    {
+      "family": "charge",
+      "tier": 2,
+      "perLevel": 0,
+      "percent": 20,
+      "itemId": "book.charge.2"
+    },
+    {
+      "family": "charge",
+      "tier": 3,
+      "perLevel": 0,
+      "percent": 30,
+      "itemId": "book.charge.3"
+    },
+    {
+      "family": "defense",
+      "tier": 1,
+      "perLevel": 0,
+      "percent": 10,
+      "itemId": "book.defense.1"
+    },
+    {
+      "family": "defense",
+      "tier": 2,
+      "perLevel": 0,
+      "percent": 20,
+      "itemId": "book.defense.2"
+    },
+    {
+      "family": "defense",
+      "tier": 3,
+      "perLevel": 0,
+      "percent": 30,
+      "itemId": "book.defense.3"
+    },
+    {
+      "family": "dodge",
+      "tier": 1,
+      "perLevel": 0,
+      "percent": 10,
+      "itemId": "book.dodge.1"
+    },
+    {
+      "family": "dodge",
+      "tier": 2,
+      "perLevel": 0,
+      "percent": 20,
+      "itemId": "book.dodge.2"
+    },
+    {
+      "family": "dodge",
+      "tier": 3,
+      "perLevel": 0,
+      "percent": 30,
+      "itemId": "book.dodge.3"
+    },
+    {
+      "family": "trap",
+      "tier": 1,
+      "perLevel": 0,
+      "percent": 10,
+      "itemId": "book.trap.1"
+    },
+    {
+      "family": "trap",
+      "tier": 2,
+      "perLevel": 0,
+      "percent": 20,
+      "itemId": "book.trap.2"
+    },
+    {
+      "family": "trap",
+      "tier": 3,
+      "perLevel": 0,
+      "percent": 30,
+      "itemId": "book.trap.3"
+    },
+    {
+      "family": "attack",
+      "tier": 1,
+      "perLevel": 3,
+      "percent": 0,
+      "itemId": "book.attack.1"
+    },
+    {
+      "family": "attack",
+      "tier": 2,
+      "perLevel": 5,
+      "percent": 0,
+      "itemId": "book.attack.2"
+    },
+    {
+      "family": "attack",
+      "tier": 3,
+      "perLevel": 10,
+      "percent": 0,
+      "itemId": "book.attack.3"
+    },
+    {
+      "family": "guard",
+      "tier": 1,
+      "perLevel": 3,
+      "percent": 0,
+      "itemId": "book.guard.1"
+    },
+    {
+      "family": "guard",
+      "tier": 2,
+      "perLevel": 5,
+      "percent": 0,
+      "itemId": "book.guard.2"
+    },
+    {
+      "family": "guard",
+      "tier": 3,
+      "perLevel": 10,
+      "percent": 0,
+      "itemId": "book.guard.3"
+    },
+    {
+      "family": "administration",
+      "tier": 1,
+      "perLevel": 3,
+      "percent": 0,
+      "itemId": "book.administration.1"
+    },
+    {
+      "family": "administration",
+      "tier": 2,
+      "perLevel": 5,
+      "percent": 0,
+      "itemId": "book.administration.2"
+    },
+    {
+      "family": "administration",
+      "tier": 3,
+      "perLevel": 10,
+      "percent": 0,
+      "itemId": "book.administration.3"
+    },
+    {
+      "family": "command",
+      "tier": 1,
+      "perLevel": 0,
+      "percent": 5,
+      "itemId": "book.command.1"
+    },
+    {
+      "family": "command",
+      "tier": 2,
+      "perLevel": 0,
+      "percent": 10,
+      "itemId": "book.command.2"
+    },
+    {
+      "family": "command",
+      "tier": 3,
+      "perLevel": 0,
+      "percent": 15,
+      "itemId": "book.command.3"
+    },
+    {
+      "family": "infantry",
+      "tier": 1,
+      "perLevel": 0,
+      "percent": 5,
+      "itemId": "book.infantry.1"
+    },
+    {
+      "family": "infantry",
+      "tier": 2,
+      "perLevel": 0,
+      "percent": 10,
+      "itemId": "book.infantry.2"
+    },
+    {
+      "family": "infantry",
+      "tier": 3,
+      "perLevel": 0,
+      "percent": 15,
+      "itemId": "book.infantry.3"
+    },
+    {
+      "family": "archery",
+      "tier": 1,
+      "perLevel": 0,
+      "percent": 5,
+      "itemId": "book.archery.1"
+    },
+    {
+      "family": "archery",
+      "tier": 2,
+      "perLevel": 0,
+      "percent": 10,
+      "itemId": "book.archery.2"
+    },
+    {
+      "family": "archery",
+      "tier": 3,
+      "perLevel": 0,
+      "percent": 15,
+      "itemId": "book.archery.3"
+    },
+    {
+      "family": "cavalry",
+      "tier": 1,
+      "perLevel": 0,
+      "percent": 5,
+      "itemId": "book.cavalry.1"
+    },
+    {
+      "family": "cavalry",
+      "tier": 2,
+      "perLevel": 0,
+      "percent": 10,
+      "itemId": "book.cavalry.2"
+    },
+    {
+      "family": "cavalry",
+      "tier": 3,
+      "perLevel": 0,
+      "percent": 15,
+      "itemId": "book.cavalry.3"
+    },
+    {
+      "family": "ballistics",
+      "tier": 1,
+      "perLevel": 0,
+      "percent": 10,
+      "itemId": "book.ballistics.1"
+    },
+    {
+      "family": "ballistics",
+      "tier": 2,
+      "perLevel": 0,
+      "percent": 20,
+      "itemId": "book.ballistics.2"
+    },
+    {
+      "family": "ballistics",
+      "tier": 3,
+      "perLevel": 0,
+      "percent": 30,
+      "itemId": "book.ballistics.3"
+    },
+    {
+      "family": "fortification",
+      "tier": 1,
+      "perLevel": 0,
+      "percent": 10,
+      "itemId": "book.fortification.1"
+    },
+    {
+      "family": "fortification",
+      "tier": 2,
+      "perLevel": 0,
+      "percent": 20,
+      "itemId": "book.fortification.2"
+    },
+    {
+      "family": "fortification",
+      "tier": 3,
+      "perLevel": 0,
+      "percent": 30,
+      "itemId": "book.fortification.3"
+    },
+    {
+      "family": "spell",
+      "tier": 1,
+      "perLevel": 0,
+      "percent": 10,
+      "itemId": "book.spell.1"
+    },
+    {
+      "family": "spell",
+      "tier": 2,
+      "perLevel": 0,
+      "percent": 20,
+      "itemId": "book.spell.2"
+    },
+    {
+      "family": "spell",
+      "tier": 3,
+      "perLevel": 0,
+      "percent": 30,
+      "itemId": "book.spell.3"
+    },
+    {
+      "family": "luck",
+      "tier": 1,
+      "perLevel": 0,
+      "percent": 10,
+      "itemId": "book.luck.1"
+    },
+    {
+      "family": "luck",
+      "tier": 2,
+      "perLevel": 0,
+      "percent": 20,
+      "itemId": "book.luck.2"
+    },
+    {
+      "family": "luck",
+      "tier": 3,
+      "perLevel": 0,
+      "percent": 30,
+      "itemId": "book.luck.3"
+    },
+    {
+      "family": "mage",
+      "tier": 1,
+      "perLevel": 0,
+      "percent": 5,
+      "itemId": "book.mage.1"
+    },
+    {
+      "family": "mage",
+      "tier": 2,
+      "perLevel": 0,
+      "percent": 10,
+      "itemId": "book.mage.2"
+    },
+    {
+      "family": "mage",
+      "tier": 3,
+      "perLevel": 0,
+      "percent": 15,
+      "itemId": "book.mage.3"
+    }
+  ]
+}

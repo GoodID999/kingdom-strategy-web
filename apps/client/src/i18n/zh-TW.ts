@@ -140,7 +140,22 @@ export const militaryCopy = {
   },
 }
 
+export const tutorialCopy = {
+  title: '晨星城入門', dismiss: '關閉教學', reopen: '教學說明', next: '下一步', complete: '完成',
+  steps: {
+    'tutorial.city': '從左下角主線導引定位城市廣場。完工後，可在任務窗領取金幣與聲望。',
+    'tutorial.army': '在軍營訓練士兵，再到部隊編組。英雄可以穿戴裝備、學習技能，提升帶兵戰力。',
+    'tutorial.fields': '從世界地圖查看野地守軍。金幣野地首勝隊伍返城後，即可領取當日達標獎勵。',
+  },
+}
+
 export const commandCopy = {
+  learn: '學習技能書', study: '學習', improve: '升階', equip: '穿戴', remove: '卸下', swap: '替換',
+  bag: '背包', noGear: '背包中沒有此部位的裝備', noBooks: '從支線與日常任務取得技能書',
+  learnedAlready: '已學會', previous: '需要前一階', bracket: '本期級距', done: '英雄能力已更新',
+  firstPower: '首段每兵攻擊／對步防禦', gearPower: '裝備攻擊／防禦',
+  mutual: '雙方同滅，守方守住', shortage: '缺糧 · 攻防 10%', supplied: '供糧正常',
+  partNames: { weapon: '武器', helm: '頭盔', armor: '護甲', boots: '戰靴', cloak: '披風', charm: '飾品', mount: '坐騎', seal: '兵符' },
   mine: '我的英雄', recruit: '普通招募', ordinary: '普通英雄', candidates: '候選名單', hire: '確認招募',
   recruited: '英雄已入冊', empty: '尚未招募英雄', vacant: '空缺 · 已招募', qualified: '合格', price: '招募費用',
   available: '可招募', invitation: '使用英雄邀請函 ×1', tickets: '持有 {count} 張', refreshed: '候選名單已刷新',
@@ -148,9 +163,9 @@ export const commandCopy = {
   level: 'Lv.{level} / {max}', xp: 'XP {xp}', idle: '閒置', assigned: '已編隊', team: '第 {n} 隊',
   roles: { vanguard: '攻擊型', guard: '防守型', admin: '內政型' },
   stats: { attack: '有效攻擊', defense: '有效防禦', administration: '有效內政', command: '統帥', capacity: '帶兵容量' },
-  gear: '英雄裝備', parts: ['武器','頭盔','胸甲','披風','鞋','項鍊','戒指','徽章'],
+  gear: '英雄裝備', parts: ['武器','頭盔','護甲','戰靴','披風','飾品','坐騎','兵符'],
   skills: '技能', innate: '先天', learned: '後天', tier: ['初級','中級','高級'],
-  families: { formation: '戰陣', precision: '精準術', charge: '衝鋒術', defense: '防禦術', dodge: '閃避術',
+  families: { ballistics: '彈道術', fortification: '城防術', spell: '法術', luck: '幸運術', mage: '法師術', formation: '戰陣', precision: '精準術', charge: '衝鋒術', defense: '防禦術', dodge: '閃避術',
     trap: '陷阱術', attack: '攻擊術', guard: '防守術', administration: '內政術', command: '指揮術',
     infantry: '步兵術', archery: '弓兵術', cavalry: '騎兵術' },
   scale: '英雄等級 × {rate}', effect: '效果 +{value}%', bonus: '{stat} +{value}',
@@ -162,6 +177,12 @@ export const commandCopy = {
   status: { idle: '在城', marching: '行軍中', marching_outbound: '行軍中', returning: '返程中', garrisoned: '駐守中', battling: '交戰中' },
   pool: '本城待命兵池', members: '部隊成員', cost: '每名 {cost} 人口', remaining: '編組後待命 {count}',
   errors: {
+    HERO_LOCKED_IN_DEPLOYMENT: '出征、駐守或交戰時無法變更，請等候收隊。',
+    EQUIPMENT_ALREADY_EQUIPPED: '此裝備已由英雄穿戴', EQUIPMENT_NOT_OWNED: '找不到這件裝備',
+    EQUIPMENT_SLOT_MISMATCH: '裝備部位不符', EQUIPMENT_SLOT_EMPTY: '此部位未穿戴裝備',
+    FORMATION_CAPACITY_EXCEEDED: '卸下後帶兵容量不足，請先調整編隊。',
+    INVALID_SKILL_TIER: '請依序學習初、中、高級技能', HERO_SKILLS_FULL: '十格技能已滿',
+    SKILL_BOOK_REQUIRED: '缺少對應技能書', INVALID_SKILL_BOOK: '無法使用此技能書',
     INVITATION_REQUIRED: '需要英雄邀請函', HERO_SNAPSHOT_EXPIRED: '名單已過期，請重新選擇候選人。',
     CANDIDATE_UNAVAILABLE: '候選已被招募。', HERO_ASSIGNED: '英雄已編入其他部隊。', HERO_OWNERSHIP: '無法指派此英雄。',
     FORMATION_READ_ONLY: '部隊目前無法編輯或解散。', FORMATION_NOT_FOUND: '找不到此編隊。',
@@ -324,6 +345,11 @@ export const shelterCopy = {
 }
 
 export const questCopy = {
+  tabs: [{ id: 'main', label: '主線' }, { id: 'side', label: '支線' }, { id: 'daily', label: '日常' }],
+  reset: '台北時間 00:00 重置', unlock: '首支通關金幣野地的隊伍返城後開放，當日成果可回認。',
+  received: '任務獎勵已入帳', book: '技能書', inspect: '選擇獎勵查看詳情',
+  extra: { S01: '首次建造或升級完工', S02: '訓練交付人口', S03: '穿戴裝備或學習技能', S04: '攻克個人野地',
+    S05: '累計建造或升級完工', D01: '今日建造或升級完工', D02: '今日訓練交付人口', D03: '今日攻克野地', D04: '今日駐守增產生效' },
   main: '主線任務', rewards: '任務獎勵', claim: '領取', go: '前往', confirmed: '已領取主線獎勵', checking: '確認中',
   retry: '領取結果尚未確認', noField: '目前沒有符合條件的野地', guards: '公開守軍', gold: '可獲得金幣',
   attack: '攻擊', occupy: '攻占並駐守', unavailable: '尚無資料', viewed: '已查看金幣野地',
@@ -346,7 +372,7 @@ export const questCopy = {
     clearGold: '擊敗金幣野地守軍，並讓主戰部隊存活。', garrison: '攻占資源野地，派兵駐守並使增產生效。',
     dispatchAgain: '駐守增產生效後，再次派遣一支主戰部隊出發。',
   },
-  errors: { QUEST_NOT_CLAIMABLE: '任務尚未達成', INVALID_GOLD_FIELD: '金幣野地已失效，請重新定位。' },
+  errors: { QUEST_WINDOW_EXPIRED: '日常任務已重置', QUEST_NOT_CLAIMABLE: '任務尚未達成', INVALID_GOLD_FIELD: '金幣野地已失效，請重新定位。' },
 }
 
 

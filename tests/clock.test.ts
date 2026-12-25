@@ -53,6 +53,26 @@ it('rolls the Friday supply boundary over a DST weekend using the world calendar
   expect(resetSchedule(clock.now()).nextWeeklyReset).toBe('2026-03-13T07:00:00.000Z')
 })
 
+it('C7 keeps a zero net rate neutral, repays all food debt before releasing the next whole unit', () => {
+  const clock = new ManualGameClock(new Date(0))
+  const stock = { settledThrough:clock.now(), balance:2n, capacity:99n, rateNumerator:60n,
+    rateDenominator:60n, consumptionNumerator:120n, debt:0n, carry:0n }
+  clock.advance(120000)
+  const zero = settleProduction(clock,stock)
+  expect(zero).toMatchObject({balance:0n,debt:0n,carry:0n})
+  clock.advance(180000)
+  const deficit = settleProduction(clock,zero)
+  expect(deficit).toMatchObject({balance:0n,debt:3n})
+  clock.advance(600000)
+  const stable = settleProduction(clock,{...deficit,consumptionNumerator:60n})
+  expect(stable).toMatchObject({balance:0n,debt:3n})
+  clock.advance(180000)
+  const paid = settleProduction(clock,{...stable,consumptionNumerator:0n})
+  expect(paid).toMatchObject({balance:0n,debt:0n,carry:0n})
+  clock.advance(60000)
+  expect(settleProduction(clock,paid)).toMatchObject({balance:1n,debt:0n,carry:0n})
+})
+
 it('settles only whole minutes, carrying fractional units and unfinished time across reads', () => {
   const clock = new ManualGameClock(new Date(0))
   const initial = {

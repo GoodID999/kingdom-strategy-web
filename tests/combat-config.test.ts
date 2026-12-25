@@ -80,7 +80,7 @@ it('loads the signed 17-sheet release, both verified supplements and all 16 fiel
   const registry = loadConfig('release')
   const index = readFileSync(generated + 'release/config-manifest.json', 'utf8')
   expect(index).toBe(readFileSync(generated + 'release/' + registry.configVersion + '.manifest.json', 'utf8'))
-  const { sources, status } = manifestSchema.parse(JSON.parse(index))
+  const { sources, status, supplementSha256 } = manifestSchema.parse(JSON.parse(index))
   expect(sources.map(s => s.name)).toEqual(['KS_Balance_Master_v2.0.xlsx',
     'OI-PROGRESSION-001_普通英雄候選_補件表.xlsx', 'OI-PROGRESSION-001_正式A區落點_補件表.xlsx'])
   expect(sources[0]!.sheets.map(s => s.name).sort()).toEqual([...requiredSheets, 'combatRules', 'fieldTemplates'].sort())
@@ -88,6 +88,9 @@ it('loads the signed 17-sheet release, both verified supplements and all 16 fiel
   expect(status).toEqual({ areaReady: true, ready: true, areaPending: 0, heroPending: 0 })
   expect(registry.supplementStatus).toEqual(status)
   const rules = registry.combat!
+  const supplemental = JSON.parse(readFileSync(generated + 'supplements/' + supplementSha256 + '.json','utf8'))
+  const copy = serializeDelivery({rules,supplemental,sources,status:status!})
+  expect(JSON.stringify(copy.manifest,null,2)+'\n').toBe(index.replaceAll('\r\n','\n'))
   expect(rules.units).toHaveLength(11)
   expect(registry.rules.units.map(u => u.id)).toEqual(['infantry', 'archer', 'cavalry', 'scout'])
   expect(new Set(rules.fieldTemplates.map(t => t.id)).size).toBe(16)

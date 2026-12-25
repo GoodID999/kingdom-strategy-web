@@ -31,6 +31,7 @@
 | WO-019 | COMPLETE（本機全端工程驗收） | 2026-12-21。W1–W4 正式彩繪、三視角投影、晨星城方案 A、建築三階段解析。 | 386/386、136/136、42 影格，三輪 WebGL 紋理殘留 0。正式玩法維持 14 PASS / 27 PENDING，留 WO-020。 |
 | WO-020 | COMPLETE（本機工程稽核） | 2026-12-21。Phase 4 全端安全、併發、頻寬、顯存及 41 項[總稽核](PHASE_4_AUDIT_REPORT.md)。 | 392/392、19 案、317 張截圖，34 PASS / 7 PENDING。待驗 A1、C1、C3、C7、D6、E1、E4。 |
 | WO-021B | COMPLETE（本機前端工程驗收） | 2026-12-23。Stage B 常駐 HUD 19 枚、38 份 WebP、三視角線稿、導覽與施工卡。 | 395/395、38/38 SHA-256、三輪紋理殘留 0。41 項維持 34 PASS / 7 PENDING。 |
+| WO-021 | COMPLETE（本機全端工程驗收） | 2026-12-25。Phase 5A 教學、三軌任務、英雄裝備與後天技、同滅及供糧[實機稽核](PHASE_5A_AUDIT_REPORT.md)。 | 414/414、POST 35/35。25 案 343 張截圖，38 PASS / 3 PENDING。待 D6、E1、E4 及成長數值定版。 |
 
 ## WO-001 追溯
 
@@ -789,13 +790,23 @@ audit／test schema 0，保留既有 1 個 kingdom_map_*。public 的 worlds、p
 - **紋理**　三輪 WebGL 累計建立／刪除 67/67、125/125、183/183，峰值 52，各輪殘留 0。世界圖集累計上傳／刪除 4/4、8/8、12/12。留存 `.cache/wo-021b/` 下 castle.png、world.png、npc-city.png、case.json。已清除試跑失敗截圖。
 - **工程**　typecheck 0 錯誤、ESLint 0 錯誤及警告、Knip 四項均 0。Vitest 37 檔 395/395，0 失敗及跳過。參考圖 136/136、世界地圖 8/8 SHA-256 正確，42 影格、12.00 MiB。正式建置 0 錯誤及警告，HUD 38 檔、世界 8 檔逐檔核對。後端 45 檔、前端 85 檔，各掃 44 項排除標記，命中 0。git diff --check 通過。稽核及測試 schema 0，Redis DBSIZE 0。無本單未決事項。
 
+## WO-021 · Phase 5A 首輪成長與供糧邊界（2026-12-24～25）
+
+**COMPLETE（本機全端工程驗收）**。首輪清單新增 A1、C1、C3、C7，共 **38 PASS / 3 PENDING**。見 [驗收報告](PHASE_5A_AUDIT_REPORT.md)、[SHA-256 索引](PHASE_5A_AUDIT_EVIDENCE.json) 與 [決策](DECISION_LOG.md)。
+
+- **邊界**　僅 01。未讀寫 02、03、99，未變更 17 頁發行資料、136 份參考圖及 W1–W4。未擴至商店、交易、科技、公會聊天、玩家攻城、手機版。沿用正式 `p4-release-8f52778d4ed2ed4e`，獨立 `p5a-4587cc7a4558bb53` 摘要為 `4587cc7a4558bb53b338fc7e597fcdc76a10dc6a916a94256506c6aa79691b3b`。
+- **交付**　0011 實套 1 版，重跑 0 版。領主教學持久化，三軌獨立領取與台北午夜歸期。五個新 POST 接入既有工作階段、Redis 鎖、版本、城市鎖序與事件收據。八部位裝備、十八族三階、十格含天生技。修正同滅解散仍留英雄欄位。欠額或庫存零維持一成攻防，正庫存恢復。
+- **實測**　實機 6 新案 26 張、19 舊案 317 張，合計 2,835 份 API 回應。三軌同一事件各自結算，成長案期末金幣 3,370、糧 331、裝備 9 件穿 8、書 20 本耗 3。首招前兩次跨日，領主升至 Lv.4。守方守住同滅，攻方傷 5 亡 3。欠額清償至零再派，正庫存每兵攻擊／對步防禦由 5.9／4.1 回到 59／41。HUD 位移、重疊、溢出、紋理殘留、Console 及非預期 HTTP 錯誤皆 0。
+- **門禁**　typecheck、lint、deadcode、build、git diff --check 通過。40 檔 414/414、零跳過，POST 35/35。缺檔及變造 1 byte 啟動均退出 1。正式包前後端各 44 項排除標記 0 命中，世界圖 8 檔及 HUD 38 檔核對通過。清場 public 33 業務表合計 0 筆、測試及稽核 schema 0、Redis DBSIZE 0。
+- **試算與未決**　獨立配對模擬 1,000 場，基準與八件加三技能攻勝率 0.6%／99.6%，守恆 100%。待確認新增係數及獎勵節奏。保留 D6 真實跨版、E1 真人自然耗時及 E4 目標裝置與延伸驗收。
+
 ## 41 項自動化防作弊／實機驗收總表
 
-依 [實機清單](../specs/首輪主線實機驗收清單.md) 逐條記錄。A 3、B 15、C 11、D 8、E 4。下列路徑對應 `.cache/wo-020/<案例>/<檔名>.png`，完整摘要與子項範圍見 [WO-020 報告](PHASE_4_AUDIT_REPORT.md)。歷史工單保留當時狀態。
+依 [實機清單](../specs/首輪主線實機驗收清單.md) 逐條記錄。A 3、B 15、C 11、D 8、E 4。現況 **38 PASS / 3 PENDING**。WO-021 新案路徑為 `.cache/wo-021/<案例>/<檔名>.png`，既有 WO-020 案例本次同名複驗在 `.cache/wo-021/regression/`，合併見 [SHA-256 索引](PHASE_5A_AUDIT_EVIDENCE.json)。原始範圍見 [WO-020 報告](PHASE_4_AUDIT_REPORT.md)。歷史工單保留當時狀態。
 
 | 編號 | 名稱 | 狀態 | 工單／證據 |
 |---|---|---|---|
-| A1 | 首次進城 | PENDING | WO-020 · `T1/opening`。合法主城、八棟、資產與 B01 已驗。現版沒有可關閉的教學入口，無法驗關閉後續接。 |
+| A1 | 首次進城 | PASS | WO-021 · `tutorial/opening`、`relogin`、`reopen`。第一步關閉，重登不彈回，任務窗定位建廣場，快速導引手領 B01 後可重開並完成。 |
 | A2 | 野地資料與占用 | PASS | WO-020 · `journey/opening`。正式主城與五點逐一核守軍。field-spawn 隔離複驗 3 起點各 9 組原狀／單格占用，含備援、補缺及首勝前優先。 |
 | A3 | 入口與任務狀態 | PASS | WO-020 · `journey/gold-unread`。T1/T2 雙入口、施工定位、待領及留場。戰報 0 → 1 → 0，換工作階段仍已讀。 |
 | B01 | 建成城市廣場 Lv.1 | PASS | WO-020 · `T1/B01-half`。原槽、扣費、倒數 30 秒與進度 50%，完工釋位，兩入口同步。 |
@@ -813,13 +824,13 @@ audit／test schema 0，保留既有 1 個 kingdom_map_*。public 的 worlds、p
 | B13 | 首次通關金幣野地 | PASS | WO-020 · `journey/B13-paid`。首金勝利、存活、戰利及戰報。返程快領、收隊後面板手領，各 300／20／道具 1。 |
 | B14 | 資源野地有效駐守增產 | PASS | WO-020 · `journey/B14-active`。木地攻占、有效駐守後雙產率生效，手領 200／20。 |
 | B15 | 再次合法派遣主戰部隊 | PASS | WO-020 · `panel/B15-complete`。增產後再派，抵達前可領 200／10。15/15、明細、導引收起及訊息保留。 |
-| C1 | 提前作業與跨來源領獎 | PENDING | WO-020 · `early/early-complete`。提前查看、首勝、駐守與再派，B01 未領已達標 15 項。支線及日常跨任務認列尚未開放。 |
+| C1 | 提前作業與跨來源領獎 | PASS | WO-021 · `regression/early/early-complete` 與 `growth/daily`、`reset`。提前作業 15 項。B13、S04、D03 同一事件各自手領，跨台北午夜清零，舊 D01 拒領。 |
 | C2 | 建造前置及面板同步 | PASS | WO-020 · `T1/C2-idle`。開工前後、同工程定位、完成和空閒切換。滿額、人口及施工名額沿 WO-014 C2。 |
-| C3 | 十人名單與招募資格 | PENDING | WO-020 · `supply/insufficient-gold`。十人快照、紅價、空缺、跨日過期已驗。高級距與後天技能缺正式首招前取得證據。 |
+| C3 | 十人名單與招募資格 | PASS | WO-021 · `bracket/ORD_L2_3`、`ORD_L4_30`、`growth/advanced`、`all-eight` 及回歸 `supply/insufficient-gold`。首招前兩次跨日換級距，八件穿裝，指揮術原格升至高級，容量 26 → 35。 |
 | C4 | 弓兵替代與佇列 | PASS | WO-020 · `T1/C4-full`。步弓雙線，1 訓練＋4 等候、下一批開訓不重扣，兵源不足提示。 |
 | C5 | 編隊容量、存檔和可操作性 | PASS | WO-020 · `journey/formation-battling`。supply 容量 8／9 及草稿三選。行軍、交戰、返程、駐守唯讀，收隊解鎖。 |
 | C6 | 野地查看與共用選隊 | PASS | WO-020 · `crowded/last-withdraw`。懸停不計，4 隊在外仍可派第 5 隊。派遣、撤軍捲至末列，單隊、多隊及混合無合法隊時同句且禁送。 |
-| C7 | 首戰失敗與恢復 | PENDING | WO-020 · `recovery/defeat`。戰敗無 B13，補買、另線治療及禁撤已驗。缺同滅無存活、欠糧／恰零／轉正攻防的完整首敗重派對照。 |
+| C7 | 首戰失敗與恢復 | PASS | WO-021 · `mutual/mutual`、`released`、`supply/debt`、`debt-cleared`、`restored`。同滅無通關，傷 5 亡 3，英雄再編。欠額清零後正庫存恢復攻防，回歸 recovery 驗補招及治療。 |
 | C8 | 沒有合法目標、途中到期與同座標補位 | PASS | WO-020 · `expiry/refill`。同刻先到期、折返零開戰、5 分鐘換 ID、12 小時額度、原隊重派。inbound 提前 1 秒開戰續結算，援軍遇撤空折返。 |
 | C9 | 增產、逐隊撤軍、到期及已滿競態 | PASS | WO-020 · `replacement/replace`。兩隊首撤保產、末撤停產回收。四處駐軍三處啟用，顯式替換與取消、到期返城。按 WO-017 及首輪單城口徑。 |
 | C10 | 再派認列及兩種隊伍供給 | PASS | WO-020 · `early/eligible-after-return`。另隊再派及唯一主戰隊撤回收隊再派。純斥候遭拒、取消仍 14 項，未領 B14 前合法出發才回認。 |

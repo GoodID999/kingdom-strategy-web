@@ -16,6 +16,7 @@ export interface Transaction {
   config: CombatConfig
   players: Map<string, Player>
   uuid: () => string
+  battleSeed?: () => number
 }
 
 export function counts(team: Team, key: 'initialCount' | 'survivors' | 'wounded' | 'dead') {

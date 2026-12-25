@@ -137,5 +137,9 @@
         }
       ]
     }
-  ]
+  ],
+  "growth": {
+    "version": "p5a-4587cc7a4558bb53",
+    "sha256": "4587cc7a4558bb53b338fc7e597fcdc76a10dc6a916a94256506c6aa79691b3b"
+  }
 }

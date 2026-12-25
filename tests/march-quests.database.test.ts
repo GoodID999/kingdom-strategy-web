@@ -181,6 +181,7 @@ async function defeatGold(j: Journey, earlyClaim: boolean) {
   expect(state.cities[0]!.shelter.units.find(u => u.id === 'archer')!.wounded).toBe(unit.wounded)
   expect(formation(state,main).troops.archer).toBe(unit.survivors)
   expect(state.quests[12]?.status).toBe('claimable')
+  expect(state.extraQuests?.find(q=>q.id==='D03')).toMatchObject({progress:1,status:'locked'})
   expect(state.unreadReportCount).toBe(1)
   const pay = async () => {
     const received = await claim(13,earlyClaim)
@@ -195,6 +196,7 @@ async function defeatGold(j: Journey, earlyClaim: boolean) {
   advanceTo(back.arrivesAt)
   state = await delta()
   expect(formation(state,main).status).toBe('idle')
+  expect(state.extraQuests?.find(q=>q.id==='D03')).toMatchObject({progress:1,status:'claimable'})
   if (!earlyClaim) await pay()
 
   const id = uuid(), next = (await get('marches')).revision

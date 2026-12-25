@@ -49,6 +49,10 @@ export async function runCase(id: string, work: (s: {
         await online()
         await page.locator('.city canvas[data-state=ready]').waitFor()
         assert.equal(await page.locator('main.game-shell').getAttribute('data-config-version'),release)
+        if (id !== 'tutorial' && id !== 'hud') {
+          await page.locator('.tutorial .dismiss').click()
+          await page.locator('.tutorial-help').waitFor()
+        }
         assert.deepEqual(await page.locator('.resources strong').allTextContents(),['9,000','620','500','380','720','22 / 36'])
       }
       async function wake(ms: number) {

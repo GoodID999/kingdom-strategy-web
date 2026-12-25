@@ -1,4 +1,4 @@
-import type { CombatBalance, CombatUnit } from '../config/schema.ts'
+import type { CombatUnit } from '../config/schema.ts'
 import { invariant, unitFor, type BattleSession, type Side, type TeamState } from './model.ts'
 
 const defenses = { infantry: 'defInfantry', archer: 'defArcher', cavalry: 'defCavalry', magic: 'defMagic' } as const
@@ -6,6 +6,8 @@ const families = {
   infantry: ['formation','defense','infantry'],
   archer: ['precision','dodge','archery'],
   cavalry: ['charge','trap','cavalry'],
+  magic: ['spell','luck','mage'],
+  siege: ['ballistics','fortification',''],
 } as const
 
 function channel(unit: CombatUnit) {
@@ -14,13 +16,22 @@ function channel(unit: CombatUnit) {
 }
 
 // Base stats exclude skill effects. Apply each flat bonus exactly once per team.
-function bonuses(team: TeamState, rules: CombatBalance) {
+function bonuses(team: TeamState, { rules,growth }: BattleSession['config']) {
   const hero = team.hero
   let attack = hero?.baseAttack ?? 0, defense = hero?.baseDefense ?? 0
+  if (growth) {
+    for (const [index,template] of (hero?.visibleEquipment ?? []).entries()) {
+      if (!template) continue
+      const g = growth.heroEquipments[index]
+      invariant(g?.templateId === template,'INVALID_EQUIPMENT')
+      attack += g.attack
+      defense += g.defense
+    }
+  }
   const percentages = new Map<string, number>()
   for (const slot of hero?.skills ?? []) {
     if (!slot || slot.family === 'administration') continue
-    const skill = rules.skills.find(s => s.family === slot.family && s.tier === slot.tier)
+    const skill = (growth?.heroSkillBooks ?? rules.skills).find(s => s.family === slot.family && s.tier === slot.tier)
     invariant(skill && hero, 'INVALID_SKILL')
     if (skill.family === 'attack') attack += skill.perLevel * hero.level
     else if (skill.family === 'guard') defense += skill.perLevel * hero.level
@@ -33,18 +44,23 @@ function lines(state: BattleSession, side: Side) {
   const { rules } = state.config
   return state.teams.flatMap(team => {
     if (team.side !== side || !team.enteredSegment || team.exitedSegment !== null) return []
-    const bonus = bonuses(team, rules)
+    const bonus = bonuses(team, state.config)
     const supply = team.shortage ? rules.food.shortagePercent / 100 : 1
     const soldiers = team.troops.reduce((n, t) => n + t.survivors, 0)
     return team.troops.filter(t => t.survivors).map(troop => {
       const unit = unitFor(rules, troop.unitId)
       const category = unit.unitCategory
-      const [offense, protection, mastery] = category === 'infantry' || category === 'archer' || category === 'cavalry'
+      const [offense, protection, mastery] = category !== 'scout'
         ? families[category] : ['','','']
       const general = bonus.percent('command') + bonus.percent(mastery)
       const attack = (unit.attack * (1 + (general + bonus.percent(offense)) / 100) + bonus.attack / soldiers) * supply
       const defense = (incoming: keyof typeof defenses) =>
         (unit[defenses[incoming]] * (1 + (general + bonus.percent(protection)) / 100) + bonus.defense / soldiers) * supply
+      if (state.config.growth && team.participantType === 'player') {
+        team.powerTrace ??= []
+        team.powerTrace.push({ segment: state.segment, shortage: team.shortage, unitId: troop.unitId,
+          attack, defenseInfantry: defense('infantry') })
+      }
       return { team, troop, unit, attack, defense, population: troop.survivors * unit.populationCost }
     })
   })

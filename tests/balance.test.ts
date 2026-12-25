@@ -40,6 +40,8 @@ it('checks the immutable delivery, queries only the registered version and match
 const releaseFile = 'release/' + activeConfig.configVersion + '.json'
 it.each([
   ['missing', 'release/config-manifest.json'],
+  ['missing', 'release/p5a-growth-pack.json'],
+  ['tampered', 'release/p5a-growth-pack.json'],
   ['missing', releaseFile],
   ['tampered', releaseFile],
 ] as const)('fails before binding HTTP with a %s production %s', (fault, file) => {

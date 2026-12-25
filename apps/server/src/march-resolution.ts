@@ -13,7 +13,7 @@ export async function collect(tx: Transaction, m: March, at: Date, eliminated = 
   await db.query("UPDATE marches SET status='completed',revision=revision+1 WHERE march_id=$1",[marchId])
   await db.query(`UPDATE field_garrisons SET status='released',released_at=$2
     WHERE formation_id=$1 AND status='withdrawing'`, [formationId,at])
-  const result = await db.query(`UPDATE teams SET status=$2,revision=revision+1,updated_at=$3
+  const result = await db.query(`UPDATE teams SET status=$2,hero_id=CASE WHEN $2='disbanded' THEN NULL ELSE hero_id END,revision=revision+1,updated_at=$3
     WHERE team_id=$1 AND status='returning'`,[formationId,eliminated ? 'disbanded' : 'idle',at])
   if (!result.rowCount) throw new Error('RETURN_MISMATCH')
   await refreshFoodConsumption(db,{ worldId,playerId },cityId)

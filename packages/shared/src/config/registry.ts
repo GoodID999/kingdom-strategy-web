@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { growthForRelease, parseGrowth } from './growth.ts'
 import columns from './area-columns.json' with { type: 'json' }
 import { baseUnits, manifestSchema, parseRules, type BuildingType, type Rules } from './schema.ts'
 
@@ -46,6 +47,17 @@ export function loadConfig(profile: Rules['configProfile'], root = new URL('./ge
   if (digest(raw) !== manifest.sha256 || digest(extra) !== supplementSha256) throw new Error('Balance checksum mismatch')
   const asset = JSON.parse(raw)
   const parsed = freeze(parseRules(asset.rules))
+  let growth
+  const expected = growthForRelease(configVersion)
+  if (manifest.growth || expected) {
+    const pack = readFileSync(new URL('release/p5a-growth-pack.json', root), 'utf8')
+    const sha = digest(pack)
+    if (!expected || sha !== expected.sha256 || sha !== manifest.growth?.sha256 ||
+        manifest.growth.version !== expected.version) {
+      throw new Error('Balance checksum mismatch')
+    }
+    growth = freeze({ ...parseGrowth(JSON.parse(pack),parsed.skills), version: manifest.growth.version })
+  }
   const supplemental = JSON.parse(extra)
   const hash = digest(JSON.stringify({ rules: parsed, sources, supplemental, status }))
   const combat = 'combatRules' in parsed ? parsed : undefined
@@ -58,7 +70,7 @@ export function loadConfig(profile: Rules['configProfile'], root = new URL('./ge
   const buildings = new Map(rules.buildings.map(row => [row.type + ':' + row.level, row]))
   const units = new Map<string, Rules['units'][number]>(rules.units.map(row => [row.id, row]))
   return Object.freeze({
-    configVersion, rules, combat, supplementStatus: freeze(status), areaA: status?.areaReady ? areaA(supplemental) : undefined,
+    configVersion, rules, combat, growth, supplementStatus: freeze(status), areaA: status?.areaReady ? areaA(supplemental) : undefined,
     building(type: BuildingType, level: number) {
       const row = buildings.get(type + ':' + level)
       if (!row) throw new Error('Unknown completed building level')

@@ -1,0 +1,159 @@
+import type { Equipment, GrowthAction, Hero, HeroState } from '@kingdom/shared'
+import type { PoolClient } from 'pg'
+import { activeConfig } from './balance.ts'
+import { CityActionError, type PlayerRequest } from './database.ts'
+import { prepareLines } from './settlement.ts'
+
+type Owner = Pick<PlayerRequest,'worldId'|'playerId'>
+const pack = activeConfig.growth
+const slots = pack.heroEquipments.map(g => g.slotType)
+
+async function inventory(db: PoolClient, owner: Owner) {
+  const { rows } = await db.query<Equipment>(`SELECT e.equipment_instance_id AS "equipmentInstanceId",
+    e.template_id AS "templateId",e.equipped_hero_id AS "equippedHeroId",e.slot_type AS "slotType"
+    FROM hero_equipment e JOIN asset_balances a ON a.asset_id=e.equipment_instance_id
+    WHERE e.world_id=$1 AND e.player_id=$2 AND a.balance=1 AND a.bucket='item' AND a.asset_key=e.template_id
+    ORDER BY e.equipment_instance_id`,[owner.worldId,owner.playerId])
+  return rows.map(row => {
+    const template = pack.heroEquipments.find(g => g.templateId === row.templateId && g.slotType === row.slotType)
+    if (!template) throw new Error('Invalid equipment')
+    return { ...row,...template }
+  })
+}
+
+async function books(db: PoolClient, owner: Owner, now: Date) {
+  const { rows } = await db.query<{ id: string, itemId: string, count: number }>(`SELECT asset_id AS id,
+    asset_key AS "itemId",balance::int AS count FROM asset_balances WHERE world_id=$1 AND player_id=$2
+    AND bucket='item' AND asset_key LIKE 'book.%' AND balance>0 AND (expires_at IS NULL OR expires_at>$3)
+    ORDER BY expires_at NULLS LAST,asset_id`,[owner.worldId,owner.playerId,now])
+  return rows
+}
+
+// Candidate terms already include the tier-one innate effect at recruitment.
+export function baseStats(hero: Pick<Hero,'attack'|'defense'|'administration'|'skills'>) {
+  const base = { attack: hero.attack, defense: hero.defense, administration: hero.administration }
+  for (const s of hero.skills) {
+    if (s?.source !== 'innate') continue
+    if (s.family === 'attack' || s.family === 'guard' || s.family === 'administration') {
+      base[s.family === 'guard' ? 'defense' : s.family] -= activeConfig.skill(s.family,1).perLevel
+    }
+  }
+  return base
+}
+
+function effective(hero: Hero, pieces: Equipment[]) {
+  const result = { ...hero,...baseStats(hero) }
+  result.equipment = slots.map(slot => pieces.find(g => g.slotType === slot)?.equipmentInstanceId ?? null)
+  for (const g of pieces) {
+    result.attack += g.attack
+    result.defense += g.defense
+    result.administration += g.administration
+    result.command += g.command
+    result.capacity += g.command
+  }
+  result.skills = hero.skills.map(s => {
+    if (!s) return null
+    const { family,tier,perLevel,percent } = pack.heroSkillBooks.find(b => b.family === s.family && b.tier === s.tier)!
+    if (family === 'attack' || family === 'guard' || family === 'administration') {
+      result[family === 'guard' ? 'defense' : family] += hero.level * perLevel
+    }
+    return { family,tier,perLevel,percent,source: s.source }
+  })
+  return result
+}
+
+async function heroesFor(db: PoolClient, owner: Owner, heroId?: string) {
+  const { rows } = await db.query<Hero>(`SELECT hero_id AS "heroId",template_id AS template,display_name AS name,
+    role,level,xp::int,attack,defense,administration::float,command::float,capacity,skills FROM heroes
+    WHERE world_id=$1 AND player_id=$2 AND ($3::uuid IS NULL OR hero_id=$3) ORDER BY hero_id ${heroId ? 'FOR UPDATE' : ''}`,
+  [owner.worldId,owner.playerId,heroId])
+  return rows
+}
+
+export async function readGrowth(db: PoolClient, owner: Owner, now: Date) {
+  const equipment = await inventory(db,owner)
+  const heroes = (await heroesFor(db,owner)).map(h => effective(h,equipment.filter(g => g.equippedHeroId === h.heroId)))
+  const stock = await books(db,owner,now)
+  const items: HeroState['books'] = pack.heroSkillBooks.flatMap(b => {
+    const count = stock.reduce((n,s) => s.itemId === b.itemId ? n + s.count : n,0)
+    return count ? [{ ...b,count }] : []
+  })
+  return { heroes, equipment, slots, books: items }
+}
+
+export async function heroLimit(db: PoolClient, owner: Owner, heroId: string) {
+  const [hero] = await heroesFor(db,owner,heroId)
+  if (!hero) throw new CityActionError('HERO_OWNERSHIP')
+  return effective(hero,(await inventory(db,owner)).filter(g => g.equippedHeroId === heroId)).capacity
+}
+
+export async function changeGrowth(db: PoolClient, owner: Owner, intent: GrowthAction, now: Date, uuid: () => string) {
+  const params = [owner.worldId,owner.playerId]
+  if (intent.kind === 'dismiss' || intent.kind === 'reopen') {
+    const status = intent.kind === 'reopen' ? 'open' : intent.completed ? 'completed' : 'dismissed'
+    await db.query(`UPDATE players SET tutorial_status=$3,
+      tutorial_dismissed_at=CASE WHEN $3='dismissed' THEN $4 ELSE tutorial_dismissed_at END,
+      tutorial_completed_at=CASE WHEN $3='completed' THEN $4 ELSE tutorial_completed_at END
+      WHERE world_id=$1 AND player_id=$2`,[...params,status,now])
+    return { status,reasonCode: 'TUTORIAL_' + status.toUpperCase() }
+  }
+  const { heroId } = intent
+  const [hero] = await heroesFor(db,owner,heroId)
+  if (!hero) throw new CityActionError('HERO_OWNERSHIP')
+  const { rows: [team] } = await db.query<{ status: string,team_id: string }>(`SELECT status,team_id FROM teams
+    WHERE world_id=$1 AND player_id=$2 AND hero_id=$3 AND status<>'disbanded' FOR UPDATE`,[...params,heroId])
+  if (team && team.status !== 'idle') throw new CityActionError('HERO_LOCKED_IN_DEPLOYMENT')
+  const evidence = { heroId, growthVersion: pack.version }
+  if (intent.kind === 'learn') {
+    const book = pack.heroSkillBooks.find(b => b.itemId === intent.skillBookItemId)
+    if (!book) throw new CityActionError('INVALID_SKILL_BOOK')
+    const { family,tier,itemId } = book
+    const old = hero.skills.findIndex(s => s?.family === family)
+    const prior = hero.skills[old]
+    if (tier !== (prior?.tier ?? 0) + 1) throw new CityActionError('INVALID_SKILL_TIER')
+    const index = prior ? old : hero.skills.indexOf(null)
+    if (index < 0) throw new CityActionError('HERO_SKILLS_FULL')
+    const stock = (await books(db,owner,now)).find(b => b.itemId === itemId)
+    if (!stock) throw new CityActionError('SKILL_BOOK_REQUIRED')
+    const { lines } = await prepareLines(db,owner,[{ assetId: stock.id, delta: -1 }],uuid,now)
+    const source = prior?.source ?? 'learned'
+    hero.skills[index] = { family,tier,source,perLevel: book.perLevel,percent: book.percent }
+    await db.query('UPDATE heroes SET skills=$2,revision=revision+1,updated_at=$3 WHERE hero_id=$1',
+      [heroId,JSON.stringify(hero.skills),now])
+    return { ...evidence,lines,index,family,tier,source,itemId,reasonCode: 'HERO_SKILL_LEARNED' }
+  }
+
+  const { slotType } = intent
+  const all = await inventory(db,owner)
+  const current = all.filter(g => g.equippedHeroId === heroId)
+  const prior = current.find(g => g.slotType === slotType)
+  const next = current.filter(g => g.slotType !== slotType)
+  if (intent.kind === 'equip') {
+    const gear = all.find(g => g.equipmentInstanceId === intent.equipmentInstanceId)
+    if (!gear) throw new CityActionError('EQUIPMENT_NOT_OWNED')
+    if (gear.equippedHeroId) throw new CityActionError('EQUIPMENT_ALREADY_EQUIPPED')
+    if (gear.slotType !== slotType) throw new CityActionError('EQUIPMENT_SLOT_MISMATCH')
+    next.push(gear)
+  } else if (!prior) throw new CityActionError('EQUIPMENT_SLOT_EMPTY')
+  const after = effective(hero,next)
+  if (team) {
+    const { rows } = await db.query<{ unit_id: string,healthy_count: string }>(
+      'SELECT unit_id,healthy_count FROM formation_units WHERE team_id=$1',[team.team_id])
+    const load = rows.reduce((sum,u) => sum + activeConfig.unit(u.unit_id).populationCost * Number(u.healthy_count),0)
+    if (load > after.capacity) throw new CityActionError('FORMATION_CAPACITY_EXCEEDED')
+    await db.query('UPDATE teams SET capacity=$2,revision=revision+1,updated_at=$3 WHERE team_id=$1',
+      [team.team_id,after.capacity,now])
+  }
+  if (prior) await db.query('UPDATE hero_equipment SET equipped_hero_id=NULL WHERE equipment_instance_id=$1',
+    [prior.equipmentInstanceId])
+  if (intent.kind === 'equip') {
+    const updated = await db.query(`UPDATE hero_equipment SET equipped_hero_id=$4
+      WHERE world_id=$1 AND player_id=$2 AND equipment_instance_id=$3 AND equipped_hero_id IS NULL`,
+    [...params,intent.equipmentInstanceId,heroId])
+    if (!updated.rowCount) throw new CityActionError('EQUIPMENT_ALREADY_EQUIPPED')
+  }
+  await db.query('UPDATE heroes SET revision=revision+1,updated_at=$2 WHERE hero_id=$1',[heroId,now])
+  return { ...evidence,slotType,removed: prior?.equipmentInstanceId,
+    equipped: intent.kind === 'equip' ? intent.equipmentInstanceId : undefined,
+    capacity: after.capacity, reasonCode: intent.kind === 'equip' ? 'HERO_EQUIPPED' : 'HERO_UNEQUIPPED' }
+}
