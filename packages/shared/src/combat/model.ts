@@ -16,6 +16,8 @@ type HeroSnapshot = {
 }
 
 export interface BattleTeam {
+  technology?: { attack:number,infantry:number,archer:number,cavalry:number,health:number,
+    defense:number,footGuard:number,bowGuard:number,vsCavalry:number,vsArcher:number }
   teamId: string
   lordId: string
   cityId: string

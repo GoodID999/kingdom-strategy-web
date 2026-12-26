@@ -1,3 +1,4 @@
+import { combatModifiers, levels } from '../modules/academy/config.ts'
 import { parseBattleState, stepBattleSegment, type BattleSession } from '@kingdom/shared/combat'
 import type { PoolClient } from 'pg'
 import { configFor } from '../balance.ts'
@@ -91,6 +92,8 @@ export async function lockContext(db: PoolClient, worldId: string, uuid: () => s
   for (const id of [...owners].sort()) {
     tx.players.set(id, await lockOfflinePlayer(db, { worldId, playerId: id }))
   }
+  await db.query(`SELECT queue_id FROM research_queues WHERE world_id=$1 AND player_id=ANY($2::uuid[])
+    AND status='in_progress' ORDER BY player_id FOR UPDATE`,[worldId,[...owners]])
   await db.query(`SELECT city_id FROM cities WHERE world_id=$1 AND player_id=ANY($2::uuid[])
     ORDER BY city_id ASC FOR UPDATE`, [worldId,[...owners]])
   return { tx, battles, world }
@@ -146,7 +149,15 @@ export async function advanceDue(tx: Transaction, battles: Map<string, Battle>, 
     const teams = battle.state.teams.filter(t => t.participantType === 'player' && t.exitedSegment === null)
     const cities = new Map(teams.map(t => [t.cityId, t.lordId]))
     const shortages = await settleSupply(tx, at, cities)
-    for (const team of teams) team.shortage = shortages.has(team.cityId)
+    for (const playerId of new Set(cities.values())) {
+      const tech = await levels(tx.db,{ worldId:tx.worldId,playerId })
+      for (const team of teams) if (team.lordId===playerId) {
+        team.shortage = shortages.has(team.cityId)
+        const modifiers = combatModifiers(tech,team.side==='defender')
+        if (modifiers) team.technology = modifiers
+        else delete team.technology
+      }
+    }
     const next = stepBattleSegment(battle.state, tx.config)
     await persistParticipants(tx, battle.state, next, at)
     for (const [cityId, playerId] of cities) {

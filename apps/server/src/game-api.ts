@@ -1,3 +1,5 @@
+import { createAcademy, type ScheduleResearch } from './modules/academy/actions.ts'
+import type { ResearchIntent } from './modules/academy/contract.ts'
 import { createShop, ShopError } from './modules/shop/purchase.ts'
 import { createMarket, type Schedule } from './modules/market/actions.ts'
 import { MarketError } from './modules/market/config.ts'
@@ -68,13 +70,14 @@ const failures = new Map<string, [number, string]>([
 export function registerGameApi(
   api: FastifyInstance, game: ReturnType<typeof openConnections>['game'], clock: GameClock,
   policy: ReturnType<typeof worldPolicy>, draw?: (max: number) => number,
-  schedule?: Schedule,
+  schedule?: Schedule, research?: ScheduleResearch,
 ) {
   const { pool, redis, connectRedis } = game
   const admissions = createAdmissions(redis, clock)
   const commands = createWorldCommands(pool, redis, clock, { connectRedis, landing: policy.landing, draw })
   api.addHook('onRequest', async (_req, reply) => { reply.header('Cache-Control', 'no-store') })
   api.setErrorHandler((error, _request, reply) => {
+    if (error instanceof Error && error.message==='Research busy') return reply.code(409).send({ code:'IDEMPOTENT_UNKNOWN' })
     if (error instanceof MarketError) {
       return reply.code(error.message==='INVALID_REQUEST' ? 400 : error.message==='CITY_NOT_FOUND' ? 404 : 409)
         .send({ code:error.message })
@@ -157,6 +160,22 @@ export function registerGameApi(
   const market = createMarket(game,clock,schedule)
   const resourceType = { enum:['wood','stone','iron','food'] }
   const marketFields = (properties:Record<string,unknown>)=>({ type:'object',properties,additionalProperties:false })
+  const academy = createAcademy(game,clock,research)
+  api.get('/academy/tech',{ schema:{ querystring:marketFields({}) } },async (req,reply)=>{
+    const { body,revision } = await academy.read(bearer(req))
+    return reply.header('X-Player-Revision',revision).send(body)
+  })
+  for (const action of ['start','cancel'] as const) {
+    const options = schema({ expectedRevision:revision,...(action==='start' && {
+      techKey:{type:'string',pattern:'^[a-z_]{1,64}$'},expectedFromLevel:revision }) })
+    api.post<{Body:Omit<ResearchIntent,'action'>}>('/academy/research/'+action,{ ...options,
+      schema:{ ...options.schema,querystring:marketFields({}) } },async (req,reply)=>{
+      const key = req.headers['x-idempotency-key']
+      if (typeof key!=='string' || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(key)) return reply.code(400).send({code:'INVALID_REQUEST'})
+      const result = await academy.act(bearer(req),key,{ ...req.body,action } as ResearchIntent)
+      return reply.header('X-Player-Revision',result.revision).code(result.status).send(result.body)
+    })
+  }
   for (const path of ['/cities/plaza','/cities/:cityId/plaza']) {
     api.get<{ Params:{cityId?:string} }>(path,{ schema:{ params:marketFields({ cityId:id }),querystring:marketFields({}) } },
       async (req,reply)=>{

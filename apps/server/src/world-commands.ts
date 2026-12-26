@@ -1,3 +1,4 @@
+import { lockQueue } from './modules/academy/settlement.ts'
 import { changeGrowth } from './growth.ts'
 import { claimQuest, priorGrant, unlockNext, viewGoldField } from './quests.ts'
 import { changeShelter } from './shelter.ts'
@@ -165,6 +166,7 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
           snapshot: withSnapshot ? await readSnapshot(db, request, player, now) : undefined }
       }
       await acquire()
+      if (growth || quest) await lockQueue(db,request)
       if (growth || quest) await db.query(
         'SELECT city_id FROM cities WHERE world_id=$1 AND player_id=$2 ORDER BY city_id ASC FOR UPDATE',[worldId,playerId])
       const completed = intent.kind !== 'bind' && await settleCityEvents(db, request, player, now, uuid,

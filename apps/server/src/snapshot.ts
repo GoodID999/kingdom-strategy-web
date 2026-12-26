@@ -1,3 +1,4 @@
+import { levels, percent } from './modules/academy/config.ts'
 import { readMarches } from './march-target.ts'
 import { questSnapshot } from './quests.ts'
 import { treatmentOrders, treatments } from './shelter.ts'
@@ -30,6 +31,7 @@ export async function readSnapshot(db: PoolClient, owner: { worldId: string, pla
   const params = [owner.worldId, owner.playerId]
   const sites = await readSites(db, owner, config)
   const economies = await readEconomies(db, owner)
+  const trainingSpeed = percent(await levels(db,owner),'conscription')
   const batches = await trainingQueue(db, owner)
   const heals = await treatments(db, owner)
   const orders = (await treatmentOrders(db, owner, now)).reduce((sum, order) => sum + Number(order.balance), 0)
@@ -73,7 +75,7 @@ export async function readSnapshot(db: PoolClient, owner: { worldId: string, pla
       freeWeekly: plaza?.freeWeekly ?? 0, purchased, nextReset, pricing: config.rules.manpower,
       batches: batches.filter(b => b.cityId === city.id),
       units: config.rules.units.map(({ id, facility, trainMinutes, trainCost, populationCost }) =>
-        ({ id, facility, trainMinutes, trainCost, populationCost, standby: amount(id) })),
+        ({ id, facility, trainMinutes:trainMinutes*100/(100+trainingSpeed), trainCost, populationCost, standby: amount(id) })),
     }
     const economy = economies.get(city.id)
     city.fieldBoosts = economy?.fieldBoosts ?? emptyFieldBoosts()

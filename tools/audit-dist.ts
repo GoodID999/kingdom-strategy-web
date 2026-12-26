@@ -26,7 +26,7 @@ const excluded = ['kingdom-designer-debug-panel','DesignerDebugDrawer','designer
   'batch-handoff.json','audit:phase4','phase4-audit','phase4-browser','phase3-acceptance','phase3-browser',
   'phase4-branches','phase4-evidence','phase4-capacity','phase4-route','phase4-race','phase4-performance',
   'kingdom_audit_','audit_writes','wo-020','wo-021b','playwright-core',
-  'review.html','latest-review','regression-archive','phase5a-audit','audit:phase5a','wo-021-p1','wo-021-p2','wo-021-p3','wo-021-p4','wo-021-p5','visual-review','wo-022','shop-audit','AUDIT_SHOP','wo-023','market-audit','AUDIT_MARKET','market-test-']
+  'review.html','latest-review','regression-archive','phase5a-audit','audit:phase5a','wo-021-p1','wo-021-p2','wo-021-p3','wo-021-p4','wo-021-p5','visual-review','wo-022','shop-audit','AUDIT_SHOP','wo-023','market-audit','AUDIT_MARKET','market-test-','wo-024','academy-audit','AUDIT_ACADEMY','academy-refund-','academy-recover-']
 for (const root of ['apps/server/dist','apps/client/dist']) {
   const entries = await readdir(root,{ recursive:true,withFileTypes:true })
   const files = entries.filter(e=>e.isFile())

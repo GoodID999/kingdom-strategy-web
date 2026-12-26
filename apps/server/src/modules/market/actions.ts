@@ -1,9 +1,10 @@
 import { labels } from './i18n/zh-TW.ts'
 import type { GameClock } from '@kingdom/shared'
 import type { openConnections } from '../../connections.ts'
-import { inTransaction } from '../../database.ts'
+import { lockQueue } from '../academy/settlement.ts'
+import { levels, percent } from '../academy/config.ts'
 import { StaleRevision } from '../../identity.ts'
-import { digest, guarded } from '../../request-lock.ts'
+import { digest, guarded, researchTransaction } from '../../request-lock.ts'
 import { createUuidV7 } from '../../uuid.ts'
 import { publicCity } from '../city/plaza.ts'
 import { wallets } from '../shop/catalog.ts'
@@ -53,7 +54,10 @@ async function buy(tx:Tx, self:Party, parties:Map<string,Party>, order:LockedOrd
   const city = await publicCity(db,worldId,uuid,order.city_id)
   const unitPrice = Number(order.unit_price)
   if (unitPrice!==expectedUnitPrice || city.cityTaxRatePct!==expectedTaxRatePct) throw new MarketError('MARKET_ORDER_EXPIRED')
-  for (const party of parties.values()) await lockStock(tx,party,false)
+  // Preserve the original buy path when no research or accrued taxes need settlement.
+  const current = await lockQueue(db,self,now) ? undefined : await levels(db,self)
+  const settle = !current || percent(current,'taxation')>0 || percent(current,'treasury')>0
+  for (const party of parties.values()) await lockStock(tx,party,party===self && settle)
   await settleArrivedCaravans(tx,self)
   if ((await counts(tx,self,city.cityId)).inTransitCount>=market.caravanMax) throw new MarketError('NO_AVAILABLE_CARAVAN')
   const cost = quote(resourceType,quantity,unitPrice,city.cityTaxRatePct,fee)
@@ -61,7 +65,7 @@ async function buy(tx:Tx, self:Party, parties:Map<string,Party>, order:LockedOrd
   for (const party of parties.values()) funds.set(party.playerId,await wallets(db,party,true))
   const payer = funds.get(playerId)!
   if (payer.amounts.gold<cost.totalPay) throw new MarketError('INSUFFICIENT_GOLD')
-  const etaSeconds = market.eta(city,self)
+  const etaSeconds = market.eta(city,self,percent(current ?? await levels(db,self),'logistics'))
   const caravanId = uuid(), arrivesAtMs = +now+etaSeconds*1000
   const detail = { orderId,caravanId,quantity,resourceType,unitPrice,remainingQty,etaSeconds,arrivesAtMs,
     cityTaxRatePct:city.cityTaxRatePct,listingFeeRatePct:fee,...cost }
@@ -81,7 +85,7 @@ async function buy(tx:Tx, self:Party, parties:Map<string,Party>, order:LockedOrd
 export function createMarket(game:Game, clock:GameClock, schedule?:Schedule) {
   const { pool,redis,connectRedis } = game
   const uuid = createUuidV7(clock)
-  const due = deadlines(pool,clock)
+  const due = deadlines(pool,clock,redis,connectRedis)
   async function viewer(sessionId:string) {
     const { rows:[actor] } = await pool.query<Actor>(`SELECT s.world_id AS "worldId",s.player_id AS "playerId",
       s.session_id AS "sessionId" FROM player_sessions s JOIN players p USING(world_id,player_id)
@@ -94,7 +98,7 @@ export function createMarket(game:Game, clock:GameClock, schedule?:Schedule) {
   async function read(sessionId:string, query:Query, plaza=false) {
     const actor = await viewer(sessionId)
     await due.expire(actor.worldId)
-    return inTransaction(pool,async db=>{
+    return researchTransaction(pool,redis,connectRedis,async db=>{
       const tx = { db,clock,uuid,now:clock.now() }
       const { self } = await lockPlayers(tx,actor)
       const body = await readMarket(tx,self,query,plaza)

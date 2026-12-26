@@ -5,11 +5,11 @@ import type { Pool } from 'pg'
 import { deadlines } from '../modules/market/deadlines.ts'
 import type { Deadline } from '../modules/market/actions.ts'
 
-export function createCaravanQueue(pool:Pool, redis:Redis, clock:GameClock, name='kingdom-market') {
+export function createCaravanQueue(pool:Pool, redis:Redis, clock:GameClock, name='kingdom-market',connect?:()=>Promise<void>) {
   const connection = { ...redis.options,lazyConnect:false,enableOfflineQueue:true,maxRetriesPerRequest:null,
     retryStrategy:(times:number)=>Math.min(2000,100*times),commandTimeout:undefined }
   const queue = new Queue<Deadline>(name,{ connection:{ ...connection,maxRetriesPerRequest:1 } })
-  const due = deadlines(pool,clock)
+  const due = deadlines(pool,clock,redis,connect)
   const worker = new Worker<Deadline>(name,({data})=>data.kind==='arrive'
     ? due.arrive(data) : due.expire(data.worldId,data.orderId),{ connection,concurrency:4 })
   worker.on('error',()=>console.error('Caravan worker unavailable'))

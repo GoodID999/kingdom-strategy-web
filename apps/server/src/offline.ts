@@ -17,9 +17,9 @@ export async function lockProjection(db: PoolClient, viewer: Viewer, clock: Game
   // Projection requests can bridge only a contiguous gap of passive events.
   if (expectedRevision !== undefined && expectedRevision !== player.revision) {
     const { rows: [gap] } = await db.query<{ automatic: number, world: boolean }>(`SELECT count(*)::int AS automatic,
-        bool_or(request_id LIKE 'battle/%' OR request_id LIKE 'market/%') AS world
+        bool_or(request_id LIKE 'battle/%' OR request_id LIKE 'market/%' OR request_id LIKE 'research-complete/%') AS world
       FROM domain_events WHERE world_id=$1 AND player_id=$2 AND committed_revision>$3
-        AND request_id ~ '^(battle|complete|production|deliver|heal|weekly|market/MARKET_(SALE|DELIVERED|EXPIRED))/'`,
+        AND request_id ~ '^(battle|research-complete|complete|production|deliver|heal|weekly|market/MARKET_(SALE|DELIVERED|EXPIRED))/'`,
     [viewer.worldId, viewer.playerId, expectedRevision])
     if (!gap!.world || gap!.automatic !== player.revision - expectedRevision) throw new StaleRevision(player.revision)
   }

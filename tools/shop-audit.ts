@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import { runCase, type Session } from './phase3-browser.ts'
 import { shopCopy as t } from '../apps/client/src/i18n/zh-TW.ts'
 
-const output = '.cache/wo-023/regression-archive'
+const output = '.cache/wo-024/regression-archive'
 async function verifyShop({ page,world,begin,close,capture,record }: Session) {
   await begin()
   await world.shopFunds()

@@ -1,3 +1,4 @@
+import { researchTransaction } from '../../request-lock.ts'
 import type { GameClock } from '@kingdom/shared'
 import { resources } from '@kingdom/shared/config'
 import type { PoolClient } from 'pg'
@@ -97,7 +98,7 @@ export function createShop(game: Game, clock: GameClock) {
       } catch {
         // The PostgreSQL player lock and unique receipt also serialize an unavailable lease.
       }
-      return await inTransaction(pool,async db => {
+      return await researchTransaction(pool,redis,connectRedis,async db => {
         const now = await shopTime(db,clock)
         const context = await playerTimeline(db,actor,uuid,now)
         const player = await lockSession(db,actor,clock)

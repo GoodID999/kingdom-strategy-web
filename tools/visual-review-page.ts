@@ -8,36 +8,36 @@ import { chromium } from 'playwright-core'
 import { checkQuestLayout } from '../tests/quest-layout.ts'
 import { SystemGameClock } from '../apps/server/src/system-game-clock.ts'
 
-const root = resolve('.cache/wo-023')
+const root = resolve('.cache/wo-024')
 const archive = resolve(root,'regression-archive')
 const latest = resolve(root,'latest-review')
 const destination = resolve(root,'review.html')
-const reference = '../../docs/ui-references/p5-ui-2-city-market/'
+const reference = '../../docs/ui-references/p5-ui-3-academy-tech/'
 const pages = [
-  ['plaza','城市廣場','沿用玩家卡、主城資源、訊息與導覽。公告僅顯示伺服器狀態。'],
-  ['market-selected','市集購買','選取掛單後顯示賣家、運時及實付。彩繪資源使用正式圖集。'],
-  ['market-list','上架','輸入數量與單價，手續費及槽位由伺服器提供。'],
-  ['market-queue','運輸與掛單','從廣場運輸捷徑進入，倒數以伺服器時間校正。'],
-  ['market-retryable','交易重試','模擬成交後遺失回覆，主鈕鎖定，重送沿用同一筆交易。'],
-  ['market-empty','空市集','篩選沒有掛單的資源，檢視全部可回到完整表格。'],
-  ['market-shortage','餘額不足','按最大數量，核對實付、餘額與主鈕。'],
-  ['market-load-error','載入失敗','模擬市集讀取中斷，重試後重新載入。'],
-  ['shop-entry','正式商店','直接開啟 WO-022 的單層商店。'],
-  ['market-full','全部掛單','未選取時市集佔滿視窗，依單價排序。'],
-  ['market-own','本人掛單','已託管資源不能自行買回。'],
-  ['market-success','成交','核對一次扣款與商隊名額。'],
-  ['market-arrival','抵達與下架','到期後入庫，撤單只退還未成交量。'],
-].map(([id,title,description],index) => [id!,title!,index<8 ?
-  reference+String(index+1).padStart(2,'0')+'-p5-ui-2-rev2-'+id+'.png' : null,description!] as const)
+  ['default-selected','精耕輪作','對照第二階研發的前置、圖示、效果與實際報價。'],
+  ['researching','研究進行中','校時倒數與佇列進度。取消前檢查同一節點的綠框。'],
+  ['shortage-locked','前置未滿足','鎖定節點保留原圖示，單鎖角標。紅叉與灰線對應未達條件。'],
+  ['max-level','已滿級','金色王冠單一徽章，無消耗與操作鈕。'],
+  ['retryable','交易重試','模擬提交後逾時，重試沿用原鍵，確認單次扣款。'],
+  ['load-error','載入失敗','模擬無法解析的讀取回覆。只保留短句和重試入口。'],
+  ['shortcut','快捷入口','從內城既有研究快捷鈕開啟，自動選擇第一項可研究科技。'],
+  ['military','軍事','檢視部隊攻擊、生命與訓練科技。'],
+  ['defense','城防','檢視駐防科技的前置連線。'],
+  ['building','神學院入口','點擊內城神學院，重開自動聚焦進行中的科技。'],
+  ['cancelled','取消研究','退回實扣資源的一半，佇列恢復閒置。'],
+  ['shortage','資源不足','實際餘額不足，紅字價格與灰化按鈕。'],
+  ['completed','研究完工','倒數歸零後取得已提升的科技與主城資源。'],
+].map(([id,title,description],index) => [id!,title!,index<6 ?
+  reference+String(index+1).padStart(2,'0')+'-p5-ui-3-rev2-'+id+'.png' : null,description!] as const)
 const commit = execFileSync('git',['rev-parse','--short','HEAD'],{encoding:'utf8'}).trim()
 const dirty = execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).length > 0
 const date = new SystemGameClock().now()
 const stamp = [date.getFullYear(),date.getMonth()+1,date.getDate(),date.getHours(),date.getMinutes(),date.getSeconds()]
   .map(n=>String(n).padStart(2,'0'))
 const timestamp = stamp.slice(0,3).join('-')+' '+stamp.slice(3).join(':')
-const order = 'WO-023 城市廣場與市場交易實機視覺審查看板'
+const order = 'WO-024 神學院科技研究實機視覺審查看板'
 const logs = readdirSync(archive,{recursive:true,encoding:'utf8'}).filter(name=>basename(name)==='case.json')
-assert.equal(logs.length,27)
+assert.equal(logs.length,28)
 let layouts = 0
 let screenshots = 0
 for (const log of logs) {
@@ -55,7 +55,7 @@ for (const log of logs) {
   }
   assert.deepEqual(new Set(readdirSync(folder).filter(f=>f.endsWith('.png'))),captures,log)
   screenshots+=captures.size
-  for (const e of events) if (e.step==='market-layout' || e.step==='shop-layout') {
+  for (const e of events) if (e.step==='academy-layout' || e.step==='market-layout' || e.step==='shop-layout') {
     assert.deepEqual([e.shift,e.overlap,e.overflow,e.short,e.leak],[false,[],[],[],false],log+' / '+e.screen)
     layouts++
   }
@@ -78,7 +78,7 @@ function picture(src:string, label:string) {
 const cards = pages.map(([id,title,reference,description],i) => {
   const number = String(i+1).padStart(2,'0')
   const file = number+'-'+id+'.png'
-  copyFileSync(resolve(archive,'market',id+'.png'),resolve(latest,file))
+  copyFileSync(resolve(archive,'academy',id+'.png'),resolve(latest,file))
   const compare = reference ? '<button class="compare" aria-pressed="false">右圖疊加 50% 原圖</button>' : ''
   return `<article id="p${number}"><h2><em>${number}</em> ${title} ${reference?'':'<small>新畫面</small>'}</h2>
     <p>${description} ${compare}</p><div class="pair">
@@ -158,7 +158,7 @@ writeFileSync(destination,html)
     assert.deepEqual(await button.locator('img').evaluate((img:HTMLImageElement)=>[img.naturalWidth,img.naturalHeight]),[1440,810])
   }
   const controls = page.locator('.compare')
-  assert.equal(await controls.count(),8)
+  assert.equal(await controls.count(),6)
   for (const control of await controls.all()) {
     await control.click()
     const overlay = page.locator('.shot img.overlay')

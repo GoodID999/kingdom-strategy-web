@@ -1,3 +1,4 @@
+import { createResearchQueue } from './workers/research.ts'
 import { createApp } from './app.ts'
 import { createMarchService } from './marches.ts'
 import { createWorldQueue } from './world-queue.ts'
@@ -11,8 +12,9 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) throw new RangeError('I
 const clock = new SystemGameClock()
 const connections = openConnections(process.env)
 const { pool, redis, connectRedis } = connections.game
-const caravans = createCaravanQueue(pool,redis,clock)
-const app = createApp(clock, connections, process.env.WORLD_TIMEZONE, worldPolicy(process.env),undefined,caravans.schedule)
+const research = createResearchQueue(connections.game,clock)
+const caravans = createCaravanQueue(pool,redis,clock,undefined,connectRedis)
+const app = createApp(clock, connections, process.env.WORLD_TIMEZONE, worldPolicy(process.env),undefined,caravans.schedule,research.schedule)
 const service = createMarchService(pool, redis, clock, connectRedis)
 const jobs = createWorldQueue(redis,service)
 
@@ -22,7 +24,7 @@ let stopping = false
 let running: Promise<void> | undefined
 async function pollDeadlines() {
   try {
-    await Promise.all([jobs.wake(),caravans.wake()])
+    await Promise.all([jobs.wake(),caravans.wake(),research.wake()])
   } catch {
     console.error('World wake failed. Pending deadlines will be retried.')
   }
@@ -35,7 +37,7 @@ app.addHook('preClose', async () => {
   stopping = true
   clearTimeout(timer)
   await running
-  await Promise.all([jobs.close(),caravans.close()])
+  await Promise.all([jobs.close(),caravans.close(),research.close()])
 })
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.once(signal, () => { void app.close() })

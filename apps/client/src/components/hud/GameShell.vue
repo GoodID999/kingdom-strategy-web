@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import KsShopModal from '../modals/KsShopModal.vue'
-import type { MarketApi, ShopApi, WorldReader } from '../../api/game-client'
+import KsAcademyTechModal from '../academy/KsAcademyTechModal.vue'
+import type { AcademyApi, MarketApi, ShopApi, WorldReader } from '../../api/game-client'
 import CityPlaza from '../../views/city/CityPlaza.vue'
 import KsMarketModal from '../market/KsMarketModal.vue'
 import BattleReportModal from '../modals/BattleReportModal.vue'
@@ -61,6 +62,7 @@ const props = defineProps<{
   reader?: WorldReader
   shop?: ShopApi
   market?: MarketApi
+  academy?: AcademyApi
   marches?: MarchState[]
   feedback?: string[]
   timezone?: string
@@ -87,7 +89,8 @@ const militaryUnit = ref<UnitId>()
 function inspect(id: string) {
   const plot = props.city.sites?.find(s => s.slotId === id)
   const unit = props.city.military?.units.find(u => u.facility === plot?.type)
-  if (plot?.current && unit) militaryUnit.value = unit.id
+  if (plot?.current && plot.type==='seminary' && props.city.isCapital) openDestination('research')
+  else if (plot?.current && unit) militaryUnit.value = unit.id
   else slot.value = id
 }
 function upgradeFacility(id: string) {
@@ -196,6 +199,18 @@ const mapCanvas = useTemplateRef<InstanceType<typeof WorldMapCanvas>>('mapCanvas
 const current = computed(() => props.quests?.find(q => q.status === 'active' || q.status === 'claimable'))
 const recruitFirst = ref(false)
 const capital = computed(() => props.cities.find(c => c.isCapital) ?? props.city)
+const researchEnd = ref<number>()
+watch(()=>props.now,now=>{
+  if (!researchEnd.value || now<researchEnd.value || props.pending || document.hidden ||
+      modalOpen.value && destination.value==='research') return
+  researchEnd.value = undefined
+  emit('refreshStock')
+})
+function manageAcademy() {
+  modalOpen.value = false
+  enterCastle(capital.value.id)
+  slot.value = capital.value.sites?.find(s=>s.type==='seminary')?.slotId
+}
 const guidedSite = computed(() => {
   const city = capital.value
   const goal = current.value?.objective
@@ -376,6 +391,8 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
       @close="slot = undefined" @select="slot = $event" @cancelled="cancelled" />
     <KsMarketModal v-if="marketTab && market" :api="market" :initial="marketTab" :now="now" :wake="wake"
       @sync="emit('purchased',$event)" @close="marketTab=undefined" @error="emit('error',$event)" />
+    <KsAcademyTechModal v-else-if="modalOpen && destination==='research'" :api="academy" :wake="wake"
+      @close="modalOpen=false" @sync="emit('purchased',$event)" @deadline="researchEnd=$event" @manage="manageAcademy" />
     <KsShopModal v-else-if="modalOpen && destination === 'shop'" :api="shop" :wallet="wallet"
       @purchased="emit('purchased',$event)" @close="modalOpen=false" @error="emit('error',$event)" />
     <QuestModal v-else-if="modalOpen && destination === 'quests' && quests" :quests="quests" :busy="busy" :locked="locked"

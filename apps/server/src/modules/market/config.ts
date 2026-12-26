@@ -7,9 +7,10 @@ export const market = {
     wood:{ min:1,base:3,max:30 },stone:{ min:1,base:4,max:40 },
     iron:{ min:1,base:5,max:50 },food:{ min:1,base:2,max:20 },
   } satisfies Overview['prices'],
-  eta(city:City, capital:{ x:number|null,y:number|null }) {
+  eta(city:City, capital:{ x:number|null,y:number|null },speed=0) {
     if (capital.x===null || capital.y===null) throw new MarketError('CITY_HIBERNATED')
-    return 60+15*Math.ceil(Math.hypot(city.coordX-capital.x,city.coordY-capital.y))
+    const seconds = 60+15*Math.ceil(Math.hypot(city.coordX-capital.x,city.coordY-capital.y))
+    return Math.ceil(seconds*100/(100+speed))
   },
 }
 export function quote(resource:Resource, quantity:number, price:number, taxPct:number, feePct:number) {

@@ -11,6 +11,38 @@ export function digest(value: unknown) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex')
 }
 
+// World work may settle multiple lords in one transaction. The player row serializes
+// SQL through COMMIT. Release leases before unlocking that row so a waiter never
+// observes a previous transaction's lease after acquiring the row.
+const leases = new WeakMap<PoolClient,(key:string,token:string)=>Promise<void>>()
+export async function researchLease(db:PoolClient,owner:Pick<PlayerRequest,'worldId'|'playerId'>,token:string) {
+  const take = leases.get(db)
+  if (!take) throw new Error('Missing research transaction')
+  await take('kingdom:research:'+digest([owner.worldId,owner.playerId]),token)
+}
+
+export function researchTransaction<T>(pool:Pool,redis:Redis,connect:(()=>Promise<void>)|undefined,
+  work:(db:PoolClient)=>Promise<T>) {
+  return inTransaction(pool,async db=>{
+    const held = new Map<string,string>()
+    leases.set(db,async (key,token)=>{
+      if (held.has(key)) return
+      await connect?.()
+      if (await redis.set(key,token,'PX',30000,'NX')!=='OK') throw new Error('Research busy')
+      held.set(key,token)
+    })
+    try {
+      return await work(db)
+    } finally {
+      leases.delete(db)
+      for (const [key,token] of held) {
+        await redis.eval("if redis.call('get',KEYS[1]) == ARGV[1] then return redis.call('del',KEYS[1]) end",1,key,token)
+          .catch(()=>console.warn('Research lease release failed'))
+      }
+    }
+  })
+}
+
 export async function guarded<T>(
   pool: Pool, redis: Redis, key: string, token: string,
   connectRedis: (() => Promise<void>) | undefined,
@@ -18,7 +50,7 @@ export async function guarded<T>(
 ) {
   let acquired = false
   try {
-    return await inTransaction(pool, db => work(db, async () => {
+    return await researchTransaction(pool,redis,connectRedis, db => work(db, async () => {
       if (acquired) return
       await connectRedis?.()
       acquired = await redis.set(key, token, 'PX', 30_000, 'NX') === 'OK'

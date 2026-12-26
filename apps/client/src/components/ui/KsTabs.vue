@@ -51,7 +51,7 @@ function navigate(event: KeyboardEvent, index: number) {
           <span class="ks-spinner" aria-hidden="true" />
           <span class="ks-visually-hidden">{{ t.ui.states.submitting }}</span>
         </template>
-        {{ item.label }}
+        <slot name="icon" :id="item.id" />{{ item.label }}
         <span v-if="item.badge !== undefined && item.badge > 0" class="ks-tabs__badge ks-numeric">{{ formatCompactNumber(item.badge) }}</span>
       </button>
     </div>

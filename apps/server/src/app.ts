@@ -1,3 +1,4 @@
+import type { ScheduleResearch } from './modules/academy/actions.ts'
 import Fastify from 'fastify'
 import { DEFAULT_WORLD_TIMEZONE, type GameClock, type HealthResponse } from '@kingdom/shared'
 import { resetSchedule } from './game-time.ts'
@@ -25,14 +26,14 @@ export function createApp(
   timezone = DEFAULT_WORLD_TIMEZONE,
   policy = worldPolicy(),
   draw?: (max: number) => number,
-  schedule?: Schedule,
+  schedule?: Schedule, research?: ScheduleResearch,
 ) {
   new Intl.DateTimeFormat('en', { timeZone: timezone })
   const app = Fastify({ genReqId: createUuidV7(clock), requestIdHeader: false,
     ajv: { customOptions: { coerceTypes: false, removeAdditional: false } } })
   app.addHook('onClose', connections.close)
   const game = connections.game
-  if (game) app.register(async api => registerGameApi(api, game, clock, policy, draw, schedule), { prefix: '/api' })
+  if (game) app.register(async api => registerGameApi(api, game, clock, policy, draw, schedule, research), { prefix: '/api' })
   app.get<{ Querystring: { since: string } }>('/health/time', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')
     const since = request.query.since

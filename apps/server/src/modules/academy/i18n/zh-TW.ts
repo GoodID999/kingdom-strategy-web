@@ -1,0 +1,23 @@
+export const seminary = '神學院'
+export const labels = {
+  taxation:['稅收整備','金幣稅收'],
+  farming:['基礎農耕','糧食產量'],
+  mining:['採石採礦','石材與鐵礦產量'],
+  logistics:['商隊整備','商隊與行軍速度'],
+  irrigation:['精耕輪作','糧食產量'],
+  sawmill:['木材精煉','木材產量'],
+  treasury:['王室財政','金幣稅收'],
+  metallurgy:['冶金鍛造','鐵礦產量'],
+  infantry_drill:['步兵操練','步兵攻擊'],
+  archery_mastery:['弓術精通','弓兵攻擊'],
+  cavalry_charge:['騎兵衝鋒','騎兵攻擊'],
+  tactics:['協同戰術','全軍攻擊'],
+  conscription:['徵兵制度','練兵速度'],
+  conditioning:['體能鍛鍊','全軍生命'],
+  masonry:['築壘工藝','駐防步兵防禦'],
+  watchtower:['瞭望塔','駐防弓兵防禦'],
+  palisade:['拒馬陣','駐防抗騎兵'],
+  fortification:['要塞工事','駐防全軍防禦'],
+  mantlet:['大型盾車','駐防抗弓兵'],
+  stronghold:['堅壁固守','駐防全軍生命'],
+} as const

@@ -1,3 +1,4 @@
+import { levels, percent, type Levels } from './modules/academy/config.ts'
 import { resources, type BuildingType } from '@kingdom/shared/config'
 import type { Formation } from '@kingdom/shared'
 import type { PoolClient } from 'pg'
@@ -8,7 +9,7 @@ type Building = { type: BuildingType, level: number }
 type Unit = { id: string, count: string, status: Formation['status'] | null, crossMap: boolean }
 type Owner = { worldId: string, playerId: string }
 
-function economy(buildings: Building[], troops: Unit[], fieldBoosts = emptyFieldBoosts()) {
+function economy(buildings: Building[], troops: Unit[], fieldBoosts = emptyFieldBoosts(), tech:Levels=new Map()) {
   const hourly = { wood: 0, stone: 0, iron: 0, food: 0 }
   const capacity = { ...hourly }
   let populationCap = 0
@@ -21,9 +22,12 @@ function economy(buildings: Building[], troops: Unit[], fieldBoosts = emptyField
     }
   }
   // Apply the capped percentage to the completed base once, before subtracting upkeep.
+  const mining = percent(tech,'mining')
+  const bonus = { wood:percent(tech,'sawmill'),stone:mining,iron:mining+percent(tech,'metallurgy'),
+    food:percent(tech,'farming')+percent(tech,'irrigation') }
   const hundredths = { ...hourly }
   for (const key of resources) {
-    hundredths[key] *= 100 + fieldBoosts.percent[key]
+    hundredths[key] *= 100 + fieldBoosts.percent[key] + bonus[key]
     hourly[key] = hundredths[key] / 100
   }
   const food = activeConfig.rules.food
@@ -58,9 +62,10 @@ export async function readEconomies(db: PoolClient, owner: Owner, cityId?: strin
                     (t.status='battling' AND p.formation_id IS NOT NULL))))) AS troops
        FROM cities c WHERE c.world_id=$1 AND c.player_id=$2 AND ($3::uuid IS NULL OR c.city_id=$3)`,
     [owner.worldId, owner.playerId, cityId ?? null])
+  const tech = await levels(db,owner)
   const boosts = await readFieldBoosts(db, owner, cityId)
   return new Map(rows.filter(row => row.buildings || cityId).map(row => [row.city_id, {
-    ...economy(row.buildings ?? [], row.troops ?? [], boosts.get(row.city_id)), debt: BigInt(row.debt),
+    ...economy(row.buildings ?? [], row.troops ?? [], boosts.get(row.city_id), tech), debt: BigInt(row.debt),
   }]))
 }
 

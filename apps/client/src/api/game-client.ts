@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import type { BattleReportPayload } from '@kingdom/shared/combat'
 import type { GrowthAction, FieldAction, FieldDetail, BuildingAction, ShelterAction, QuestAction, MilitaryAction, HeroAction, FormationAction, PlayerSnapshot, WorldCell, WorldConfig } from '@kingdom/shared'
+import type { Academy, ResearchIntent } from '../../../server/src/modules/academy/contract'
 import type { Intent, Overview, Plaza, Resource, Sort } from '../../../server/src/modules/market/contract'
 import type { Catalog, Purchase, QueueCapacity, ShopReceipt } from '../../../server/src/modules/shop/contract'
 import type { LocalStep } from '../designer-panel'
@@ -15,6 +16,7 @@ export interface ReportEntry {
   won: boolean, isRead: boolean, perspective: 'attacker' | 'defender'
 }
 type Inbox = { reports: ReportEntry[], nextCursor: string | null }
+export type AcademyApi = ReturnType<typeof createGameClient>['academy']
 export type MarketApi = ReturnType<typeof createGameClient>['market']
 export type ShopApi = ReturnType<typeof createGameClient>['shop']
 export type WorldReader = Pick<ReturnType<typeof createGameClient>, 'field' | 'reports' | 'report' | 'prepareRead'>
@@ -338,7 +340,7 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
         configVersion:result.snapshot.configVersion }
     },
   }
-  async function marketRequest<T>(path:string,signal:AbortSignal,order?:{ key:string,fields:object }) {
+  async function revisionRequest<T>(path:string,signal:AbortSignal,order?:{ key:string,fields:object }) {
     if (!session) throw new GameError('INVALID_SESSION')
     const response = await send('/api/'+path,{
       method:order ? 'POST':'GET',cache:'no-store',mode:'same-origin',redirect:'error',signal,
@@ -360,16 +362,16 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
     return { data:value as T,revision }
   }
   const market = {
-    plaza:(signal:AbortSignal)=>marketRequest<Plaza>('cities/plaza',signal),
-    overview:(signal:AbortSignal,sort:Sort,resource?:Resource)=>marketRequest<Overview>(
+    plaza:(signal:AbortSignal)=>revisionRequest<Plaza>('cities/plaza',signal),
+    overview:(signal:AbortSignal,sort:Sort,resource?:Resource)=>revisionRequest<Overview>(
       'market/overview?sort='+sort+(resource ? '&resourceType='+resource : ''),signal),
     submit(intent:Intent,key:string,signal:AbortSignal) {
       const { action,...fields } = intent
       if ('orderId' in fields) {
         const { orderId,...payload } = fields
-        return marketRequest('market/orders/'+orderId+'/'+action,signal,{ key,fields:payload })
+        return revisionRequest('market/orders/'+orderId+'/'+action,signal,{ key,fields:payload })
       }
-      return marketRequest('market/orders',signal,{ key,fields })
+      return revisionRequest('market/orders',signal,{ key,fields })
     },
     async sync(signal:AbortSignal) {
       const result = await post<Check>('session/check',{},signal)
@@ -377,7 +379,14 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
         configVersion:result.snapshot.configVersion }
     },
   }
-  return { sync, prepare, localControl, prepareRead, shop, market,
+  const academy = {
+    read:(signal:AbortSignal)=>revisionRequest<Academy>('academy/tech',signal),
+    submit({action,...fields}:ResearchIntent,key:string,signal:AbortSignal) {
+      return revisionRequest('academy/research/'+action,signal,{key,fields})
+    },
+    sync:market.sync,
+  }
+  return { sync, prepare, localControl, prepareRead, shop, market, academy,
     field: (id: string, signal: AbortSignal) => get<FieldDetail>('world/fields/' + id, signal),
     reports: (cursor: string | null, signal: AbortSignal) => get<Inbox>('reports?limit=20' +
       (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), signal),

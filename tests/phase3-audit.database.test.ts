@@ -50,6 +50,8 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
   const subjectHash = uuid()
   const city = 'cities/:cityId/'
   const matrix: Record<string, object> = {
+    'academy/research/start':{ techKey:'farming',expectedFromLevel:0 },
+    'academy/research/cancel':{},
     'market/orders':{ resourceType:'wood',quantity:1,unitPrice:3 },
     'market/orders/:orderId/buy':{ quantity:1,expectedUnitPrice:3,expectedTaxRatePct:5 },
     'market/orders/:orderId/cancel':{},
@@ -74,13 +76,14 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
     'world/aoi': { x: 0, y: 0, width: 1, height: 1 },
   }
   expect(routes.sort()).toEqual(Object.keys(matrix).map(p => 'POST /api/'+p).sort())
-  expect(routes).toHaveLength(39)
+  expect(routes).toHaveLength(41)
   for (const [route, fields] of Object.entries(matrix)) {
     const guest = route === 'guests', worker = route === 'internal/cities/hibernate', bind = route === 'guests/bind'
     const requestId = uuid(), expectedRevision = guest ? 0 : 1
     const owner = { worldId, playerId, requestId, expectedRevision }
     const shop = route==='shop/purchase'
-    const market = route.startsWith('market/')
+    const academy = route.startsWith('academy/')
+    const market = route.startsWith('market/') || academy
     const payload = market ? { ...fields,expectedRevision } : shop ? fields : { ...owner, ...(guest && { playerId: undefined }), ...fields }
     const path = route.replace(':orderId',uuid()).replace(':cityId',f.cityId).replace(':formationId',uuid()).replace(':questId','B01')
       .replace(':reportId',uuid()).replace(':battleId',uuid()).replace(':heroId',uuid()).replace(':targetId',uuid())
@@ -103,7 +106,12 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
           {playerId:other.playerId},{worldId:uuid()},{quantity:'1'},{sellerNet:1}]) await check(400,change,sessionId,requestId)
         await check(401,{},'',requestId)
         await check(401,{},uuid(),requestId)
-        if (route==='market/orders') {
+        if (academy) {
+          for (const change of [{ costs:[] },{durationSeconds:0},{toLevel:5},{queueId:uuid()}])
+            await check(400,change,sessionId,requestId)
+          if (route.endsWith('start')) await check(409,{expectedRevision:0},sessionId,uuid(),'STALE_REVISION')
+          await lease('kingdom:research:'+digest([worldId,playerId]),()=>check(409,{},sessionId,requestId,'IDEMPOTENT_UNKNOWN'))
+        } else if (route==='market/orders') {
           await check(409,{expectedRevision:0},sessionId,requestId,'STALE_REVISION')
           await lease('kingdom:market:'+digest([worldId,playerId,requestId]),()=>check(409,{},sessionId,requestId,'IDEMPOTENT_UNKNOWN'))
         } else await check(409,{},sessionId,requestId)

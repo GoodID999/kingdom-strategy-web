@@ -1,6 +1,7 @@
 import type { GameClock } from '@kingdom/shared'
 import type { Pool } from 'pg'
-import { inTransaction } from '../../database.ts'
+import type { Redis } from 'ioredis'
+import { researchTransaction } from '../../request-lock.ts'
 import { createUuidV7 } from '../../uuid.ts'
 import type { Resource } from './contract.ts'
 import { lockPlayers, lockStock, post, type Owner, type Party, type Tx } from './ledger.ts'
@@ -47,9 +48,9 @@ export async function settleArrivedCaravans(tx:Tx, buyer:Party) {
   return rows.length
 }
 
-export function deadlines(pool:Pool, clock:GameClock) {
+export function deadlines(pool:Pool, clock:GameClock,redis:Redis,connect?:()=>Promise<void>) {
   const uuid = createUuidV7(clock)
-  const arrive = (owner:Owner) => inTransaction(pool,async db=>{
+  const arrive = (owner:Owner) => researchTransaction(pool,redis,connect,async db=>{
     const tx = { db,clock,uuid,now:clock.now() }
     const { self } = await lockPlayers(tx,owner)
     return settleArrivedCaravans(tx,self)
@@ -58,7 +59,7 @@ export function deadlines(pool:Pool, clock:GameClock) {
   async function expire(worldId:string, orderId?:string) {
     let count = 0
     do {
-      const changed = await inTransaction(pool,async db=>{
+      const changed = await researchTransaction(pool,redis,connect,async db=>{
         const tx = { db,clock,uuid,now:clock.now() }
         const { rows:[order] } = await db.query<LockedOrder>(`SELECT * FROM market_orders
           WHERE world_id=$1 AND status='active' AND expires_at<=$2 AND ($3::uuid IS NULL OR order_id=$3)

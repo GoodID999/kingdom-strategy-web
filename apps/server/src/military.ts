@@ -1,3 +1,4 @@
+import { levels, percent } from './modules/academy/config.ts'
 import type { PoolClient } from 'pg'
 import { manpowerPrice, trainingLimit, type MilitaryAction, type TrainingBatch } from '@kingdom/shared'
 import { resources } from '@kingdom/shared/config'
@@ -108,7 +109,8 @@ export async function changeMilitary(db: PoolClient, owner: Owner, origin: strin
   changes.push({ assetId: stock.id, delta: -manpowerCost })
   const { lines } = await prepareLines(db, owner, changes, uuid, now)
   const tail = jobs.at(-1)
-  const durationMs = unit.trainMinutes * quantity * 60_000
+  const speed = percent(await levels(db,owner),'conscription')
+  const durationMs = Math.ceil(unit.trainMinutes * quantity * 60_000 * 100 / (100+speed))
   const { startedAt, endsAt } = startJob({ now: () => tail ? new Date(tail.finishesAt) : now }, durationMs)
   const terms = { unitId: unit.id, facility: unit.facility, quantity, cost, manpowerCost, durationMs,
     startsAt: startedAt.toISOString(), finishesAt: endsAt.toISOString() }

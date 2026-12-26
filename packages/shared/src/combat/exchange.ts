@@ -53,9 +53,14 @@ function lines(state: BattleSession, side: Side) {
       const [offense, protection, mastery] = category !== 'scout'
         ? families[category] : ['','','']
       const general = bonus.percent('command') + bonus.percent(mastery)
-      const attack = (unit.attack * (1 + (general + bonus.percent(offense)) / 100) + bonus.attack / soldiers) * supply
+      const tech = team.technology
+      const drill = category==='infantry' || category==='archer' || category==='cavalry' ? tech?.[category] ?? 0 : 0
+      const guard = category==='infantry' ? tech?.footGuard ?? 0 : category==='archer' ? tech?.bowGuard ?? 0 : 0
+      const resistance = (incoming:keyof typeof defenses)=>incoming==='cavalry' ? tech?.vsCavalry ?? 0
+        : incoming==='archer' ? tech?.vsArcher ?? 0 : 0
+      const attack = (unit.attack * (1 + (general + bonus.percent(offense) + drill + (tech?.attack ?? 0)) / 100) + bonus.attack / soldiers) * supply
       const defense = (incoming: keyof typeof defenses) =>
-        (unit[defenses[incoming]] * (1 + (general + bonus.percent(protection)) / 100) + bonus.defense / soldiers) * supply
+        (unit[defenses[incoming]] * (1 + (general + bonus.percent(protection) + guard + (tech?.defense ?? 0) + resistance(incoming)) / 100) + bonus.defense / soldiers) * supply
       if (state.config.growth && team.participantType === 'player') {
         team.powerTrace ??= []
         team.powerTrace.push({ segment: state.segment, shortage: team.shortage, unitId: troop.unitId,
@@ -133,8 +138,8 @@ export function exchange(state: BattleSession) {
       const dp = scale ? (defensePower / scale) ** c.q : 0
       const rate = (enemy: number, min: number, max: number) =>
         Math.max(min, Math.min(max, c.theta * enemy / (ap + dp || 1)))
-      const attackerDamage = aCount * rate(dp, c.attackerMin, c.attackerMax)
-      const defenderDamage = dCount * rate(ap, c.defenderMin, c.defenderMax)
+      const attackerDamage = aCount * rate(dp, c.attackerMin, c.attackerMax) / (1+(a.team.technology?.health ?? 0)/100)
+      const defenderDamage = dCount * rate(ap, c.defenderMin, c.defenderMax) / (1+(d.team.technology?.health ?? 0)/100)
       accrue(a, d, attackerDamage)
       accrue(d, a, defenderDamage)
       state.replayEvents.push({ type: 'damage', segment: state.segment, attacker: a.team.teamId,

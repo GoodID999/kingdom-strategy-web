@@ -67,9 +67,16 @@ it('binds both daily quest grades to Version C rarity tokens and uses tabular re
   expect(await readFile('apps/client/src/i18n/zh-TW.ts','utf8')).not.toMatch(/台北時間|UTC\+8|台灣時間|有效(?:攻擊|防禦|內政)/)
 })
 
-it('locks the WO-019 reference directory to 136 original images plus eight shop and eight market screenshots and their recorded digests', async () => {
+it('locks the WO-019 reference directory to 136 original images plus eight shop, eight market and six academy screenshots and their recorded digests', async () => {
   const root = 'docs/ui-references'
-  const market = new Map([
+  const approvedFiles = new Map([
+    ['p5-ui-3-academy-tech/01-p5-ui-3-rev2-default-selected.png','b66fd723df18720d8a8593af4451bc3ee290b4fe5ca0c26e686a1d5ed4506446'],
+    ['p5-ui-3-academy-tech/02-p5-ui-3-rev2-researching.png','6d3e7d3985ac2d579c1a77b275e73f4f4aaad4177d3a3e21dba636db27f75e5e'],
+    ['p5-ui-3-academy-tech/03-p5-ui-3-rev2-shortage-locked.png','b88d20325a0d66e86bbd8348de27a915f460333317ddad7f9af16fce4f4c6ce2'],
+    ['p5-ui-3-academy-tech/04-p5-ui-3-rev2-max-level.png','001bab3967b05fae4f66bdefafbf0b69c5793b8e85240390187c0e8b92b7f87a'],
+    ['p5-ui-3-academy-tech/05-p5-ui-3-rev2-retryable.png','9d076d0ebab1d482eb1fed8773c11f059710b4e0d0e1cf026923c62c2ddd0810'],
+    ['p5-ui-3-academy-tech/06-p5-ui-3-rev2-load-error.png','fc821983474b618e423d727d2f35f699461dd82486d260177824351a6b837792'],
+    ['p5-ui-3-academy-tech/UX_CONTRACT.md','7535da35bded2ad6f0f04c42142ffce8d485cd72e45b7665009a48d3ea33b0ae'],
     ['p5-ui-2-city-market/01-p5-ui-2-rev2-plaza.png','dfb7498d33ea802a3afb6c3e44f585d9e0dfccc96519a1bddc1ab154dc736d5d'],
     ['p5-ui-2-city-market/02-p5-ui-2-rev2-market-selected.png','30cc39d18932261469cbf1962a1f0cdfe9db80c29b9c4218590be2eaa8a805c3'],
     ['p5-ui-2-city-market/03-p5-ui-2-rev2-market-list.png','ff47eacda33809c87246dc46cd8a2f16375f7b48b7b770a993364097df14ff08'],
@@ -81,7 +88,7 @@ it('locks the WO-019 reference directory to 136 original images plus eight shop 
     ['p5-ui-2-city-market/UX_CONTRACT.md','a695067da3636c284548225b5a5d9142142034eb95f19184480a7c2aecb5f12c'],
   ])
   const expected = [
-    ...market.keys(),
+    ...approvedFiles.keys(),
     'README.md',
     'p5-ui-1-shop/01-p5-ui-1-rev3-gold-swipe.png',
     'p5-ui-1-shop/02-p5-ui-1-rev3-gold-overlay.png',
@@ -221,7 +228,7 @@ it('locks the WO-019 reference directory to 136 original images plus eight shop 
     'scenes/field-stages.png', 'scenes/gold-stages.png',
   ]
   const entries = await readdir(root, { recursive: true, withFileTypes: true })
-  expect(entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort()).toEqual(['hud', 'modals', 'p5-ui-1-shop', 'p5-ui-2-city-market', 'scenes'])
+  expect(entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort()).toEqual(['hud', 'modals', 'p5-ui-1-shop', 'p5-ui-2-city-market', 'p5-ui-3-academy-tech', 'scenes'])
   const files = entries.filter(entry => !entry.isDirectory())
   expect(files.every(file => file.isFile())).toBe(true)
   expect(files.map(file => [file.parentPath.replaceAll('\\', '/').slice(root.length + 1), file.name].filter(Boolean).join('/')).sort())
@@ -248,16 +255,19 @@ it('locks the WO-019 reference directory to 136 original images plus eight shop 
   expect(createHash('sha256').update(shop.join('\n')).digest('hex')).toBe('a7c80e686a43472d170d0640abb12a100ee830f706f54fe52b9b69f7b687c42b')
   const contract = await readFile(join(root,'p5-ui-1-shop/UX_CONTRACT.md'),'utf8')
   expect(createHash('sha256').update(contract.replaceAll('\r\n','\n')).digest('hex')).toBe('17caedda6fdf4632e33d78211403685e92e6eb3e7fb13d2163f74da70be8df15')
-  expect(expected.filter(file=>!file.endsWith('.md'))).toHaveLength(152)
+  expect(expected.filter(file=>!file.endsWith('.md'))).toHaveLength(158)
+  const academy = 'p5-ui-3-academy-tech/UX_CONTRACT.md'
+  const contractBytes = (await readFile(join(root,academy),'utf8')).replaceAll('\r\n','\n')
+  expect(createHash('sha256').update(contractBytes).digest('hex')).toBe(approvedFiles.get(academy))
   const citySpec = 'p5-ui-2-city-market/UX_CONTRACT.md'
   const spec = await readFile(join(root,citySpec),'utf8')
-  expect(createHash('sha256').update(spec.replaceAll('\r\n','\n')).digest('hex')).toBe(market.get(citySpec))
+  expect(createHash('sha256').update(spec.replaceAll('\r\n','\n')).digest('hex')).toBe(approvedFiles.get(citySpec))
   for (const file of expected.filter(path => !path.endsWith('.md'))) {
     const bytes = await readFile(join(root, file))
     if (file.endsWith('.svg')) expect(bytes.toString('utf8')).toContain('<svg')
     else expect(bytes.subarray(0, 8).toString('hex'), file).toBe('89504e470d0a1a0a')
     const digest = createHash('sha256').update(bytes).digest('hex')
-    if (market.has(file)) expect(digest,file).toBe(market.get(file))
+    if (approvedFiles.has(file)) expect(digest,file).toBe(approvedFiles.get(file))
     else expect(rows.find(line => line.includes('(' + file + ')')), file).toContain(digest)
   }
 })

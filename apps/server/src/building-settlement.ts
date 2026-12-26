@@ -1,3 +1,4 @@
+import { lockQueue, settleCompletedResearch, taxes } from './modules/academy/settlement.ts'
 import { healTroops, treatments } from './shelter.ts'
 import { deliver, trainingQueue, weeklyDeadlines, weeklyGrant } from './military.ts'
 import type { PoolClient } from 'pg'
@@ -35,6 +36,7 @@ async function finish(db: PoolClient, owner: Owner, origin: string, job: Buildin
 // Internal request keys contain '/' which is outside the client request alphabet.
 export async function settleCityEvents(db: PoolClient, owner: Owner, player: Player, now: Date,
   uuid: () => string, mode: 'view' | 'map' | 'catchUp' | { cityId: string }, acquire?: () => Promise<void>) {
+  const research = await lockQueue(db,owner,now)
   const builds = await activeBuilds(db, owner, now)
   const batches = (await trainingQueue(db, owner)).filter(b => Date.parse(b.finishesAt) <= now.getTime())
   const heals = await treatments(db, owner, now)
@@ -48,27 +50,27 @@ export async function settleCityEvents(db: PoolClient, owner: Owner, player: Pla
     ...heals.map(heal => ({ cityId: heal.cityId, at: new Date(heal.finishesAt), heal })),
   ].sort((a, b) => a.at.getTime() - b.at.getTime())
   const action = typeof mode === 'object'
-  if (!due.length && !action) return false
+  if (!due.length && !action && !research && mode!=='catchUp') return false
   await acquire?.()
   const { worldId, playerId } = owner
   const config = configFor(player.config_version)
   const origin = player.origin_world_id
   const ids = due.map(job => job.cityId)
   if (action) ids.push(mode.cityId)
-  if (mode === 'catchUp' || mode === 'map') {
+  if (research || mode === 'catchUp' || mode === 'map') {
     const cities = await db.query<{ city_id: string }>('SELECT city_id FROM cities WHERE world_id=$1 AND player_id=$2',
       [worldId, playerId])
     ids.push(...cities.rows.map(c => c.city_id))
   }
   const locked = await lockCities(db, worldId, playerId, ids)
   type Posting = Pick<Parameters<typeof recordEvent>[3], 'lines' | 'reasonCode'>
-  async function append<T extends Posting>(cityId: string, at: Date, kind: string, requestId: string, posting: T) {
+  async function append<T extends Posting>(cityId: string | null, at: Date, kind: string, requestId: string, posting: T) {
     const request = { worldId, playerId, expectedRevision: player.revision, requestId }
     const result = {
       ...posting, eventId: uuid(), requestId, configVersion: config.configVersion,
       committedRevision: ++player.revision, occurredAt: at.toISOString(),
     }
-    await recordEvent(db, request, origin, result, [cityId], kind)
+    await recordEvent(db, request, origin, result, cityId ? [cityId] : [], kind)
     await saveReceipt(db, request, origin, digest(requestId), result, uuid(), now)
   }
   async function segment(cityId: string, through: Date, event?: Deadline) {
@@ -95,8 +97,30 @@ export async function settleCityEvents(db: PoolClient, owner: Owner, player: Pla
         await weeklyGrant(db, owner, cityId, through, uuid))
     }
   }
-  for (const item of due) await segment(item.cityId, item.at, item)
+  async function collect(at:Date,boundary=false) {
+    const lines = await taxes(db,owner,at,uuid,boundary)
+    if (lines.length) await append(null,at,'resources.produced','production/'+uuid(),
+      { reasonCode:'TAX_INCOME',lines })
+    return lines.length>0
+  }
+  let index = 0
+  if (research) {
+    const at = research.ends_at
+    while (index<due.length && due[index]!.at<=at) {
+      const item = due[index++]!
+      await segment(item.cityId,item.at,item)
+    }
+    const result = await settleCompletedResearch(db,owner,origin,research,locked,uuid,async (city,through)=>{
+      const { lines,production } = await catchUp(db,owner,through,uuid,city,'field')
+      if (lines.length) await append(city,through,'resources.produced','production/'+uuid(),
+        { reasonCode:'NATURAL_PRODUCTION',lines,production })
+      if (city===locked[0]) await collect(through,true)
+    })
+    await append(null,at,result.reasonCode,'research-complete/'+result.queueId,result)
+  }
+  for (const item of due.slice(index)) await segment(item.cityId, item.at, item)
+  const income = await collect(now)
   // Explicit catch-up posts its own last segment using the caller's request key.
   if (mode !== 'catchUp') for (const id of locked) await segment(id, now)
-  return due.length > 0
+  return due.length > 0 || !!research || income
 }

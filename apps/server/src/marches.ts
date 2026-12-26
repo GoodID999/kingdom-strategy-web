@@ -1,3 +1,4 @@
+import { levels, percent } from './modules/academy/config.ts'
 import type { GameClock } from '@kingdom/shared'
 import type { Redis } from 'ioredis'
 import type { Pool } from 'pg'
@@ -59,10 +60,11 @@ async function dispatch(tx: Transaction, playerId: string, intent: Dispatch, at:
     distance = route?.length ?? Infinity
   }
   if (!Number.isSafeInteger(distance) || distance <= 0) throw new CityActionError('ROUTE_UNAVAILABLE')
-  const speed = Math.min(...units.map(u => u!.speed))
+  await settleSupply(tx,at,new Map([[cityId,playerId]]))
+  const bonus = percent(await levels(db,owner),'logistics')
+  const speed = Math.min(...units.map(u => u!.speed)) * (1+bonus/100)
   const arrivesAt = new Date(at.getTime()+Math.ceil(distance*60_000/speed))
   const marchId = tx.uuid()
-  await settleSupply(tx,at,new Map([[cityId,playerId]]))
   await db.query(`INSERT INTO marches(march_id,origin_world_id,world_id,player_id,city_id,formation_id,formation_revision,
     beneficiary_city_id,mission_type,status,origin_x,origin_y,target_x,target_y,expected_target_id,cross_map,
     speed_cells_per_min,departed_at,arrives_at)

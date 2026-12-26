@@ -1,3 +1,4 @@
+import { observeModal } from './observe-modal.ts'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -5,7 +6,7 @@ import { resolve } from 'node:path'
 import { marketCopy as t, shopCopy, zhTW } from '../apps/client/src/i18n/zh-TW.ts'
 import { runCase, type Session } from './phase3-browser.ts'
 
-const output = '.cache/wo-023/regression-archive'
+const output = '.cache/wo-024/regression-archive'
 async function verify({page,world,begin,close,record,capture,time}:Session) {
   await begin()
   const now = await world.marketSeed()
@@ -23,45 +24,7 @@ async function verify({page,world,begin,close,record,capture,time}:Session) {
     await ready
     await page.waitForTimeout(120)
   }
-  await page.evaluate(()=>{
-    const intervals = new Set<number>(),timers = new Set<number>()
-    const start = window.setInterval.bind(window),end = window.clearInterval.bind(window)
-    const later = window.setTimeout.bind(window),clear = window.clearTimeout.bind(window)
-    const controls = new Set<AbortSignal>()
-    const request = window.fetch.bind(window)
-    window.fetch = async (input,init)=>{
-      const signal = init?.signal
-      if (signal && String(input).includes('/api/market/')) controls.add(signal)
-      try { return await request(input,init) }
-      finally { if (signal) controls.delete(signal) }
-    }
-    window.setInterval = ((fn:()=>void,ms:number)=>{
-      const id = start(fn,ms)
-      intervals.add(id)
-      return id
-    }) as typeof window.setInterval
-    window.clearInterval = ((id:number)=>{ intervals.delete(id);end(id) }) as typeof window.clearInterval
-    window.setTimeout = ((fn:()=>void,ms:number,...args:[])=>{
-      const id = later(()=>{ timers.delete(id);fn(...args) },ms)
-      timers.add(id)
-      return id
-    }) as typeof window.setTimeout
-    window.clearTimeout = ((id:number)=>{timers.delete(id);clear(id)}) as typeof window.clearTimeout
-    let cls = 0
-    const shifts:object[] = []
-    new PerformanceObserver(list=>{
-      for (const entry of list.getEntries() as (PerformanceEntry & {hadRecentInput:boolean,value:number})[]) {
-        if (!entry.hadRecentInput) {
-          cls+=entry.value
-          shifts.push({value:entry.value,at:entry.startTime,sources:(entry as unknown as {
-            sources:{node?:Element,previousRect:DOMRect,currentRect:DOMRect}[]
-          }).sources.map(s=>[s.node?.className,s.previousRect.x,s.previousRect.y,s.currentRect.x,s.currentRect.y])})
-        }
-      }
-    }).observe({type:'layout-shift'})
-    Object.assign(window,{ marketStats:()=>({intervals:intervals.size,timers:timers.size,
-      requests:[...controls].filter(s=>!s.aborted).length,cls,...(cls && { shifts })}) })
-  })
+  await observeModal(page,'/api/market/')
   async function screen(id:string) {
     await page.mouse.move(5,5)
     await page.waitForTimeout(250)
@@ -233,7 +196,7 @@ async function verify({page,world,begin,close,record,capture,time}:Session) {
   await started
   await close()
   await page.waitForTimeout(1000)
-  const cleanup = await page.evaluate(()=>(window as unknown as {marketStats:()=>object}).marketStats())
+  const cleanup = await page.evaluate(()=>(window as unknown as {modalStats:()=>object}).modalStats())
   record('cleanup',cleanup)
   assert.deepEqual(cleanup,{intervals:0,timers:0,requests:0,cls:0})
   assert.equal(await page.locator('.market-body,.ks-modal').count(),0)

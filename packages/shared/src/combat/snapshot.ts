@@ -16,6 +16,8 @@ const hero = z.strictObject({
   visibleEquipment: z.array(id.nullable()).optional(),
 })
 const team = z.strictObject({
+  technology:z.strictObject({ attack:count,infantry:count,archer:count,cavalry:count,health:count,
+    defense:count,footGuard:count,bowGuard:count,vsCavalry:count,vsArcher:count }).optional(),
   teamId: id, lordId: id, cityId: id, participantType: z.enum(['player', 'npc']), hero: hero.nullable(),
   powerTrace: z.array(z.strictObject({ segment: positive, shortage: z.boolean(), unitId: id,
     attack: amount, defenseInfantry: amount })).optional(),

@@ -1,3 +1,4 @@
+import { levels, percent } from '../academy/config.ts'
 import { wallets } from '../shop/catalog.ts'
 import { publicCity } from '../city/plaza.ts'
 import { market } from './config.ts'
@@ -50,6 +51,6 @@ async function listings(tx:Tx, self:Party, city:City, query:Query) {
     FROM market_orders WHERE world_id=$1 AND city_id=$3 AND status='active' AND expires_at>$4
       AND ($6::text IS NULL OR resource_type=$6 OR seller_player_id=$2)
     ORDER BY unit_price ${query.sort==='price_desc' ? 'DESC' : 'ASC'},created_at,order_id`,
-  [self.worldId,self.playerId,city.cityId,tx.now,market.eta(city,self),query.resourceType])
+  [self.worldId,self.playerId,city.cityId,tx.now,market.eta(city,self,percent(await levels(tx.db,self),'logistics')),query.resourceType])
   return rows
 }

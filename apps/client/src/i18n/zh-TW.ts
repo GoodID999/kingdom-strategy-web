@@ -1,3 +1,11 @@
+export const academyCopy = {
+  title:'神學院 · 科技研究',academy:'神學院',building:'神學院建築管理',queue:'研究佇列',idle:'研究佇列：閒置',
+  tabs:{economy:'經濟',military:'軍事',defense:'城防'},tiers:['一階','二階','三階'],
+  start:'開始研究',cancel:'取消研究',busy:'佇列忙碌',locked:'條件未達',short:'資源不足',active:'研究中',
+  max:'已滿級',effect:'效果',requirements:'前置',costs:'消耗',failed:'科技資料載入失敗',pending:'處理中…',
+  met:'已達成',unmet:'未達成',
+} as const
+
 export const marketCopy = {
   title:'市場交易',shop:'正式商店',notice:'城務公告',safe:'安全區',tax:'稅率',available:'可用商隊',moving:'運輸中',
   enter:'進入市場',openShop:'開啟商店',trade:'自由交易',official:'官方補給',affairs:'城務',supply:'金幣商店 ・ 寶石禮包',
@@ -125,7 +133,7 @@ export const buildingCopy = {
     'town-hall': '提高城內建築可達等級', house: '提高城市人口上限', warehouse: '儲存木材、石材與鐵礦',
     granary: '儲存糧食', farm: '收穫糧食', quarry: '開採石材', lumberyard: '生產木材', forge: '生產鐵礦',
     plaza: '集結城市兵源', barracks: '訓練步兵', range: '訓練弓兵', stable: '訓練騎兵', tower: '訓練斥候',
-    shelter: '安置本城傷兵', seminary: '研究神學', arena: '英雄競技',
+    shelter: '安置本城傷兵', seminary: '科技研究', arena: '英雄競技',
   },
   empty: '空地施工', site: '地塊', level: 'Lv.{level}', job: '{name} Lv.{level}', build: '建造', upgrade: '升級',
   target: '建成 Lv.{level}', atMax: '已達目前最高等級', cost: '施工費用',
