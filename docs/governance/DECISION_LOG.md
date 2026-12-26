@@ -403,3 +403,9 @@
 | 城防 | 2 | `fortification` | masonry、watchtower | 駐防全軍防禦 +4% |
 | 城防 | 2 | `mantlet` | watchtower、palisade | 駐防對弓兵防禦 +5% |
 | 城防 | 3 | `stronghold` | fortification、mantlet | 駐防全軍生命 +5% |
+
+## WO-026 · Batch C1a 晨星城正式內城底圖（2026-12-27）
+
+- 穩定 ID `morningstar.terrain.opening` 對應單張 1920×1080 WebP。資產採 `morningstar-city` 與 `production` 登錄，兩份場景索引共用同一底圖。移除原型底圖與母圖登錄，建築沿用原型。
+- 分開驗證來源像素與邏輯畫布。底圖採 16:9 整數像素，至少 1440×810，單邊不超過 2048。場景檔名、大小、摘要及尺寸須與清單一致，解碼後再核對原尺寸。場景 JSON 按原始位元組保存，避免換行轉換改變摘要。
+- 只將 terrain 層的底圖 Sprite 以左上角 (0, 0) 為錨點及原點，Z-Index 0，映射到 1440×810，C1a 的水平與垂直比例均為 0.75。保留 1.0×～2.5× 攝影機、拖曳界線、53 槽位、建築與銘牌座標、熱區及 HUD。底圖由場景持有，離場同步銷毀 Texture、ImageSource 並關閉 ImageBitmap。

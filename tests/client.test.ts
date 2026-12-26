@@ -11,18 +11,36 @@ import { zhTW } from '../apps/client/src/i18n/zh-TW.ts'
 
 const root = 'apps/client/public'
 
-it('covers every prototype file once and verifies all byte counts and SHA-256 digests', async () => {
+it('covers all 26 prototype files and the production terrain once and verifies every digest', async () => {
   expect(validateManifest(manifest).size).toBe(manifest.assets.length)
-  const folder = '/assets/prototype/morningstar-castle/'
-  const files = await readdir(root + folder)
+  const files: string[] = []
+  for (const [tier, count] of [['prototype', 26], ['production', 1]] as const) {
+    const folder = '/assets/' + tier + '/morningstar-castle/'
+    const entries = await readdir(root + folder)
+    expect(entries).toHaveLength(count)
+    files.push(...entries.map(name => folder + name))
+  }
   expect(manifest.assets.filter(a => a.id.startsWith('morningstar.')).map(a => a.path).sort())
-    .toEqual(files.map(f => folder + f).sort())
-  expect(files).toHaveLength(28)
+    .toEqual(files.sort())
   for (const asset of manifest.assets) {
     const bytes = await readFile(root + asset.path)
     expect(bytes.length).toBe(asset.bytes)
     expect(createHash('sha256').update(bytes).digest('hex')).toBe(asset.sha256)
   }
+})
+
+it('restricts production terrain to the approved path, tier and full-resolution 16:9 textures', () => {
+  const id = 'morningstar.terrain.opening'
+  const validate = (change: object) => validateManifest({
+    ...manifest, assets: manifest.assets.map(asset => asset.id === id ? { ...asset, ...change } : asset),
+  })
+  for (const change of [
+    { path: '/assets/prototype/morningstar-castle/terrain.webp' }, { path: '/assets/production/../terrain.webp' },
+    { artTier: 'prototype' }, { scene: 'world-map' }, { width: 1921 }, { height: 1079 },
+    { width: 1280, height: 720 }, { width: 2064, height: 1161 }, { width: 1920.8, height: 1080.45 },
+  ]) expect(() => validate(change)).toThrow()
+  expect(validate({ width: 2048, height: 1152 }).has(id)).toBe(true)
+  expect(() => assetUrl('morningstar.terrain.master')).toThrow()
 })
 
 it('verifies 19 straight-alpha HUD icons, all 38 lossless WebPs and the resident RGBA8 budget', async () => {

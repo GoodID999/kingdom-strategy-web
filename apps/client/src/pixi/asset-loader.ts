@@ -8,7 +8,7 @@ type Pair = [number, number]
 type Tier = 0 | 1 | 2 | 3
 type BuildingId = keyof typeof zhTW.buildings
 export interface Rect { x: number, y: number, width: number, height: number }
-interface ImageEntry { texturePx: Pair, sha256: string, bytes: number }
+interface ImageEntry { file: string, texturePx: Pair, sha256: string, bytes: number }
 interface Part extends ImageEntry { displayRectPx: Rect, anchorPx: Pair }
 interface Opening {
   schemaVersion: number
@@ -29,7 +29,9 @@ export function checkSize(width: number, height: number) {
 function imageEntry(id: string, entry: ImageEntry) {
   checkSize(...entry.texturePx)
   const file = manifest.assets.find(asset => asset.id === id)
-  if (!file || file.sha256 !== entry.sha256 || file.bytes !== entry.bytes) {
+  if (!file || file.path.split('/').at(-1) !== entry.file || file.sha256 !== entry.sha256 || file.bytes !== entry.bytes ||
+      (file.width !== undefined && file.width !== entry.texturePx[0]) ||
+      (file.height !== undefined && file.height !== entry.texturePx[1])) {
     throw new Error('City asset mismatch: ' + id)
   }
   return { url: assetUrl(id), size: entry.texturePx }
@@ -44,14 +46,14 @@ export async function loadScene(signal: AbortSignal) {
   checkSize(width, height)
   if (scene.schemaVersion !== 1 || !Number.isSafeInteger(textureScale) || textureScale < 1 ||
       camera.zoom !== 1 || camera.originPx.length !== 2 || camera.originPx.some(n => n !== 0) ||
-      !['morningstar.terrain.opening', 'morningstar.terrain.opening.v1'].includes(terrain.assetId) ||
-      terrain.texturePx[0] !== width || terrain.texturePx[1] !== height ||
+      camera.sizePx.length !== 2 || width !== 1440 || height !== 810 ||
+      terrain.assetId !== 'morningstar.terrain.opening' || terrain.texturePx.length !== 2 ||
       buildings.length !== 8 || new Set(buildings.map(b => b.assetId)).size !== 8) {
     throw new Error('Invalid opening scene')
   }
   return {
     width, height,
-    terrain: imageEntry('morningstar.terrain.opening', terrain),
+    terrain: imageEntry(terrain.assetId, terrain),
     buildings: buildings.map(({ slotId, assetId: id, level, sceneAnchorPx: [x, y], body, groundShadow }) => {
       if (!Object.hasOwn(zhTW.buildings, id) || !Number.isSafeInteger(level) || level < 1) {
         throw new Error('Invalid building')

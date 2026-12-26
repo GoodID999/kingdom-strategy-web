@@ -8,7 +8,13 @@ import { createHash } from 'node:crypto'
 const world = Object.values(manifest.worldMap.atlases).flatMap(page=>[page,page.json])
 const hud = manifest.assets.filter(asset=>asset.scene==='ui-hud').flatMap(icon=>[icon,...icon.variants!])
 assert.equal(hud.length,38)
-for (const [scene,files] of [['world-map',world],['ui-hud',hud]] as const) {
+const city = manifest.assets.filter(asset=>asset.id.startsWith('morningstar.'))
+const production = city.filter(asset=>asset.artTier==='production')
+const prototype = city.filter(asset=>asset.path.startsWith('/assets/prototype/'))
+assert.deepEqual(production.map(asset=>asset.id),['morningstar.terrain.opening'])
+assert.equal(prototype.length,26)
+for (const [scene,files] of [['world-map',world],['ui-hud',hud],
+  ['production/morningstar-castle',production],['prototype/morningstar-castle',prototype]] as const) {
   const paths = await readdir('apps/client/dist/assets/'+scene)
   assert.deepEqual(paths.sort(),files.map(f=>f.path.split('/').at(-1)!).sort())
   for (const file of files) {
@@ -19,7 +25,8 @@ for (const [scene,files] of [['world-map',world],['ui-hud',hud]] as const) {
   console.log(scene,files.length,'verified files')
 }
 
-const excluded = ['kingdom-designer-debug-panel','DesignerDebugDrawer','designer-controls','designer--hud',
+const excluded = ['morningstar-terrain.webp','morningstar-terrain-master.png','morningstar.terrain.master','wo-026',
+  'kingdom-designer-debug-panel','DesignerDebugDrawer','designer-controls','designer--hud',
   'designer-panel','DesignSystemShowcase','showcase__','RightQueueDrawer','queue-drawer','local-world/control',
   'sim-baseline','combat:sim','combat-sim','runSimulation','LOCAL_GRANT','LOCAL_WOUNDED','LOCAL_MARCH','simulateMarch','testInfantry','testArcher','finishHealing',
   'onClearQueues','onAdvance','onCityCount','VITE_LOCAL_WORLD','VITE_ENABLE_DESIGNER_DEBUG','AUDIT_INVITATIONS',

@@ -16,20 +16,14 @@
   "textureScale": 2,
   "scope": "opening_art_batches_1_and_2",
   "terrain": {
-    "assetId": "morningstar.terrain.opening.v1",
-    "file": "morningstar-terrain.webp",
-    "bytes": 1437128,
-    "sha256": "8a9668c186eabe968ee6679932e0b1d817e9f4e4ea6726d07502ba9b8cfb7fe4",
+    "assetId": "morningstar.terrain.opening",
+    "file": "morningstar-terrain-opening.webp",
+    "bytes": 1866522,
+    "sha256": "5151642d9dfa0fd86a36d324e5f563cef1444fbddf1b199945e9bcd215438f42",
     "texturePx": [
-      1440,
-      810
-    ],
-    "art_source": "existing",
-    "source": {
-      "file": "morningstar-terrain-master.png",
-      "bytes": 2753283,
-      "sha256": "ab138e7055f949bb3ba3e13cefc4c64e0106b16639a7d5b1316f74bc7bd6f460"
-    }
+      1920,
+      1080
+    ]
   },
   "drawOrder": [
     "terrain",

@@ -6,27 +6,25 @@
   "assets": [
     {
       "id": "morningstar.terrain.opening",
-      "path": "/assets/prototype/morningstar-castle/morningstar-terrain.webp",
-      "bytes": 1437128,
-      "sha256": "8a9668c186eabe968ee6679932e0b1d817e9f4e4ea6726d07502ba9b8cfb7fe4"
-    },
-    {
-      "id": "morningstar.terrain.master",
-      "path": "/assets/prototype/morningstar-castle/morningstar-terrain-master.png",
-      "bytes": 2753283,
-      "sha256": "ab138e7055f949bb3ba3e13cefc4c64e0106b16639a7d5b1316f74bc7bd6f460"
+      "scene": "morningstar-city",
+      "artTier": "production",
+      "path": "/assets/production/morningstar-castle/morningstar-terrain-opening.webp",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 1866522,
+      "sha256": "5151642d9dfa0fd86a36d324e5f563cef1444fbddf1b199945e9bcd215438f42"
     },
     {
       "id": "morningstar.scene.opening",
       "path": "/assets/prototype/morningstar-castle/scene-assets-opening-eight.json",
-      "bytes": 12956,
-      "sha256": "1a1ce03d5e41dd8defb639338cf5bccfbccb6d7f3a4a474eb3e2e8a229572695"
+      "bytes": 12754,
+      "sha256": "f73de608b1e9a462ee47bca156ead0d4f5fae844f9d84497427b4260b27a099c"
     },
     {
       "id": "morningstar.scene.batch-one",
       "path": "/assets/prototype/morningstar-castle/scene-assets.json",
-      "bytes": 5376,
-      "sha256": "76c8459e863027ebbea47453c24f30581517fce698eb6aac6411f3897d11bb6a"
+      "bytes": 5174,
+      "sha256": "384217150e169da551d2715c53f2f36725f9c6d640c8585794fc0aef598a5b9d"
     },
     {
       "id": "morningstar.building.quarry.lv1",

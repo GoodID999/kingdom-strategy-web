@@ -29,6 +29,14 @@ function validFile(file: AssetFile) {
   return Number.isSafeInteger(file.bytes) && file.bytes > 0 && /^[a-f0-9]{64}$/.test(file.sha256)
 }
 
+function validTerrain({ path, scene, artTier, width, height }: ManifestAsset) {
+  return scene === 'morningstar-city' && artTier === 'production' &&
+    path === '/assets/production/morningstar-castle/morningstar-terrain-opening.webp' &&
+    typeof width === 'number' && typeof height === 'number' &&
+    Number.isSafeInteger(width) && Number.isSafeInteger(height) &&
+    width >= 1440 && width <= 2048 && width * 9 === height * 16
+}
+
 function fileUrl(file: AssetFile) {
   return file.path + '?hash=' + file.sha256.slice(0, 12)
 }
@@ -62,7 +70,7 @@ export function validateManifest(data: Omit<typeof manifest, 'assets' | 'worldMa
     const painted = id.startsWith('ui.')
     const small = id.startsWith('ui.icon.') || asset.scene === 'ui-hud' || asset.variants !== undefined
       ? hudVariant(asset) : undefined
-    const validPath = small !== undefined || (painted
+    const validPath = id === 'morningstar.terrain.opening' ? validTerrain(asset) : small !== undefined || (painted
       ? /^\/assets\/ui\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.(png|webp)$/.test(path)
       : /^\/assets\/(?:prototype\/)?morningstar-castle\/[a-z0-9-]+\.(png|webp|json)$/.test(path))
     const previous = files.get(path)

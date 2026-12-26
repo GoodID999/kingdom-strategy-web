@@ -58,7 +58,9 @@ export function mountCity(canvas: HTMLCanvasElement, events: CityEvents, covered
       reason = 'assets'
       const base = await textures.image(0, terrain)
       signal.throwIfAborted()
-      layers.terrain.addChild(new Sprite(base))
+      const ground = new Sprite({ texture: base, anchor: 0, x: 0, y: 0, zIndex: 0 })
+      ground.setSize(width, height)
+      layers.terrain.addChild(ground)
       loop = createRenderLoop(time => {
         try {
           camera?.update()

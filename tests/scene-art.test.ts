@@ -22,11 +22,21 @@ const sha = (value: Buffer | string) => createHash('sha256').update(value).diges
 const root = 'apps/client/public'
 const kinds = ['gold','wood','stone','iron','food']
 
-it('preserves every original Morningstar entry and the lookup contract', () => {
-  const original = manifest.assets.filter(a => a.id.startsWith('morningstar.'))
-  expect(original).toHaveLength(28)
-  expect(sha(JSON.stringify(original))).toBe('fff6bdaed8def2b97e46ec2918c0246a95afe11af25f9e59879765d948a01d7b')
-  for (const file of original) expect(buildingArt(file.id)).toBe(file.path + '?hash=' + file.sha256.slice(0, 12))
+it('pins C1a, both scene indexes and the 24 original building files under stable IDs', async () => {
+  const city = manifest.assets.filter(a => a.id.startsWith('morningstar.'))
+  expect(city.filter(a => a.path.startsWith('/assets/prototype/'))).toHaveLength(26)
+  expect(sha(JSON.stringify(city))).toBe('fd6473650f382d822002c9c2fa1fd54437ef024109b2aff0b55f0fcefee76198')
+  for (const file of city) expect(buildingArt(file.id)).toBe(file.path + '?hash=' + file.sha256.slice(0, 12))
+  const terrain = city.find(a => a.id === 'morningstar.terrain.opening')!
+  expect(terrain).toMatchObject({
+    width: 1920, height: 1080, bytes: 1866522, artTier: 'production', scene: 'morningstar-city',
+    sha256: '5151642d9dfa0fd86a36d324e5f563cef1444fbddf1b199945e9bcd215438f42',
+  })
+  for (const index of city.filter(a => a.id.startsWith('morningstar.scene.'))) {
+    const scene = JSON.parse(await readFile(root + index.path, 'utf8'))
+    expect(scene.terrain).toEqual({ assetId: terrain.id, file: terrain.path.split('/').at(-1),
+      bytes: terrain.bytes, sha256: terrain.sha256, texturePx: [terrain.width, terrain.height] })
+  }
 })
 
 it('verifies four RGBA8 pages, both digests per page, 42 anchored frames and 12 MiB with mipmaps off', async () => {

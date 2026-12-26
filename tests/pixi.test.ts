@@ -1,10 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { Container, ImageSource, Sprite } from 'pixi.js'
 import manifest from '@kingdom/shared/asset-manifest.json'
 import { assetUrl } from '../apps/client/src/assets.ts'
 import { activeCityTextures, checkSize, SceneTextures, loadScene } from '../apps/client/src/pixi/asset-loader.ts'
 import { bindCamera } from '../apps/client/src/pixi/camera.ts'
 import { createCityStage, createRenderLoop } from '../apps/client/src/pixi/render-lifecycle.ts'
-import { cityFile, dimensions, mockCityCanvas } from './city-host.ts'
+import { createHudPreview } from '../apps/client/src/components/hud/hud-model.ts'
+import { mountCity } from '../apps/client/src/pixi/city-scene.ts'
+import { cityFile, dimensions, installCityHost, mockCityCanvas } from './city-host.ts'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -17,6 +20,7 @@ it('matches the camera, ordered anchors and actual image headers against both as
   const city = await loadScene(new AbortController().signal)
   expect([city.width, city.height]).toEqual([1440, 810])
   expect(city.terrain.url).toBe(assetUrl('morningstar.terrain.opening'))
+  expect(city.terrain.size).toEqual([1920, 1080])
   const images = [city.terrain, ...city.buildings.flatMap(b => [b.body, b.shadow])]
   expect(new Set(images.map(entry => entry.url)).size).toBe(17)
   for (const entry of images) expect(dimensions(cityFile(entry.url))).toEqual(entry.size)
@@ -24,10 +28,42 @@ it('matches the camera, ordered anchors and actual image headers against both as
     [843, 206], [601, 255], [704, 271], [326, 278], [843, 292], [205, 420], [1081, 429], [747, 674],
   ])
   const files = manifest.assets.filter(file => file.id.startsWith('morningstar.') && !file.path.endsWith('.json'))
-  expect(files).toHaveLength(26)
+  expect(files).toHaveLength(25)
   for (const file of files) checkSize(...dimensions(cityFile(file.path)))
   checkSize(2048, 2048)
   for (const [w, h] of [[2049, 1], [1, 2049], [1, 0], [NaN, 1]] as const) expect(() => checkSize(w, h)).toThrow()
+})
+
+it('scales only the terrain sprite and releases its texture, source and decoded bitmap on unmount', async () => {
+  const host = installCityHost()
+  const ready = vi.fn(), fail = vi.fn()
+  const city = mountCity(mockCityCanvas() as unknown as HTMLCanvasElement,
+    { now: () => 0, ready, fail, select: vi.fn() }, false, createHudPreview(0).cities[0]!)
+  try {
+    await vi.waitFor(() => expect(ready).toHaveBeenCalledOnce())
+    host.tick(0)
+    expect(fail).not.toHaveBeenCalled()
+    const stage = host.render.mock.calls[0]![0] as Container
+    const layer = stage.getChildByLabel('terrain')!
+    const ground = layer.children[0] as Sprite
+    const texture = ground.texture, source = texture.source
+    const bitmap = source.resource as ImageBitmap
+    expect(source).toBeInstanceOf(ImageSource)
+    expect([texture.width, texture.height]).toEqual([1920, 1080])
+    expect([stage.scale.x, stage.scale.y, layer.scale.x, layer.scale.y]).toEqual([1, 1, 1, 1])
+    expect([ground.x, ground.y, ground.anchor.x, ground.anchor.y, ground.zIndex]).toEqual([0, 0, 0, 0, 0])
+    expect([ground.width, ground.height, ground.scale.x, ground.scale.y]).toEqual([1440, 810, .75, .75])
+    expect(activeCityTextures(0)).toBe(1)
+    city.destroy()
+    expect(texture.destroyed && source.destroyed).toBe(true)
+    expect(host.close).toHaveBeenCalledTimes(17)
+    expect(host.close.mock.contexts.filter(context => context === bitmap)).toHaveLength(1)
+    expect(new Set(host.close.mock.contexts).size).toBe(17)
+    expect(activeCityTextures()).toBe(0)
+  } finally {
+    city.destroy()
+    host.dispose()
+  }
 })
 
 it('rejects duplicate buildings, stale hashes, shifted anchors and oversized declarations before upload', async () => {
@@ -36,6 +72,11 @@ it('rejects duplicate buildings, stale hashes, shifted anchors and oversized dec
   for (const data of [
     { ...scene, buildings: [rest[0], ...rest] },
     { ...scene, terrain: { ...scene.terrain, sha256: '' } },
+    { ...scene, terrain: { ...scene.terrain, texturePx: [1440, 810] } },
+    { ...scene, terrain: { ...scene.terrain, texturePx: [1920, 1079] } },
+    { ...scene, terrain: { ...scene.terrain, file: '../terrain.webp' } },
+    { ...scene, terrain: { ...scene.terrain, assetId: 'morningstar.terrain.opening.v1' } },
+    { ...scene, camera: { ...scene.camera, sizePx: [1920, 1080] } },
     { ...scene, buildings: [{ ...first, sceneAnchorPx: [0, 0] }, ...rest] },
     { ...scene, buildings: [{ ...first, body: { ...first.body, texturePx: [2049, 1] } }, ...rest] },
   ]) {
@@ -52,12 +93,15 @@ it('closes oversized bitmaps and late decodes after cancellation without registe
   vi.stubGlobal('createImageBitmap', decode)
   const load = () => textures.image(0, { url: assetUrl('morningstar.terrain.opening'), size: [1, 1] })
   await expect(load()).rejects.toThrow('Invalid city texture size')
+  decode.mockResolvedValueOnce({ width: 1440, height: 810, close })
+  await expect(textures.image(0, { url: assetUrl('morningstar.terrain.opening'), size: [1920, 1080] }))
+    .rejects.toThrow('City image size mismatch')
   decode.mockImplementationOnce(async () => {
     textures.destroy()
     return { width: 1, height: 1, close }
   })
   await expect(load()).rejects.toThrow()
-  expect(close).toHaveBeenCalledTimes(2)
+  expect(close).toHaveBeenCalledTimes(3)
   expect(activeCityTextures()).toBe(0)
 })
 
