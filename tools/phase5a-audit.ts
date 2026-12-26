@@ -11,7 +11,7 @@ import { runCase, type Session } from './phase3-browser.ts'
 import { economy, prepare, verifyHud } from './phase4-browser.ts'
 import { reconcile } from './phase4-evidence.ts'
 
-const output = '.cache/wo-021-p3/regression-archive/phase5a'
+const output = '.cache/wo-021-p5/regression-archive/phase5a'
 const minute = 60000
 const panel = { entrySource:'quest-panel' }
 const claim = (id:string) => 'quests/'+id+'/claim'
@@ -179,7 +179,7 @@ async function report(s:Session,name:string) {
   const reference = [[227,96,986,578],[251,166,198,482],[460,166,730,492],
     [477,268,683,40],[477,314,683,40],[477,362,683,101],[477,469,683,29],
     [265,222,170,76],[1033,186,126,27],[487,363,663,34],[581,401,136,56],[477,502,683,107],
-    [502,525,60,60],[568,532,98,48],[679,511,64,90],[694,518,34,34]]
+    [502,525,60,60],[568,532,98,48],[679,511,64,90],[691,514,41,41]]
   assert.deepEqual(v8,reference)
   await s.capture(name)
   if (name === 'growth-report') {
@@ -456,16 +456,49 @@ async function checkLayout({page,record}:Session,screen:string) {
       '.stats > span','.panels > section','.operations button','.lines > div','.tutorial,.castle-strip,.resources,.quick-quest,.main-nav,.messages', '.tutorial,.ks-toast']
     const elements = (selector:string) => Array.from(document.querySelectorAll<HTMLElement>(selector))
       .filter(e => e.getClientRects().length)
+    for (const portrait of elements('.lines .portrait')) {
+      const box = portrait.getBoundingClientRect()
+      const cell = portrait.parentElement!.getBoundingClientRect()
+      if (Math.abs(box.width-34*1.2)>.02 || box.width!==box.height || box.top<cell.top ||
+        box.left<cell.left || box.right>cell.right || box.bottom>portrait.nextElementSibling!.getBoundingClientRect().top)
+        throw new Error('Report troop portrait')
+    }
+    for (const strip of elements('.reward-strip')) {
+      if (getComputedStyle(strip).scrollbarWidth!=='none' || strip.offsetHeight!==strip.clientHeight) throw new Error('Reward scrollbar')
+    }
     for (const hero of elements('.heroes')) {
+      if (!hero.querySelector('.detail')) continue
+      const left = hero.querySelector('.panels > .attributes')!.getBoundingClientRect()
+      const right = hero.querySelector('.panels > .talents')!.getBoundingClientRect()
+      const identity = hero.querySelector('.identity')!.getBoundingClientRect()
+      const portrait = hero.querySelector('.identity .hero-portrait')!.getBoundingClientRect()
+      const bio = hero.querySelector('.biography')!
+      const xp = hero.querySelector('.hero-xp b')!
+      const epithet = hero.querySelector('.epithet')!.textContent
+      if (!epithet || !bio.textContent || !xp.textContent || bio.scrollHeight>bio.clientHeight ||
+        xp.scrollWidth>xp.clientWidth || hero.querySelectorAll('.skill').length!==10) throw new Error('Hero profile')
+      if (!hero.matches('.inspecting') && (portrait.width!==182 || portrait.height!==182 ||
+        portrait.bottom!==bio.getBoundingClientRect().bottom)) throw new Error('Hero portrait')
+      if (!hero.matches('.mine') && hero.querySelector('.candidate[aria-pressed=true] .candidate-name span')?.textContent!==epithet)
+        throw new Error('Candidate epithet')
+      for (let i=1;i<=3;i++) {
+        const stat = hero.querySelector('.attributes > div:nth-child('+i+')')!.getBoundingClientRect()
+        const talent = hero.querySelector('.talents > div:nth-child('+i+')')!.getBoundingClientRect()
+        if (stat.top!==talent.top || stat.bottom!==talent.bottom) throw new Error('Hero row '+i)
+      }
+      if (left.top!==right.top || left.bottom!==right.bottom || Math.abs(left.width-right.width)>1 ||
+        left.top-identity.bottom!==8 || hero.querySelectorAll('.talents .stats span').length!==2) throw new Error('Hero cards')
+      if (/轉生|限史詩以上/.test(hero.innerText) || (!hero.matches('.mine') && hero.querySelector('.panels button')))
+        throw new Error('Unexpected hero controls')
       if (/力量|體質|智力/.test(hero.innerText)) throw new Error('Retired hero attribute')
-      if (hero.matches('.mine') && hero.querySelector('.detail')) {
+      if (hero.matches('.mine')) {
         for (const key of ['attack','defense','administration']) {
           const row = hero.querySelector('.points [data-stat='+key+']')!
           if (!row.querySelector('b') || row.querySelectorAll('button:disabled').length!==2) throw new Error(key)
         }
       }
     }
-    const panels = elements('.ks-modal,.ks-modal__body,.quest-panel,.quest-panel section,.heroes,.skills,.learn,.equipment,.report-split,.report-body,.tutorial,.candidate,.tag,.gifts,.reward-item,.comparison,.spoils,.panels,.operations,.stats')
+    const panels = elements('.ks-modal,.ks-modal__body,.quest-panel,.quest-panel section,.heroes,.skills,.learn,.equipment,.report-split,.report-body,.tutorial,.candidate,.tag,.gifts,.reward-item,.comparison,.spoils,.panels,.operations,.stats,.summary,.stats span,.heroes .identity,.hero-xp,.heroes .detail,.rank-line,.heroes .name-line')
     const bounds = () => panels.map(el => {
       const {x,y,width,height} = el.getBoundingClientRect()
       return [x,y,width,height]

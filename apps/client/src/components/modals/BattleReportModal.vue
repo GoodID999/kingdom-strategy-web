@@ -373,7 +373,7 @@ details[open] .lord { font-size: 11px; border: 1px solid var(--ks-report-rim); b
 .xp { position: absolute; top: 81px; left: 92px; font-size: 12px }
 .lines { display: flex; flex-wrap: wrap; gap: 3px; padding-left: 6px; border-left: 1px solid var(--ks-report-edge) }
 .lines > div { width: calc((100% - 18px)/7); min-width: 0; display: grid; justify-items: center; align-content: center; line-height: 20px; height: 90px; background: var(--ks-report-unit); border: var(--edge); border-radius: 5px; font-size: 16px }
-.portrait { width: 34px; height: 34px; margin-bottom: 3px; border: 0; border-radius: 0 }
+.lines .portrait { width: 40.8px; height: 40.8px; margin-bottom: 3px; border: 0; border-radius: 0 }
 .guard { color: var(--ks-report-outline); background: var(--ks-report-guard) }
 footer { height: 32px; text-align: right; border-top: 2px solid var(--ks-report-edge); padding: 4px 13px 0; margin-top: 16px }
 </style>

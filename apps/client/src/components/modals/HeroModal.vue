@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import type { Equipment, Hero, HeroState } from '@kingdom/shared'
-import { formatFullNumber } from '../../display-format'
+import { formatFullNumber, truncateDisplayName } from '../../display-format'
 import { interpolate } from '../../i18n/interpolate'
-import { commandCopy as t, militaryCopy, buildingCopy, hudCopy, zhTW } from '../../i18n/zh-TW'
+import { commandCopy as t, heroStories, militaryCopy, buildingCopy, hudCopy, zhTW } from '../../i18n/zh-TW'
 import type { HudCity, PrepareCityAction } from '../hud/hud-model'
 import HudIcon from '../hud/HudIcon.vue'
 import KsModal from '../ui/KsModal.vue'
 import KsTabs from '../ui/KsTabs.vue'
 import KsItemSlot from '../ui/KsItemSlot.vue'
+import KsProgressBar from '../ui/KsProgressBar.vue'
 import KsButton from '../ui/KsButton.vue'
 import KsActionFeedback from '../ui/KsActionFeedback.vue'
 import { equipment } from './combat-display'
@@ -53,10 +54,18 @@ watch(() => roster.value?.snapshotId, () => { slot.value = 0; bubble.value = und
 const hero = computed(() => props.command.heroes[selected.value])
 const candidate = computed(() => roster.value?.slots[slot.value])
 const profile = computed(() => mine.value ? hero.value : candidate.value)
-const level = computed(() => mine.value ? hero.value?.level ?? 1 : 1)
+function story(h: Pick<Hero, 'template' | 'role'>) {
+  return heroStories[h.template] ?? heroStories['ORD_' + h.role.toUpperCase() + '_01']!
+}
+const level = computed(() => profile.value?.level ?? 1)
+const progress = computed(() => {
+  if (!profile.value) return
+  const { xp, nextLevelXp } = profile.value
+  return nextLevelXp === null ? { text: t.maxLevel, percent: 100 } :
+    { text: xp + '/' + nextLevelXp, percent: xp * 100 / nextLevelXp }
+})
 const skill = computed(() => bubble.value === undefined ? null : profile.value?.skills[bubble.value])
 const assignable = ['attack','defense','administration'] as const
-const stats = computed(() => mine.value ? ['command','capacity'] as const : [...assignable,'command'] as const)
 const short = computed(() => (candidate.value?.gold ?? 0) > props.gold)
 const inspect = ref<number | 'books' | 'bag'>()
 watch(tab, () => { inspect.value = undefined })
@@ -158,7 +167,7 @@ function recruit() {
             <div class="scroll">
             <button v-for="{h,i} in listed" :key="h.heroId" class="hero-row" :aria-pressed="selected === i" @click="choose(i)">
               <HeroPortrait :hero="h" />
-              <span><b>{{ h.name }}</b> Lv.{{ h.level }}<br><HeroRole :role="h.role" /></span>
+              <span><b :title="h.name">{{ truncateDisplayName(h.name, 5) }}</b> Lv.{{ h.level }}<br><HeroRole :role="h.role" /></span>
             </button>
             </div>
             <header>{{ t.filter }}</header>
@@ -172,7 +181,12 @@ function recruit() {
             <button v-for="(c,i) in roster?.slots" :key="c?.candidateId ?? i" class="candidate" :disabled="!c || locked"
               :aria-pressed="!!c && i === slot" @click="choose(i)">
               <template v-if="c">
-                <HeroPortrait :hero="c" /><b>{{ c.name }}</b><HeroRole :role="c.role" />
+                <HeroPortrait :hero="c" />
+                <span class="candidate-name" :title="c.name + ' ' + story(c).epithet">
+                  <b class="ks-ellipsis">{{ truncateDisplayName(c.name, 5) }}</b>
+                  <span class="ks-ellipsis">{{ story(c).epithet }}</span>
+                </span>
+                <HeroRole :role="c.role" />
                 <small v-if="c.qualified" class="qualified">✓ {{ t.qualified }}</small>
                 <strong :class="{ short: c.gold > gold }">{{ formatFullNumber(c.gold) }}</strong>
               </template>
@@ -181,38 +195,48 @@ function recruit() {
           </template>
         </section>
         <section v-if="profile" class="detail">
-          <div class="identity">
+          <div v-if="progress" class="identity">
             <HeroPortrait :hero="profile" />
-            <div>
-              <h3>{{ profile.name }}</h3>
-              <HeroRole :role="profile.role" /> {{ t.ordinary }} · {{ interpolate(t.level, { level }) }}
-              <small v-if="mine && hero">{{ assignment(hero) }} · {{ interpolate(t.xp, { xp: hero.xp }) }}</small>
-              <small v-else :class="short ? 'short' : 'qualified'">{{ short ? militaryCopy.errors.INSUFFICIENT_GOLD : t.available }}</small>
+            <div class="name-line">
+              <h3 class="ks-ellipsis" :title="profile.name">{{ truncateDisplayName(profile.name, 9) }}</h3>
+              <b class="epithet">{{ story(profile).epithet }}</b>
             </div>
-          </div>
-          <div class="stats">
-            <span v-for="key in stats" :key="key" class="inset" :data-stat="key"
-              :title="!mine && key === 'command' ? t.stats.capacity + ' ' + profile.capacity : undefined">
-              {{ t.stats[key] }}<b>{{ profile[key] }}</b>
-            </span>
+            <div class="rank-line">
+              <HeroRole :role="profile.role" /> {{ t.ordinary }} ·
+              <div class="hero-xp">
+                <KsProgressBar compact tone="success" :label="interpolate(t.level, { level })"
+                  :value="progress.percent" :value-text="progress.text" />
+                <span>{{ interpolate(t.level, { level }) }}</span><b>{{ progress.text }}</b>
+              </div>
+            </div>
+            <small v-if="mine && hero" class="ks-ellipsis" :title="assignment(hero)">{{ assignment(hero) }}</small>
+            <small v-else :class="short ? 'short' : 'qualified'">{{ short ? militaryCopy.errors.INSUFFICIENT_GOLD : t.available }}</small>
+            <p class="biography">{{ story(profile).biography }}</p>
           </div>
           <div class="panels">
-            <section v-if="mine" class="inset summary points" :title="t.pointLock">
+            <section class="inset summary attributes" :class="{ points: mine }" :title="mine ? t.pointLock : undefined">
               <div v-for="key in assignable" :key="key" :data-stat="key">
                 {{ t.stats[key] }} <b>{{ profile[key] }}</b>
-                <button disabled :aria-label="t.stats[key]+' +'">+</button>
-                <button disabled :aria-label="t.stats[key]+' −'">−</button>
+                <template v-if="mine">
+                  <button disabled :aria-label="t.stats[key]+' +'">+</button>
+                  <button disabled :aria-label="t.stats[key]+' −'">−</button>
+                </template>
               </div>
-              <div>{{ t.free }} <b>{{ t.unavailable }}</b></div>
-              <div class="point-actions">
-                <button disabled :title="t.resetLock">{{ t.reset }}</button>
-                <button disabled>{{ t.assign }}</button>
-              </div>
+              <template v-if="mine">
+                <div>{{ t.free }} <b>{{ level === 1 ? 0 : t.unavailable }}</b></div>
+                <div class="point-actions">
+                  <button disabled :title="t.resetLock">{{ t.reset }}</button>
+                  <button disabled>{{ t.assign }}</button>
+                </div>
+              </template>
             </section>
             <section class="inset summary talents">
-              <header>{{ t.talent }}</header>
               <div v-for="(name,key) in t.talents" :key="key" :title="t.firstGain">
                 {{ name }} <b>+{{ command.levelTwoTalents[profile.role][key] }}</b>
+              </div>
+              <div class="stats">
+                <span data-stat="command">{{ t.stats.command }} <b>{{ profile.command }}</b></span>
+                <span data-stat="capacity">{{ t.troopLimit }} <b>{{ profile.capacity }}</b></span>
               </div>
             </section>
           </div>
@@ -258,8 +282,6 @@ function recruit() {
               <button disabled :title="t.unavailable">{{ t.dismiss }}</button>
               <button disabled :title="t.unavailable">{{ t.publish }}</button>
               <button class="bag" :disabled="locked" @click="inspect = 'bag'; bubble = undefined">{{ t.bag }}</button>
-              <button disabled :title="t.epicOnly">{{ t.rebirth }}</button>
-              <small>{{ t.epicOnly }}</small>
             </div>
           </section>
         </aside>
@@ -289,7 +311,7 @@ function recruit() {
 .heroes { display: grid; position: relative; grid-template-columns: 320px minmax(0, 1fr); gap: 12px; font-size: var(--ks-font-sm) }
 .inset, .equipment, .skills { background: var(--ks-bg-recessed); border: var(--ks-hud-separator); border-radius: var(--ks-radius-sm) }
 .list { padding: 6px; height: 414px; overflow: auto }
-header, button, footer, .identity, .slots, footer span { display: flex; align-items: center; gap: var(--ks-space-2) }
+header, button, footer, .slots, footer span { display: flex; align-items: center; gap: var(--ks-space-2) }
 header { height: 30px; justify-content: space-between; padding-inline: var(--ks-space-2); color: var(--ks-gold-bright) }
 header span, small, .empty { color: var(--ks-text-secondary); font-size: var(--ks-font-xs) }
 button { color: inherit; background: none; padding: 0; border: 0; cursor: pointer }
@@ -298,23 +320,46 @@ button { color: inherit; background: none; padding: 0; border: 0; cursor: pointe
 .list button[aria-pressed=true] { border: var(--ks-hud-rim); background: var(--ks-gold-glow); border-radius: var(--ks-radius-sm) }
 button:disabled { cursor: default }
 .hero-row { min-height: 65px }
-.candidate { height: 35px }
+.candidate { height: 39px; gap: 6px }
+.list .candidate { padding: 1px 7px }
 .candidate .hero-portrait { width: 26px }
-.candidate b { min-width: 33px }
+.candidate-name { width: 63px; text-align: left; line-height: 16px; flex: none }
+.candidate-name span { color: var(--ks-gold-bright); font-size: var(--ks-font-xs) }
+.candidate strong { white-space: nowrap }
 strong { margin-left: auto; color: var(--ks-gold-bright) }
 .qualified { color: var(--ks-success-text) }
 .short { color: var(--ks-danger-text) }
 .vacancy { color: var(--ks-text-muted) }
 .detail { display: flex; flex-direction: column; gap: 8px; min-width: 0 }
-.identity { gap: var(--ks-space-4); padding: 6px var(--ks-space-3); background: linear-gradient(105deg, var(--ks-full-bg), transparent) }
-.identity .hero-portrait { width: 80px }
-h3 { margin-bottom: 5px; font: bold 24px var(--ks-font-display); color: var(--ks-gold-bright) }
-small, .stats b { display: block; margin-top: 4px }
-.stats { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--ks-space-2); text-align: center }
-.stats span { padding: 4px; color: var(--ks-text-secondary) }
-.stats b { color: var(--ks-gold-bright); font-size: var(--ks-font-lg) }
+.identity {
+  display: grid; grid-template-columns: 182px minmax(0,1fr); grid-template-rows: 44px 26px 22px 90px;
+  column-gap: 6px; align-items: center; background: linear-gradient(105deg, var(--ks-full-bg), transparent);
+}
+.identity .hero-portrait { grid-row: 1/-1; width: 182px; height: 182px; border-width: 2px; overflow: hidden }
+.identity .hero-portrait :deep(svg) { width: 100%; height: 100%; object-fit: cover }
+.name-line, .rank-line { display: flex; align-items: center; white-space: nowrap; gap: 5px; padding-inline: 4px }
+.name-line { gap: 10px; align-self: end }
+h3 { font: bold 24px/36px var(--ks-font-display); color: var(--ks-gold-bright) }
+.epithet { color: var(--ks-text-primary); font-size: 17px; flex: none }
+.rank-line { font-size: var(--ks-font-xs) }
+.hero-xp {
+  display: flex; isolation: isolate; position: relative; align-items: center; justify-content: space-between;
+  width: 166px; min-width: 0; height: 22px; padding: 0 6px; border: var(--ks-hud-separator);
+  border-radius: var(--ks-radius-sm); font-family: Arial, sans-serif; font-size: 12px; font-weight: bold;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px var(--ks-bg-obsidian);
+}
+.hero-xp .ks-progress { position: absolute; inset: 0; z-index: -1 }
+.hero-xp :deep(.ks-progress__track) { height: 100%; border-radius: 3px }
+.hero-xp :deep(.ks-progress__fill) { background: var(--ks-hero-xp); box-shadow: inset 0 0 0 22px color-mix(in srgb, var(--ks-bg-obsidian) 32%, transparent) }
+.identity small { margin: 0; padding-inline: 4px }
+.biography {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden;
+  min-height: 90px; max-height: 90px; font-size: var(--ks-font-sm); line-height: 18px;
+  border: var(--ks-hud-separator); border-radius: 14px; padding: 8px 14px; background: var(--ks-bg-recessed);
+}
+small { display: block; margin-top: 4px }
 .heroes.mine { grid-template-columns: 166px minmax(0,1fr) 224px; height: 488px }
-.mine .identity .hero-portrait { width: 96px }
 .mine .roster { height: 100%; display: flex; flex-direction: column; min-height: 0 }
 .scroll { flex: 1; overflow-y: auto }
 .filters { border-top: var(--ks-hud-frame); padding-top: 4px }
@@ -322,14 +367,18 @@ small, .stats b { display: block; margin-top: 4px }
 .filters button::before { content: ""; border-radius: 50%; width: 10px; height: 10px; background: var(--ks-border) }
 .filters button[aria-pressed=true] { color: var(--ks-gold-bright) }
 .filters button[aria-pressed=true]::before { background: var(--ks-gold-primary) }
-.columns { display: grid; grid-template-columns: 75px 1fr auto; padding: 0 12px 4px; color: var(--ks-text-secondary); font-size: var(--ks-font-xs) }
+.columns { display: grid; grid-template-columns: 98px 1fr auto; padding: 0 12px 4px; color: var(--ks-text-secondary); font-size: var(--ks-font-xs) }
 .panels { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; flex: 1 }
-.heroes:not(.mine) .panels { grid-template-columns: 1fr }
-.summary { padding: 6px 10px; display: grid; grid-template-rows: repeat(4,1fr); gap: 3px }
-.points { grid-template-rows: repeat(5,1fr) }
-.summary header, .equipment header, .operations header { border-bottom: var(--ks-hud-frame); padding: 0; height: 28px }
-.summary > div { display: flex; align-items: center; gap: 4px; padding: 0 6px; font-size: var(--ks-font-xs); color: var(--ks-text-secondary); background: var(--ks-bg-panel) }
+.heroes:not(.mine) .detail, .heroes:not(.mine) .roster { height: 456px }
+.summary { padding: 7px 10px; display: grid; grid-template-rows: repeat(3,27px) 1fr; gap: 4px; min-width: 0 }
+.mine .summary { grid-template-rows: repeat(5,1fr) }
+.mine .stats { grid-row: span 2 }
+.equipment header, .operations header { border-bottom: var(--ks-hud-frame); padding: 0; height: 28px }
+.summary > div:not(.stats), .stats span { display: flex; align-items: center; gap: 4px; padding: 0 6px; font-size: var(--ks-font-xs); color: var(--ks-text-secondary); background: var(--ks-bg-panel) }
 .summary b { margin-left: auto; color: var(--ks-text-primary); font-size: var(--ks-font-sm) }
+.stats { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: stretch; border-top: var(--ks-hud-frame); margin-top: 8px; padding-top: 6px; gap: 10px }
+.inspecting .stats { gap: 3px }
+.inspecting .stats span { padding: 0 2px }
 .points button, .operations button { justify-content: center; border: var(--ks-hud-separator); border-radius: var(--ks-radius-sm); background: var(--ks-bg-card) }
 .points button { width: 21px; height: 20px }
 .point-actions button { flex: 1; height: 100% }
@@ -338,7 +387,6 @@ small, .stats b { display: block; margin-top: 4px }
 .operations, .equipment { padding: 4px 9px 10px }
 .operations > div, .equipment > div { display: grid; grid-template-columns: repeat(2,1fr); gap: 7px; margin-top: 10px }
 .operations button { height: 39px; font-size: var(--ks-font-sm) }
-.operations small { align-self: center; text-align: center }
 .operations .bag { border: var(--ks-hud-rim); color: var(--ks-gold-bright) }
 .equipment button { height: 49px; justify-content: center; border-radius: var(--ks-radius-sm) }
 .equipment .ks-item-slot { inline-size: 100%; aspect-ratio: auto; height: 100%; background: var(--ks-bg-card) }
@@ -350,9 +398,10 @@ small, .stats b { display: block; margin-top: 4px }
 .mine .skills { grid-template-columns: minmax(0,1fr) 86px }
 .mine .slots { display: grid; grid-template-columns: repeat(10,38px); gap: 0 }
 .mine.inspecting { grid-template-columns: 326px minmax(0,1fr) 224px }
-.inspecting .identity .hero-portrait { width: 72px }
-.inspecting .stats { gap: 3px }
-.inspecting .stats span { padding: 4px 0; font-size: var(--ks-font-xs) }
+.inspecting .identity { grid-template-columns: 78px minmax(0,1fr); grid-template-rows: 32px 24px 22px 74px }
+.inspecting .identity .hero-portrait { width: 78px; height: 78px; grid-row: 1/4 }
+.inspecting .hero-xp { padding-inline: 3px; font-size: 11px }
+.inspecting .biography { grid-column: 1/-1; min-height: 74px; max-height: 74px; padding-block: 4px; line-height: 16px }
 .inspecting .slots { grid-template-columns: repeat(5,38px); row-gap: 6px }
 .inspecting .skill { height: 54px }
 .inspecting .panels { gap: 6px }

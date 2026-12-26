@@ -1154,7 +1154,7 @@ it('routes the castle shortcut to training and notifies the next delivery once',
 })
 
 function commandState(cityId: string) {
-  const profile = { template: 'ORD_VANGUARD_03', role: 'vanguard' as const, name: 'H1', attack: 9, defense: 6,
+  const profile = { template: 'ORD_VANGUARD_03', level: 1, xp: 0, nextLevelXp: 120, role: 'vanguard' as const, name: 'H1', attack: 9, defense: 6,
     administration: 6, command: 26, capacity: 26,
     skills: [{ ...activeConfig.skill('attack',1), source: 'innate' as const }, ...Array(9).fill(null)] }
   return reactive<HeroState>({
@@ -1165,7 +1165,7 @@ function commandState(cityId: string) {
     maxLevel: 60, invitations: 0, leaderlessCapacity: 8,
     roster: { snapshotId: 'daily', dayKey: '2026-12-17', bracketId: 'ORD_L1', nextReset: '2026-12-17T16:00:00Z',
       slots: Array.from({ length: 10 }, (_,i) => ({ ...profile, candidateId: String(i), gold: 8000, qualified: true })) },
-    heroes: [{ ...profile, heroId: 'h', level: 1, xp: 0, equipment: Array(8).fill(null) }],
+    heroes: [{ ...profile, heroId: 'h', equipment: Array(8).fill(null) }],
     formations: [
       { formationId: 'a', cityId, heroId: 'h', capacity: 26, troops: { infantry: 3 }, status: 'idle' },
       { formationId: 'b', cityId, heroId: null, capacity: 8, troops: { infantry: 1 }, status: 'marching' },
@@ -1208,9 +1208,12 @@ it('shows ten slots and eight sockets, previews a daily offer and retries the or
     expect(tip).toContain('初級攻擊術')
     expect(tip).not.toMatch(/先天|後天/)
     expect(content(teleportBody)).not.toMatch(/等級上限|\/\s*60|裝備加成|基礎屬性/)
-    for (const label of ['攻擊天賦','防禦天賦','內政天賦','自由點數','洗點','分配','改名','解僱','發布','轉生']) {
+    for (const label of ['攻擊天賦','防禦天賦','內政天賦','自由點數','洗點','分配','改名','解僱','發布','背包']) {
       expect(content(teleportBody)).toContain(label)
     }
+    expect(content(teleportBody)).not.toMatch(/轉生|限史詩以上/)
+    expect(byClass(teleportBody,'summary')).toHaveLength(2)
+    expect(byClass(byClass(teleportBody,'talents')[0]!,'stats')).toHaveLength(1)
     const gear = byClass(teleportBody,'equipment')[0]!
     for (const name of commandCopy.parts) expect(content(gear)).not.toContain(name)
     expect(byClass(gear,'hud-icon').map(el=>el.props['data-icon'])).toEqual(Object.keys(commandCopy.partNames))
@@ -1234,7 +1237,10 @@ it('shows ten slots and eight sockets, previews a daily offer and retries the or
     expect(byClass(teleportBody,'points')).toHaveLength(0)
     expect(content(teleportBody)).not.toMatch(/力量|體質|智力|分配|洗點|自由點數/)
     expect(elements(teleportBody).filter(el=>el.props['data-stat']).map(el=>el.props['data-stat']))
-      .toEqual(['attack','defense','administration','command'])
+      .toEqual(['attack','defense','administration','command','capacity'])
+    expect(byClass(teleportBody,'summary')).toHaveLength(2)
+    expect(elements(byClass(teleportBody,'panels')[0]!).filter(n=>n.tag==='button')).toHaveLength(0)
+    expect(byClass(byClass(teleportBody,'talents')[0]!,'stats')).toHaveLength(1)
     expect(byClass(teleportBody,'equipment')).toHaveLength(0)
     expect(byClass(teleportBody,'stats')).toHaveLength(1)
     expect(content(teleportBody)).not.toMatch(/等級上限|\/\s*60|裝備加成|基礎屬性/)

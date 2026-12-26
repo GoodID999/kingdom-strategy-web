@@ -73,13 +73,14 @@ export interface Formation {
   formationId: string, heroId: string | null, cityId: string, troops: Troops, capacity: number
   status: 'idle' | 'marching' | 'marching_outbound' | 'returning' | 'garrisoned' | 'battling'
 }
+type HeroProgress = { level: number, xp: number, nextLevelXp: number | null }
 export interface HeroState {
   levelTwoTalents: Record<HeroProfile['role'], Pick<HeroProfile,'attack'|'defense'|'administration'>>
   equipment?: Equipment[], books?: (Book & { count: number })[], slots?: Gear['slotType'][]
-  heroes: Hero[], maxLevel: number, invitations: number, leaderlessCapacity: number, formations: Formation[]
+  heroes: (Hero & HeroProgress)[], maxLevel: number, invitations: number, leaderlessCapacity: number, formations: Formation[]
   roster?: {
     snapshotId: string, dayKey: string, bracketId: string, nextReset: string
-    slots: (null | (HeroProfile & { candidateId: string, gold: number, qualified: boolean }))[]
+    slots: (null | (HeroProfile & HeroProgress & { candidateId: string, gold: number, qualified: boolean }))[]
   }
 }
 

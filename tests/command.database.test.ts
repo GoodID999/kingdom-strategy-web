@@ -264,3 +264,18 @@ it('forbids assigning a leader after creation and rolls back the entire transfer
   expect((await f.delta(team.revision)).snapshot).toEqual(team.snapshot)
   expect((await update()).lines).toMatchObject([{ delta: -2 },{ delta: 2 }])
 })
+
+it('projects the configured XP thresholds for daily offers, owned heroes and the level cap', async () => {
+  const f = await start()
+  const { roster } = (await f.send('heroes/state', 1)).snapshot.command
+  const curve = activeConfig.rules.growth
+  for (const slot of roster.slots) expect(slot).toMatchObject({ level: 1, xp: 0, nextLevelXp: curve[1]!.xp })
+  const slotIndex = roster.slots.findIndex((c: { qualified: boolean }) => c.qualified)
+  const hire = await f.send('heroes/recruit',1,{ snapshotId: roster.snapshotId, slotIndex })
+  expect(hire.snapshot.command.heroes[0]).toMatchObject({ level: 1, xp: 0, nextLevelXp: 120 })
+  for (const row of [curve[1]!,curve.at(-1)!]) {
+    await pool.query('UPDATE heroes SET level=$1,xp=$2 WHERE hero_id=$3',[row.level,row.xp,hire.heroId])
+    const result = (await f.send('heroes/state',2)).snapshot.command.heroes[0]
+    expect(result).toMatchObject({ ...row, nextLevelXp: row.level===curve.length ? null : curve[row.level]!.xp })
+  }
+})

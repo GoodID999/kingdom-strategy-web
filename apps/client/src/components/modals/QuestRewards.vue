@@ -57,7 +57,7 @@ h3 span { color: var(--ks-text-secondary); font-weight: normal }
 .gifts { display: flex; flex-wrap: nowrap; height: 84px; align-items: center; gap: 5px }
 .reward-strip {
   display: flex; width: calc(100% - 123px); min-width: 0; height: 100%; gap: 5px; overflow-x: auto; scroll-snap-type: x mandatory;
-  scrollbar-width: thin; scrollbar-color: var(--ks-gold-muted) var(--ks-bg-recessed);
+  scrollbar-width: none;
 }
 .reward-item {
   display: flex; flex: 0 0 calc((100% - 25px) / 6); flex-direction: column; align-items: center;

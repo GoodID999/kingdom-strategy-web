@@ -149,6 +149,19 @@ export const tutorialCopy = {
   },
 }
 
+export const heroStories: Record<string, { epithet: string, biography: string }> = {
+  ORD_VANGUARD_01: { epithet: '赤隼騎士', biography: '他曾替北境烽塔馴隼。如今赤隼在敵陣上空盤旋三圈，便是他領著輕騎衝下山坡的信號。' },
+  ORD_VANGUARD_02: { epithet: '破曉劍士', biography: '圍城第七日，他趁破曉潛入敵營，斬斷吊橋的絞索。城裡的鐘聲從那天起，總比日出早一刻。' },
+  ORD_VANGUARD_03: { epithet: '賞金獵人', biography: '他循著雪地裡一串倒釘的蹄印，追到了灰狼盜團的藏身處。領賞那天，他把整袋銀幣留給了山口的孤兒院。' },
+  ORD_VANGUARD_04: { epithet: '獅旗先鋒', biography: '王家獅旗在黑松谷折斷時，他將殘旗繫在長槍上，領著失散的步兵穿過濃霧。那截斷桿至今仍掛在他的馬鞍旁。' },
+  ORD_GUARD_01: { epithet: '霜門守望', biography: '守了十二年北門，他能從風雪中聽出雪橇與攻城車的分別。每逢初雪，他仍親自帶新兵巡過每一座哨塔。' },
+  ORD_GUARD_02: { epithet: '鐵壁衛士', biography: '石橋之役，他與六名衛士輪流舉盾，直到最後一輛難民車安全渡河。盾上最深的凹痕裡，還嵌著一枚斷箭。' },
+  ORD_GUARD_03: { epithet: '銀鐘堡主', biography: '銀鐘堡的山道只容一騎通過。他為每座箭塔鑄了音色不同的銅鐘，縱使大霧封谷，守軍也能循聲馳援。' },
+  ORD_ADMIN_01: { epithet: '河港督運', biography: '少年時替渡船掌篙，後來接管了王城的糧船。他把沿岸水位刻在橋墩上，讓滿載的船隊也能趁夜過灘。' },
+  ORD_ADMIN_02: { epithet: '宮廷總管', biography: '他在王宮地窖裡找回一卷舊水道圖。旱夏來臨前，工匠依圖疏通了三口古井，城南的麥田因此保住了收成。' },
+  ORD_ADMIN_03: { epithet: '金秤典吏', biography: '他曾帶著一桿銅秤走遍七座市鎮，查出糧商私換的空心砝碼。如今每逢開市，他都在廣場替百姓校秤。' },
+}
+
 export const commandCopy = {
   learn: '學習技能書', study: '學習', improve: '升階', equip: '穿戴', remove: '卸下', swap: '替換',
   bookBag: '技能書', bag: '背包', noGear: '背包中沒有此部位的裝備', noBooks: '從支線與日常任務取得技能書',
@@ -159,13 +172,13 @@ export const commandCopy = {
   recruited: '英雄已入冊', empty: '尚未招募英雄', vacant: '空缺 · 已招募', qualified: '合格', price: '招募費用',
   available: '可招募', invitation: '使用英雄邀請函 ×1', tickets: '持有 {count} 張', refreshed: '候選名單已刷新',
   tomorrow: '每日 00:00 更新候選名單', noMore: '今日候選已全數招募', loading: '正在取得名單…',
-  level: 'Lv.{level}', xp: 'XP {xp}', idle: '閒置', assigned: '已編隊', team: '第 {n} 隊',
+  level: 'Lv.{level}', maxLevel: 'MAX', idle: '閒置', assigned: '已編隊', team: '第 {n} 隊',
   roles: { vanguard: '攻擊型', guard: '防禦型', admin: '內政型' },
   stats: { attack: '攻擊', defense: '防禦', administration: '內政', command: '統帥', capacity: '帶兵容量' },
-  all: '全部英雄', specialty: '特長', quote: '報價', filter: '英雄篩選', talent: '天賦',
+  all: '全部英雄', specialty: '特長', quote: '報價', filter: '英雄篩選', troopLimit: '帶兵',
   talents: { attack: '攻擊天賦', defense: '防禦天賦', administration: '內政天賦' }, firstGain: '英雄升至 Lv.2 時的增量',
   free: '自由點數', assign: '分配', reset: '洗點', actions: '英雄操作',
-  rename: '改名', dismiss: '解僱', publish: '發布', rebirth: '轉生', epicOnly: '限史詩以上',
+  rename: '改名', dismiss: '解僱', publish: '發布',
   unavailable: '尚未開放', pointLock: '尚未開放英雄配點', resetLock: '尚未開放屬性重置',
   gear: '英雄裝備', parts: ['武器','頭盔','護甲','戰靴','披風','飾品','坐騎','兵符'],
   skills: '技能', tier: ['初級','中級','高級'],

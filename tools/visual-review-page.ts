@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core'
 import { checkQuestLayout } from '../tests/quest-layout.ts'
 import { SystemGameClock } from '../apps/server/src/system-game-clock.ts'
 
-const root = resolve('.cache/wo-021-p3')
+const root = resolve('.cache/wo-021-p5')
 const archive = resolve(root,'regression-archive')
 const latest = resolve(root,'latest-review')
 const destination = resolve(root,'review.html')
@@ -15,18 +15,19 @@ const modal = '../../docs/ui-references/modals/'
 // The approved local v8 files have the same SHA-256 as the two producer PNGs.
 const attack = modal+'report-attack-open.png'
 const defender = modal+'report-defender-expanded.png'
-const heroes = modal+'hero-my-ten-slots.png'
+const heroes = process.env.REVIEW_HERO_PNG ? pathToFileURL(process.env.REVIEW_HERO_PNG).href : modal+'hero-my-ten-slots.png'
+const recruit = process.env.REVIEW_HERO_PNG ? heroes : modal+'hero-recruit-desktop.png'
 const skill = modal+'hero-skill-tooltip.png'
 const quest = modal + 'quest-panel-reward-ready.png'
 const pages = [
-  ['hero-my-heroes-8equip','我的英雄','growth/all-eight',heroes,'攻擊、防禦、內政各自顯示總值與停用的加減鈕。八格裝備、十格技能與三項天賦保留。'],
+  ['hero-my-heroes-8equip','我的英雄','growth/all-eight',heroes,'182px 頭像與四行簡介底部齊平。經驗條採祖母綠，顯示伺服器實際門檻。'],
   ['hero-skill-open','技能詳情','growth/skill-open',skill,'技能槽只顯示名稱，點選後查看階級與實際效果。'],
-  ['hero-recruit','普通招募','bracket/ORD_L4_30',modal+'hero-recruit-desktop.png','十名候選共用屬性、天賦與技能預覽，招募時隱藏裝備和個人操作。'],
-  ['report-attack-open','戰報 · 攻方展開','growth/growth-report',attack,'v8 原圖為多人攻城，實機為單隊野地。依實際兵種與戰利呈現，無城防與 XP 數據時不補造。'],
+  ['hero-recruit','普通招募','bracket/ORD_L4_30',recruit,'依英雄示意圖同步上方資訊卡，候選名單顯示別稱。屬性卡維持唯讀。'],
+  ['report-attack-open','戰報 · 攻方展開','growth/growth-report',attack,'兵種圖放大 20%，其餘沿用 v8 版型。原圖為多人攻城，實機為單隊野地。'],
   ['report-defender-expanded','戰報 · 守方展開','growth/defender',defender,'同一份戰報捲至守方。實機僅有一隊 NPC 守軍，原圖多隊收合列不補造。'],
   ['report-mutual','戰報 · 雙方同滅','mutual/mutual',attack,'沿用攻方展開版型，查看同滅判定與戰損。'],
   ['report-shortage','戰報 · 欠糧','supply/debt',attack,'沿用攻方展開版型，供糧及首段攻防由快照與資料屬性核驗。'],
-  ['quest-daily','日常任務','growth/daily',quest,'單排顯示六項，可橫捲查看其餘獎勵。每本技能書獨立顯示。'],
+  ['quest-daily','日常任務','growth/daily',quest,'單排六項，無可見捲動條。可用 Shift 加滾輪或 Tab 查看其餘獎勵。每本技能書獨立顯示。'],
   ['quest-main','主線任務','tutorial/main',quest,'核對進度、單排大圖示、數量與領取按鈕。'],
   ['quest-side','支線任務','tutorial/side',quest,'沿用任務窗雙欄版型。五項支線同屏，獎勵使用與主線和日常相同的單排元件。'],
   ['tutorial-opening','開局教學','tutorial/opening',null,'教學置於資源列左方，保留城市廣場定位與左下主線導引。'],
@@ -38,7 +39,7 @@ const date = new SystemGameClock().now()
 const stamp = [date.getFullYear(),date.getMonth()+1,date.getDate(),date.getHours(),date.getMinutes(),date.getSeconds()]
   .map(n=>String(n).padStart(2,'0'))
 const timestamp = stamp.slice(0,3).join('-')+' '+stamp.slice(3).join(':')
-const order = 'WO-021-P3 最新實機視覺審查看板'
+const order = 'WO-021-P5 最新實機視覺審查看板'
 const logs = readdirSync(archive,{recursive:true,encoding:'utf8'}).filter(name=>basename(name)==='case.json')
 assert.equal(logs.length,25)
 let layouts = 0

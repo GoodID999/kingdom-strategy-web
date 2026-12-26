@@ -136,6 +136,11 @@ export async function changeHeroes(db: PoolClient, owner: Owner, player: Player,
 export async function readCommand(db: PoolClient, owner: Owner, timezone: string, now: Date): Promise<HeroState> {
   const { formations, leaderlessCapacity } = await readFormations(db, owner)
   const snapshot = await current(db, owner, timezone, now)
+  const growth = await readGrowth(db,owner,now)
+  const { growth: curve, heroes: { maxLevel } } = activeConfig.rules
+  // The validated curve starts at level one and stores cumulative XP.
+  const nextLevelXp = (level: number) => level >= maxLevel ? null : curve[level]!.xp
+  const initial = curve[0]!
   const state: HeroState = {
     // Canonical rules §19. These are first-level-up previews, never applied to combat or stored totals.
     levelTwoTalents: {
@@ -143,14 +148,17 @@ export async function readCommand(db: PoolClient, owner: Owner, timezone: string
       guard: { attack:1, defense:2, administration:1 },
       admin: { attack:1, defense:1, administration:2 },
     },
-    ...await readGrowth(db,owner,now), formations, leaderlessCapacity, maxLevel: activeConfig.rules.heroes.maxLevel,
+    ...growth, formations, leaderlessCapacity, maxLevel,
+    heroes: growth.heroes.map(hero => ({ ...hero, nextLevelXp: nextLevelXp(hero.level) })),
     invitations: (await invitations(db, owner, now)).reduce((sum, row) => sum + Number(row.balance), 0) }
   if (snapshot) {
     const { rows } = await db.query<{ candidateId: string, terms: Terms, hired: boolean }>(
       `SELECT candidate_id AS "candidateId",terms,hero_id IS NOT NULL AS hired
        FROM hero_candidates WHERE snapshot_id=$1 ORDER BY slot_index`, [snapshot.snapshotId])
     state.roster = { ...snapshot, nextReset: resetSchedule(now, timezone).nextDailyReset,
-      slots: rows.map(({ candidateId, terms, hired }) => hired ? null : { ...terms, candidateId }) }
+      slots: rows.map(({ candidateId, terms, hired }) => hired ? null : {
+        ...terms, candidateId, level: initial.level, xp: initial.xp, nextLevelXp: nextLevelXp(initial.level),
+      }) }
   }
   return state
 }

@@ -1,19 +1,11 @@
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import type { Browser } from 'playwright-core'
-import { build } from 'vite'
+import { withModal } from './modal-layout.ts'
 
 // Isolated presentation fixture. No guest session, application API or release data changes.
 export async function checkQuestLayout(browser: Browser, directory?: string) {
-  const entry = resolve('apps/client/src/main.ts')
-  const bundle = await build({
-    root: 'apps/client', logLevel: 'warn', define: { 'process.env.NODE_ENV': JSON.stringify('production') },
-    build: { write: false, lib: { entry, name: 'QuestLayout', formats: ['iife'] } },
-    plugins: [{
-      name: 'quest-layout-fixture', enforce: 'pre',
-      load(id) {
-        if (resolve(id)!==entry) return
-        return `import {createApp} from 'vue'
+  return withModal(browser,`import {createApp} from 'vue'
           import QuestModal from './components/modals/QuestModal.vue'
           import './styles/tokens.css'
           import './styles/base.css'
@@ -23,22 +15,7 @@ export async function checkQuestLayout(browser: Browser, directory?: string) {
             quests:[{...state,id:'B01',objective:'buildPlaza'}],
             extra:[{...state,id:'S01',track:'side'},{...state,id:'D01',track:'daily',quality:'common'}],
             busy:false,locked:false,retry:false,error:''
-          }).mount('#app')`
-      },
-    }],
-  })
-  const result = Array.isArray(bundle) ? bundle[0] : bundle
-  assert(result && 'output' in result)
-  const page = await browser.newPage({ viewport:{width:1440,height:810},locale:'zh-TW' })
-  try {
-    const errors: Error[] = []
-    page.on('pageerror',error=>errors.push(error))
-    await page.setContent('<!doctype html><html lang="zh-Hant"><body><div id="app"></div></body></html>')
-    for (const item of result.output) {
-      if (item.type==='asset' && item.fileName.endsWith('.css')) await page.addStyleTag({content:String(item.source)})
-    }
-    for (const item of result.output) if (item.type==='chunk') await page.addScriptTag({content:item.code})
-    if (errors[0]) throw errors[0]
+          }).mount('#app')`, async page => {
     const measurements = []
     for (const [i,track] of ['main','side','daily'].entries()) {
       await page.getByRole('tab').nth(i).click({timeout:5000})
@@ -68,7 +45,7 @@ export async function checkQuestLayout(browser: Browser, directory?: string) {
             button.scrollWidth<=button.clientWidth && value.scrollWidth<=value.clientWidth &&
             getComputedStyle(value).fontVariantNumeric==='tabular-nums'
         })
-        return { valid:valid && within(box,card.getBoundingClientRect()) && card.scrollWidth<=card.clientWidth,
+        return { valid:valid && getComputedStyle(strip).scrollbarWidth==='none' && within(box,card.getBoundingClientRect()) && card.scrollWidth<=card.clientWidth,
           client:strip.clientWidth,scroll:strip.scrollWidth,height:strip.clientHeight,
           numbers:buttons.map(button=>button.querySelector('strong')!.innerText) }
       },amounts)
@@ -79,5 +56,5 @@ export async function checkQuestLayout(browser: Browser, directory?: string) {
     }
     assert.equal(new Set(measurements.map(m=>[m.client,m.height].join('/'))).size,1)
     return measurements
-  } finally { await page.close() }
+  })
 }
