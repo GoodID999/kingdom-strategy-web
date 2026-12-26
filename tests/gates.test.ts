@@ -25,6 +25,15 @@ it('keeps all client Chinese copy in the zh-TW dictionary', async () => {
   expect(await readFile('apps/client/index.html', 'utf8')).not.toMatch(/\p{Script=Han}/u)
 })
 
+it('excludes retired hero stats from the complete client, including translations', async () => {
+  const root = 'apps/client/src'
+  for (const file of await readdir(root,{recursive:true})) {
+    if (/\.(ts|vue|css)$/.test(file)) {
+      expect(await readFile(join(root,file),'utf8'),file).not.toMatch(/力量|體質|智力|pointNames|\b(strength|vitality|intelligence)\b/i)
+    }
+  }
+})
+
 it('uses the approved guild terminology in client source and the localized dictionary', async () => {
   const src = 'apps/client/src'
   const files = (await readdir(src, { recursive: true })).filter(file => /\.(ts|css|vue)$/.test(file))

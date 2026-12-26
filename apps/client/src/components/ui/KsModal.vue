@@ -147,16 +147,30 @@ function onKey(event: KeyboardEvent) {
 .ks-modal[data-size=quest] { inline-size: min(100%, 890px) }
 .ks-modal[data-size=report] {
   inline-size: min(100%, 986px); top: max(-20px, (640px - 100vh) / 2);
-  background: color-mix(in srgb, var(--ks-bg-card) 96%, var(--ks-gold-primary));
-  border-radius: var(--ks-radius-md); box-shadow: var(--ks-hud-shadow), inset 0 0 0 4px var(--ks-bg-card), inset 0 0 0 5px var(--ks-gold-muted);
+  background: var(--ks-report-shell); border-color: var(--ks-report-frame); color: var(--ks-report-text);
+  box-shadow: 0 0 0 1px var(--ks-report-frame), var(--ks-shadow), inset 0 0 0 4px var(--ks-report-shell), inset 0 0 0 6px var(--ks-report-rim);
 }
+.ks-modal[data-size=report] .ks-framed__corners { inset: 6px; z-index: 1 }
+.ks-modal[data-size=report] .ks-framed__corners i {
+  width: 21px; height: 21px; border: none; background: linear-gradient(135deg,transparent 27%,var(--ks-report-outline) 28% 30%,transparent 31% 47%,var(--ks-report-outline) 48% 50%,transparent 51%);
+  transform: none;
+}
+.ks-modal[data-size=report] .ks-framed__corners i:nth-child(even) { left: auto; right: 0; scale: -1 1 }
+.ks-modal[data-size=report] .ks-framed__corners i:nth-child(n+3) { top: auto; bottom: 0; scale: 1 -1 }
+.ks-modal[data-size=report] .ks-framed__corners i:last-child { scale: -1 -1 }
 .ks-modal-scrim:has(.ks-modal[data-size=report]) { background: color-mix(in srgb,var(--ks-bg-scrim) 21%,transparent) }
 .ks-modal[data-size=report] .ks-modal__body { padding: 18px 22px 15px 23px }
-.ks-modal[data-size=report] .ks-modal__header { height: 51px; padding: 6px 17px 2px; margin-inline: 5px; border-bottom: var(--ks-hud-frame) }
-.ks-modal[data-size=report] .ks-modal__title { width: 418px; justify-self: center }
-.ks-modal[data-size=report] .ks-modal__title h2 { font-size: 22px }
-.ks-modal[data-size=report] .ks-modal__title i { transform: scaleX(-1); box-shadow: 0 3px var(--ks-gold-muted) }
-.ks-modal[data-size=report] .ks-modal__close { min-height: 29px; height: 29px; background: var(--ks-gold-glow); color: var(--ks-gold-bright) }
+.ks-modal[data-size=report] .ks-modal__header {
+  height: 51px; padding: 3px 10px 2px; margin-inline: 7px;
+  border-bottom: 2px solid var(--ks-report-header-rule);
+  background: linear-gradient(transparent 9px,var(--ks-report-bar) 9px 47px,transparent 47px);
+}
+.ks-modal[data-size=report] .ks-modal__title { width: 418px; justify-self: center; color: var(--ks-report-gold); margin-top: 4px; gap: 27px }
+.ks-modal[data-size=report] .ks-modal__title h2 { font-size: 22px; font-weight: 600 }
+.ks-modal[data-size=report] .ks-modal__title i { transform: translateY(2px) scaleX(-1); background: var(--ks-report-frame); box-shadow: 0 4px var(--ks-report-rim) }
+.ks-modal[data-size=report] .ks-modal__title i::before { width: 5px; height: 5px; border-color: var(--ks-report-outline) }
+.ks-modal[data-size=report] .ks-modal__close { min-height: 29px; height: 29px; background: var(--ks-report-loot); border-color: var(--ks-report-rim) }
+.ks-modal[data-size=report] .ks-modal__close :deep(svg) { stroke: var(--ks-report-gold); width: 17px }
 .ks-modal:is([data-size=heroes],[data-size=quest]) .ks-modal__header {
   height: 46px; padding-block: 5px; border-bottom: var(--ks-hud-frame); background: var(--ks-gold-glow);
 }

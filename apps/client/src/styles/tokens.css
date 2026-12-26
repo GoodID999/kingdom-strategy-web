@@ -88,3 +88,44 @@
   --ks-z-tooltip: 60;
   --ks-z-designer: 70;
 }
+
+.ks-modal[data-size=report] {
+  --ks-report-shell: #22252a;
+  --ks-report-frame: #877151;
+  --ks-report-rim: #695e4c;
+  --ks-report-bar: #27292d;
+  --ks-report-paper: #191d21;
+  --ks-report-edge: #494032;
+  --ks-report-text: #f5e9ce;
+  --ks-report-muted: #b5b2a8;
+  --ks-report-gold: #e6c992;
+  --ks-report-selected: #3a3022;
+  --ks-report-accent: #c49f62;
+  --ks-report-success: #a9e0bb;
+  --ks-report-loss: #ff504d;
+  --ks-report-scale: #222529;
+  --ks-report-track: #393832;
+  --ks-report-attack: #e7b778;
+  --ks-report-defense: #97c5ae;
+  --ks-report-loot: #29271f;
+  --ks-report-fort: #242629;
+  --ks-report-offense-band: #342b25;
+  --ks-report-offense-label: #d4aa77;
+  --ks-report-defense-band: #23352e;
+  --ks-report-folded: #21252a;
+  --ks-report-open: #24272b;
+  --ks-report-guard: #26302d;
+  --ks-report-outline: #b69b6b;
+  --ks-report-unit: #1b2026;
+  --ks-report-thumb: #aa895d;
+  --ks-report-scroll: #36352f;
+  --ks-report-accent-line: #bea475;
+  --ks-report-won: #203a30;
+  --ks-report-attacker-badge: #3c3023;
+  --ks-report-defender-badge: #253a31;
+  --ks-report-spoils-edge: #4e4330;
+  --ks-report-divider: #483f2c;
+  --ks-report-offense-rule: #846a4e;
+  --ks-report-header-rule: #5f5444;
+  --ks-report-socket: #161a1e;
+}

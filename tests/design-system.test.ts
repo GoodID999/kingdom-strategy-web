@@ -1215,6 +1215,13 @@ it('shows ten slots and eight sockets, previews a daily offer and retries the or
     for (const name of commandCopy.parts) expect(content(gear)).not.toContain(name)
     expect(byClass(gear,'hud-icon').map(el=>el.props['data-icon'])).toEqual(Object.keys(commandCopy.partNames))
     expect(byClass(teleportBody,'stats')).toHaveLength(1)
+    expect(content(teleportBody)).not.toMatch(/力量|體質|智力/)
+    for (const key of ['attack','defense','administration'] as const) {
+      const row = elements(byClass(teleportBody,'points')[0]!).find(el=>el.props['data-stat']===key)!
+      expect(content(row).replace(/\s/g,'')).toBe(commandCopy.stats[key]+command.heroes[0]![key]+'+−')
+      expect(row.children.filter(el=>el.tag==='button').map(el=>el.props['aria-label']))
+        .toEqual([commandCopy.stats[key]+' +',commandCopy.stats[key]+' −'])
+    }
     const controls = elements(byClass(teleportBody,'points')[0]!).filter(n => n.tag === 'button')
     expect(controls.map(content)).toEqual(['+','−','+','−','+','−','洗點','分配'])
     expect(controls.every(n => 'disabled' in n.props)).toBe(true)
@@ -1225,6 +1232,9 @@ it('shows ten slots and eight sockets, previews a daily offer and retries the or
     expect(byClass(teleportBody,'candidate')).toHaveLength(10)
     expect(byClass(teleportBody,'operations')).toHaveLength(0)
     expect(byClass(teleportBody,'points')).toHaveLength(0)
+    expect(content(teleportBody)).not.toMatch(/力量|體質|智力|分配|洗點|自由點數/)
+    expect(elements(teleportBody).filter(el=>el.props['data-stat']).map(el=>el.props['data-stat']))
+      .toEqual(['attack','defense','administration','command'])
     expect(byClass(teleportBody,'equipment')).toHaveLength(0)
     expect(byClass(teleportBody,'stats')).toHaveLength(1)
     expect(content(teleportBody)).not.toMatch(/等級上限|\/\s*60|裝備加成|基礎屬性/)
@@ -1251,11 +1261,10 @@ it('shows ten slots and eight sockets, previews a daily offer and retries the or
   }
 })
 
-it('keeps all main, side and daily rewards in up to six slots without losing any book or equipment', async () => {
+it('keeps every book and piece of equipment in delivery order with its own name and quantity', async () => {
   const {sideQuests,dailyQuests} = activeConfig.growth!
   const rewards = [...activeConfig.rules.quests,
     ...[...sideQuests,...dailyQuests].map(q => q.reward)]
-  let max = 0
   for (const reward of rewards) {
     const root = node('root')
     const app = renderer.createApp({render:() => h(QuestRewards,{reward})})
@@ -1263,21 +1272,21 @@ it('keeps all main, side and daily rewards in up to six slots without losing any
     try {
       const items = byClass(root,'reward-item')
       expect(byClass(root,'gifts')).toHaveLength(1)
-      max = Math.max(items.length,max)
+      const ids = ['gold','renown',...('books' in reward ? [...reward.equipment,...reward.books] : reward.fieldRefresh ? ['fieldRefresh'] : [])]
+      expect(items.map(n=>n.props['data-reward'])).toEqual(ids)
       const count = items.reduce((sum,n) => sum + Number(content(n)),0)
       const extra = 'books' in reward ? reward.books.length + reward.equipment.length : reward.fieldRefresh ?? 0
       expect(count).toBe(reward.gold + reward.renown + extra)
-      for (const item of items.filter(n => n.props['data-tier'])) {
-        const quantity = Number(content(item))
+      for (const item of items.slice(2)) {
+        expect(content(item)).toBe('1')
         press(item)
         await nextTick()
         const label = String(item.props['aria-label'])
-        expect(content(item)).toContain(label)
-        expect(label.split('、')).toHaveLength(quantity)
+        expect(content(root)).toContain(label)
+        expect(label).not.toMatch(/、|undefined/)
       }
     } finally { app.unmount() }
   }
-  expect(max).toBe(6)
 })
 
 it('points step three at the lower left main quest for tracking and quick claims', async () => {
@@ -1731,16 +1740,18 @@ it.each([true,false])('renders one report layout, replays the event stream and l
     expect(byClass(teleportBody,'fort')).toHaveLength(npc?0:1)
     const comparison = byClass(teleportBody,'comparison')[0]!
     expect(comparison.children.filter(n=>n.tag==='div')).toHaveLength(3)
-    expect(byClass(comparison,'strength').map(content)).toEqual(['2','2'])
+    expect(byClass(comparison,'scale').map(content)).toEqual(['2','2'])
     expect(content(comparison).match(/50%/g)).toHaveLength(2)
     expect(content(byClass(teleportBody,'loot')[0]!)).toContain('300')
     expect(byClass(teleportBody,'fortifications')[0]!.children.filter(n=>n.tag==='div')).toHaveLength(4)
     expect(byClass(teleportBody,'bonuses')).toHaveLength(0)
-    press(byClass(teleportBody,'commander')[0]!)
-    await nextTick()
-    expect(content(byClass(teleportBody,'bonuses')[0]!)).toMatch(/傷兵 1.*陣亡 0/)
-    press(byClass(teleportBody,'commander')[0]!)
-    await nextTick()
+    const visibleChildren = (host:HostNode) => host.children.filter(n=>!n.tag.startsWith('#'))
+    expect(visibleChildren(byClass(teleportBody,'report-body')[0]!).map(n=>n.tag))
+      .toEqual(['header','div','div','div','article','article','footer'])
+    expect(visibleChildren(byClass(teleportBody,'report-team')[0]!).map(n=>n.props.class))
+      .toEqual(['commander','slots','lines'])
+    expect(byClass(teleportBody,'arrow')).toHaveLength(2)
+    expect(visibleChildren(byClass(teleportBody,'lines')[0]!)[0]!.props['aria-label']).toMatch(/傷兵 1.*陣亡 0/)
     expect(content(teleportBody).includes('NPC 守軍')).toBe(npc)
     press(buttonWith(teleportBody,'載入更多'))
     await vi.waitFor(()=>expect(byClass(teleportBody,'report-entry')).toHaveLength(2))

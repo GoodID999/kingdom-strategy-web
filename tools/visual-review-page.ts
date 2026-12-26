@@ -4,30 +4,29 @@ import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } fro
 import { basename, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
+import { checkQuestLayout } from '../tests/quest-layout.ts'
 import { SystemGameClock } from '../apps/server/src/system-game-clock.ts'
 
-const root = resolve('.cache/wo-021-p2')
+const root = resolve('.cache/wo-021-p3')
 const archive = resolve(root,'regression-archive')
 const latest = resolve(root,'latest-review')
 const destination = resolve(root,'review.html')
-// Only the four original files approved for WO-021-P2. Do not enumerate or copy the design vault.
-const [heroes,skill,attack,defender] = [
-  'file:///C:/RYAN/AI_SLG/03-design-vault/ui-confirmed/city-heroes-component-v7/02-my-heroes-three-of-ten.png',
-  'file:///C:/RYAN/AI_SLG/03-design-vault/ui-confirmed/city-heroes-component-v7/03-ten-slots-skill-open.png',
-  'file:///C:/RYAN/AI_SLG/03-design-vault/ui-confirmed/city-pc-universal-report-v8/attack-open.png',
-  'file:///C:/RYAN/AI_SLG/03-design-vault/ui-confirmed/city-pc-universal-report-v8/defender-expanded.png',
-] as const
 const modal = '../../docs/ui-references/modals/'
+// The approved local v8 files have the same SHA-256 as the two producer PNGs.
+const attack = modal+'report-attack-open.png'
+const defender = modal+'report-defender-expanded.png'
+const heroes = modal+'hero-my-ten-slots.png'
+const skill = modal+'hero-skill-tooltip.png'
 const quest = modal + 'quest-panel-reward-ready.png'
 const pages = [
-  ['hero-my-heroes-8equip','我的英雄','growth/all-eight',heroes,'八個部位僅顯示圖示。屬性合併為一列，三項天賦另列。配點和洗點尚未開放。'],
+  ['hero-my-heroes-8equip','我的英雄','growth/all-eight',heroes,'攻擊、防禦、內政各自顯示總值與停用的加減鈕。八格裝備、十格技能與三項天賦保留。'],
   ['hero-skill-open','技能詳情','growth/skill-open',skill,'技能槽只顯示名稱，點選後查看階級與實際效果。'],
   ['hero-recruit','普通招募','bracket/ORD_L4_30',modal+'hero-recruit-desktop.png','十名候選共用屬性、天賦與技能預覽，招募時隱藏裝備和個人操作。'],
-  ['report-attack-open','戰報 · 攻方展開','growth/growth-report',attack,'比較雙方投入兵力與戰損率。點選英雄查看技能、裝備與首段攻防。時間可開啟重播，己方戰損率可前往治療。'],
-  ['report-defender-expanded','戰報 · 守方展開','growth/defender',defender,'同一份戰報捲至守方，核對八格裝備、各兵種投入與損失。點選頭像查看傷亡。'],
+  ['report-attack-open','戰報 · 攻方展開','growth/growth-report',attack,'v8 原圖為多人攻城，實機為單隊野地。依實際兵種與戰利呈現，無城防與 XP 數據時不補造。'],
+  ['report-defender-expanded','戰報 · 守方展開','growth/defender',defender,'同一份戰報捲至守方。實機僅有一隊 NPC 守軍，原圖多隊收合列不補造。'],
   ['report-mutual','戰報 · 雙方同滅','mutual/mutual',attack,'沿用攻方展開版型，查看同滅判定與戰損。'],
-  ['report-shortage','戰報 · 欠糧','supply/debt',attack,'沿用攻方展開版型，點選英雄查看缺糧狀態及首段攻防。'],
-  ['quest-daily','日常任務','growth/daily',quest,'沿用任務窗雙欄版型。單排六格滿列，技能書依階級彙總，點開可查看書名。'],
+  ['report-shortage','戰報 · 欠糧','supply/debt',attack,'沿用攻方展開版型，供糧及首段攻防由快照與資料屬性核驗。'],
+  ['quest-daily','日常任務','growth/daily',quest,'單排顯示六項，可橫捲查看其餘獎勵。每本技能書獨立顯示。'],
   ['quest-main','主線任務','tutorial/main',quest,'核對進度、單排大圖示、數量與領取按鈕。'],
   ['quest-side','支線任務','tutorial/side',quest,'沿用任務窗雙欄版型。五項支線同屏，獎勵使用與主線和日常相同的單排元件。'],
   ['tutorial-opening','開局教學','tutorial/opening',null,'教學置於資源列左方，保留城市廣場定位與左下主線導引。'],
@@ -39,7 +38,7 @@ const date = new SystemGameClock().now()
 const stamp = [date.getFullYear(),date.getMonth()+1,date.getDate(),date.getHours(),date.getMinutes(),date.getSeconds()]
   .map(n=>String(n).padStart(2,'0'))
 const timestamp = stamp.slice(0,3).join('-')+' '+stamp.slice(3).join(':')
-const order = 'WO-021-P2 最新實機視覺審查看板'
+const order = 'WO-021-P3 最新實機視覺審查看板'
 const logs = readdirSync(archive,{recursive:true,encoding:'utf8'}).filter(name=>basename(name)==='case.json')
 assert.equal(logs.length,25)
 let layouts = 0
@@ -52,6 +51,12 @@ for (const log of logs) {
   }
 }
 assert(layouts>0)
+const simulation = resolve(archive,'quest-layout')
+mkdirSync(simulation,{recursive:true})
+const browser = await chromium.launch({channel:'chrome',headless:true,ignoreDefaultArgs:['--hide-scrollbars']})
+try {
+const measurements = await checkQuestLayout(browser,simulation)
+writeFileSync(resolve(simulation,'measurements.json'),JSON.stringify(measurements,null,2)+'\n')
 mkdirSync(latest,{recursive:true})
 function picture(src:string, label:string) {
   return `<button class="shot"><span>${label}</span><img src="${src}" alt="${label}"></button>`
@@ -60,11 +65,17 @@ const cards = pages.map(([id,title,source,reference,description],i) => {
   const number = String(i+1).padStart(2,'0')
   const file = number+'-'+id+'.png'
   copyFileSync(resolve(archive,'phase5a',source+'.png'),resolve(latest,file))
+  const stress = measurements.find(m=>id==='quest-'+m.track)
+  const compare = id.startsWith('report-') ?
+    '<button class="compare" aria-pressed="false">右圖疊加 50% 原圖</button>' : ''
+  const check = stress ? `<details><summary>六項滿載模擬 · 10,000 ／ 125,000 ／ 999,999 各兩項 · 內容 ${stress.scroll}px ／ 可用 ${stress.client}px · 無裁切、重疊、折行或溢出</summary>
+    <p>獨立 Chrome 版面測試。前三項由測試數量渲染，後三項以同樣的長數字量測單件欄位。無實際發獎。</p>
+    <img src="regression-archive/quest-layout/${stress.track}.png" alt="六項滿載模擬"></details>` : ''
   return `<article id="p${number}"><h2><em>${number}</em> ${title} ${reference?'':'<small>新畫面</small>'}</h2>
-    <p>${description}</p><div class="pair">
+    <p>${description} ${compare}</p><div class="pair">
     ${reference?picture(reference,'定案設計參考圖 · '+basename(reference)):''}
     ${picture('latest-review/'+file,'本次最新 1440×810 實機截圖 · '+file)}
-    </div></article>`
+    </div>${check}</article>`
 }).join('\n')
 assert.equal(readdirSync(latest).length,pages.length)
 const html = `<!doctype html>
@@ -80,7 +91,10 @@ article{margin:24px auto 38px;background:#171c25;border:1px solid #393e48;paddin
 em,small{color:#ecc882;font-style:normal;font-weight:500;margin-right:10px}small{margin-left:10px;font-size:14px}
 article p{color:#bdc7d3;margin:6px 0 16px} .pair{display:flex;gap:16px;align-items:start}
 button{font:inherit;cursor:pointer;color:inherit;background:#10141b;border:1px solid #454953;border-radius:6px}
-.shot{flex:1;min-width:0;padding:0;text-align:left;cursor:zoom-in;overflow:hidden}
+.compare{padding:4px 12px;color:#ecc882;margin-left:12px}.compare[aria-pressed=true]{background:#513c21}
+.shot img.overlay{position:absolute;bottom:0;left:0;opacity:.5;pointer-events:none}
+details{margin-top:14px;color:#dec491}summary{cursor:pointer}details img{max-width:1440px;margin:auto}
+.shot{position:relative;flex:1;min-width:0;padding:0;text-align:left;cursor:zoom-in;overflow:hidden}
 .shot:only-child{max-width:1440px;margin:auto}.shot span{display:block;padding:9px 12px;color:#dec491;font-size:14px;overflow-wrap:anywhere}
 .shot:last-child span{color:#90dabe}img{display:block;width:100%;height:auto}button:hover,button:focus-visible{border-color:#ecc882}
 dialog{background:#10141b;color:#f3dfb3;border:1px solid #bda16b;padding:0;max-width:98vw;max-height:98vh}
@@ -94,6 +108,19 @@ dialog div{position:sticky;top:0;background:#10141b}dialog button{padding:3px 16
 <main>${cards}</main>
 <dialog><div><b></b><button>關閉&ensp;Esc</button></div><img alt=""></dialog>
 <script>
+document.querySelectorAll('.compare').forEach(button=>button.onclick=()=>{
+  const card=button.closest('article'), live=card.querySelector('.shot:last-child')
+  const overlay=live.querySelector('.overlay')
+  if(overlay)overlay.remove()
+  else{
+    const image=card.querySelector('.shot img').cloneNode()
+    image.className='overlay'
+    image.alt=''
+    live.append(image)
+  }
+  button.setAttribute('aria-pressed',String(!overlay))
+  button.textContent=overlay?'右圖疊加 50% 原圖':'還原實機圖'
+})
 const box=document.querySelector('dialog'),photo=box.querySelector('img')
 document.querySelectorAll('.shot').forEach(button=>button.onclick=()=>{
   const img=button.querySelector('img')
@@ -108,8 +135,6 @@ box.querySelector('button').onclick=()=>box.close()
 box.onclick=e=>{if(e.target===box)box.close()}
 </script></html>`
 writeFileSync(destination,html)
-const browser = await chromium.launch({channel:'chrome',headless:true})
-try {
   const page = await browser.newPage({viewport:{width:1440,height:810}})
   await page.goto(pathToFileURL(destination).href)
   const images = await page.locator('.shot img').evaluateAll(imgs => imgs.map(el => {
@@ -121,11 +146,29 @@ try {
   for (const button of await page.locator('.shot:last-child').all()) {
     assert.deepEqual(await button.locator('img').evaluate((img:HTMLImageElement)=>[img.naturalWidth,img.naturalHeight]),[1440,810])
   }
+  const controls = page.locator('.compare')
+  assert.equal(await controls.count(),4)
+  for (const control of await controls.all()) {
+    await control.click()
+    const overlay = page.locator('.shot img.overlay')
+    const live = page.locator('.shot:has(.overlay) img:first-of-type')
+    await overlay.evaluate((el:HTMLImageElement)=>el.decode())
+    assert.deepEqual(await overlay.boundingBox(),await live.boundingBox())
+    assert.equal(await overlay.evaluate(el=>getComputedStyle(el).opacity),'0.5')
+    await control.click()
+    assert.equal(await overlay.count(),0)
+  }
+  assert.equal(await page.locator('details').count(),3)
+  for (const summary of await page.locator('summary').all()) {
+    await summary.click()
+    await page.locator('details[open] img').evaluate((el:HTMLImageElement)=>el.decode())
+    await summary.click()
+  }
   await page.locator('.shot').first().click()
   await page.locator('dialog img').click()
   assert(await page.locator('dialog img.zoom').isVisible())
   await page.keyboard.press('Escape')
   assert(!await page.locator('dialog').isVisible())
   assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth))
-  console.log({destination,timestamp,commit,dirty,images:images.length,pages:pages.length,layouts})
+  console.log({destination,timestamp,commit,dirty,images:images.length,pages:pages.length,layouts,measurements})
 } finally { await browser.close() }

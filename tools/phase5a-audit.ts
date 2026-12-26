@@ -11,7 +11,7 @@ import { runCase, type Session } from './phase3-browser.ts'
 import { economy, prepare, verifyHud } from './phase4-browser.ts'
 import { reconcile } from './phase4-evidence.ts'
 
-const output = '.cache/wo-021-p2/regression-archive/phase5a'
+const output = '.cache/wo-021-p3/regression-archive/phase5a'
 const minute = 60000
 const panel = { entrySource:'quest-panel' }
 const claim = (id:string) => 'quests/'+id+'/claim'
@@ -150,30 +150,36 @@ async function report(s:Session,name:string) {
   await s.page.locator('.report-team').first().waitFor()
   await s.page.locator('.main-nav .unread').waitFor({state:'hidden'})
   await s.page.mouse.move(20,400)
-  const commander = s.page.locator('[data-side=attacker] .commander').first()
+  const team = data.attackers[0]!
+  const entry = s.page.locator('[data-side=attacker] .report-team').first()
   if (name==='debt' || name==='growth-report') {
-    await commander.click()
-    const tooltip = s.page.locator('.bonuses')
-    const info = await tooltip.innerText()
-    assert(info.includes(commandCopy.firstPower))
-    if (name==='debt') assert(info.includes(commandCopy.shortage))
-    else assert(info.includes(commandCopy.gearPower) && info.includes('15%'))
-    await s.capture(name+'-effects')
-    await commander.click()
-    await s.page.locator('.report-body').evaluate(e=>e.scrollTop=0)
+    const first = team.powerTrace!.filter(p => p.segment === team.enteredSegment)
+    assert(first.length)
+    assert.deepEqual(JSON.parse((await entry.getAttribute('data-power'))!),first)
+    assert.deepEqual(JSON.parse((await entry.getAttribute('data-effects'))!),team.effects)
+    assert.equal(await entry.getAttribute('data-shortage'),String(team.shortage))
+    if (name==='debt') assert(first[0]!.shortage)
+    else assert(team.effects!.gear.length && team.effects!.skills.some(skill=>skill.percent===15))
   }
+  assert.deepEqual(await s.page.locator('.report-body > *').evaluateAll(list=>list.map(e=>e.className || e.localName)),
+    ['heading','stamp','comparison','spoils','article','article','footer'])
   const v8 = await s.page.evaluate(() => {
     const box = (selector:string) => {
       const {x,y,width,height} = document.querySelector(selector)!.getBoundingClientRect()
       return [x,y,width,height].map(Math.round)
     }
     return [box('.ks-modal[data-size=report]'),box('.report-split nav'),box('.report-body'),
-      box('.comparison .attacker'),box('.comparison .defender'),box('.spoils'),box('[data-side=attacker] header')]
+      box('.comparison .attacker'),box('.comparison .defender'),box('.spoils'),box('[data-side=attacker] header'),
+      box('.report-entry'),box('.heading strong'),box('.loot'),box('.fortifications > div'),box('details[open]'),
+      box('.commander .hero-portrait'),box('details[open] .slots'),box('details[open] .lines > div'),
+      box('details[open] .portrait')]
   })
   s.record('v8',{name,boxes:v8})
   // Outer edges and row baselines measured in the 1440×810 reference, including the frame.
   const reference = [[227,96,986,578],[251,166,198,482],[460,166,730,492],
-    [477,268,683,40],[477,314,683,40],[477,362,683,101],[477,469,683,29]]
+    [477,268,683,40],[477,314,683,40],[477,362,683,101],[477,469,683,29],
+    [265,222,170,76],[1033,186,126,27],[487,363,663,34],[581,401,136,56],[477,502,683,107],
+    [502,525,60,60],[568,532,98,48],[679,511,64,90],[694,518,34,34]]
   assert.deepEqual(v8,reference)
   await s.capture(name)
   if (name === 'growth-report') {
@@ -183,7 +189,7 @@ async function report(s:Session,name:string) {
     const expanded = await s.page.locator('[data-side=defender] details[open]').first().boundingBox()
     s.record('v8-expanded',{expanded})
     assert(expanded)
-    assert.deepEqual([expanded.x,expanded.y,expanded.width,expanded.height].map(Math.round),[477,502,683,106])
+    assert.deepEqual([expanded.x,expanded.y,expanded.width,expanded.height].map(Math.round),[477,502,683,107])
     await s.capture('defender')
   }
   await s.close()
@@ -255,8 +261,16 @@ async function growth(s:Session) {
   await nav('quests')
   await page.getByRole('tab').nth(2).click()
   await page.locator('[data-quest=D01]').click()
-  assert.equal(await page.locator('.gifts .reward-item').count(),6)
+  const dailyReward = state().extraQuests!.find(q => q.id === 'D01')!.reward
+  const strip = page.locator('.reward-strip')
+  const items = strip.locator('.reward-item')
+  assert.deepEqual(await items.evaluateAll(list=>list.map(el=>el.getAttribute('data-reward'))),
+    ['gold','renown',...dailyReward.equipment,...dailyReward.books])
   await capture('daily')
+  await items.last().focus()
+  await items.last().scrollIntoViewIfNeeded()
+  assert(await strip.evaluate(el=>el.scrollLeft>0))
+  assert.equal(await page.getByRole('tooltip').innerText(),await items.last().getAttribute('aria-label'))
   await page.locator('[data-quest=D03]').click()
   await capture('daily-battle')
   const paid = await click(s,'.gifts .quest-action',claim('D03'))
@@ -438,10 +452,19 @@ async function checkLayout({page,record}:Session,screen:string) {
   const layout = await page.evaluate(async () => {
     await document.fonts.ready
     const groups = ['.heroes > section,.heroes > aside','.detail > div','.equipment button','.skill,.learn',
-      '.quest-panel > *','.gifts button','.report-split > *','.comparison > div','.loot > *','.fortifications > div',
+      '.quest-panel > *','.gifts > *','.reward-strip button','.report-split > *','.comparison > div','.loot > *','.fortifications > div',
       '.stats > span','.panels > section','.operations button','.lines > div','.tutorial,.castle-strip,.resources,.quick-quest,.main-nav,.messages', '.tutorial,.ks-toast']
     const elements = (selector:string) => Array.from(document.querySelectorAll<HTMLElement>(selector))
       .filter(e => e.getClientRects().length)
+    for (const hero of elements('.heroes')) {
+      if (/力量|體質|智力/.test(hero.innerText)) throw new Error('Retired hero attribute')
+      if (hero.matches('.mine') && hero.querySelector('.detail')) {
+        for (const key of ['attack','defense','administration']) {
+          const row = hero.querySelector('.points [data-stat='+key+']')!
+          if (!row.querySelector('b') || row.querySelectorAll('button:disabled').length!==2) throw new Error(key)
+        }
+      }
+    }
     const panels = elements('.ks-modal,.ks-modal__body,.quest-panel,.quest-panel section,.heroes,.skills,.learn,.equipment,.report-split,.report-body,.tutorial,.candidate,.tag,.gifts,.reward-item,.comparison,.spoils,.panels,.operations,.stats')
     const bounds = () => panels.map(el => {
       const {x,y,width,height} = el.getBoundingClientRect()
@@ -453,7 +476,12 @@ async function checkLayout({page,record}:Session,screen:string) {
       const bounds = slot.getBoundingClientRect()
       return bounds.top >= bar.top && bounds.bottom <= bar.bottom && slot.scrollWidth <= slot.clientWidth
     })
-    const singleRow = gifts.length <= 6 && new Set(gifts.map(e=>e.getBoundingClientRect().top)).size<=1
+    const frame = document.querySelector('.reward-strip')?.getBoundingClientRect()
+    const visible = gifts.filter(item => {
+      const box = item.getBoundingClientRect()
+      return frame && box.left >= frame.left-0.1 && box.right <= frame.right+0.1
+    })
+    const singleRow = visible.length === Math.min(6,gifts.length) && new Set(gifts.map(e=>e.getBoundingClientRect().top)).size<=1
     const before = bounds()
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     const overlap = groups.flatMap(selector => {
@@ -462,7 +490,8 @@ async function checkLayout({page,record}:Session,screen:string) {
     })
     const overflow = panels.filter(el => {
       const b = el.getBoundingClientRect()
-      return b.x<0 || b.y<0 || b.right>innerWidth || b.bottom>innerHeight || el.scrollWidth>el.clientWidth ||
+      const inStrip = el.classList.contains('reward-item')
+      return ((!inStrip || visible.includes(el)) && (b.x<0 || b.right>innerWidth)) || b.y<0 || b.bottom>innerHeight || el.scrollWidth>el.clientWidth ||
         (!el.matches('.report-body') && el.scrollHeight>el.clientHeight)
     }).map(el => el.className)
     return {singleRow,lootFits,overlap,overflow,shift:JSON.stringify(before)!==JSON.stringify(bounds()),panels:panels.length}

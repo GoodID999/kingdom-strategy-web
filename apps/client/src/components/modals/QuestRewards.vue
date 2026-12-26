@@ -1,41 +1,33 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { ExtraQuest, QuestState } from '@kingdom/shared'
-import gold from '../../../../../docs/ui-references/modals/reward-gold.svg'
-import renown from '../../../../../docs/ui-references/modals/reward-prestige.svg'
 import fieldRefresh from '../../../../../docs/ui-references/modals/reward-refresh.svg'
 import { commandCopy as hero, questCopy as t } from '../../i18n/zh-TW'
-import HudIcon from '../hud/HudIcon.vue'
+import { formatCompactNumber, formatFullNumber } from '../../display-format'
+import KsItemSlot from '../ui/KsItemSlot.vue'
 
 const props = defineProps<{ reward: QuestState['reward'] | ExtraQuest['reward'] }>()
 const tip = ref<string>()
 watch(() => props.reward, () => { tip.value = undefined })
-const icons = { gold, renown, fieldRefresh }
-type Gift = { label: string, quantity: number, image?: string, icon?: 'research' | 'inventory' | keyof typeof hero.partNames, tier?: number }
+type Gift = { id: string, label: string, quantity: number, icon: 'gold' | 'ruler' | 'research' | keyof typeof hero.partNames | null }
 const gifts = computed(() => {
   const r = props.reward
   const items: Gift[] = []
-  for (const key of Object.keys(icons) as (keyof typeof icons)[]) {
-    const quantity = key === 'fieldRefresh' ? ('fieldRefresh' in r && r.fieldRefresh) : r[key]
-    if (quantity) items.push({ label: t.tips[key], quantity, image: icons[key] })
+  if (r.gold) items.push({ id: 'gold', icon: 'gold', quantity: r.gold, label: t.tips.gold })
+  if (r.renown) items.push({ id: 'renown', icon: 'ruler', quantity: r.renown, label: t.tips.renown })
+  if ('fieldRefresh' in r && r.fieldRefresh) {
+    items.push({ id: 'fieldRefresh', icon: null, quantity: r.fieldRefresh, label: t.tips.fieldRefresh })
   }
   if ('books' in r) {
-    const gear = r.equipment.map(id => {
+    for (const id of r.equipment) {
       const part = id.slice(5) as keyof typeof hero.partNames
-      return { label: hero.partNames[part], quantity: 1, icon:part }
-    })
-    const books: Gift[] = []
-    for (const [i,rank] of hero.tier.entries()) {
-      const names = r.books.flatMap(id => {
-        const [,family,tier] = id.split('.')
-        return Number(tier) === i+1 ? [hero.families[family as keyof typeof hero.families]] : []
-      })
-      if (names.length) books.push({ label: rank+t.book+' · '+names.join('、'), quantity: names.length, icon:'research', tier:i+1 })
+      items.push({ id, icon: part, quantity: 1, label: hero.partNames[part] })
     }
-    if (items.length + gear.length + books.length > 6) {
-      items.push({ label: gear.map(g=>g.label).join('、'), quantity:gear.length, icon:'inventory' })
-    } else items.push(...gear)
-    items.push(...books)
+    for (const id of r.books) {
+      const [,family,tier] = id.split('.')
+      items.push({ id, icon: 'research', quantity: 1,
+        label: hero.tier[Number(tier)-1]! + hero.families[family as keyof typeof hero.families] + ' · ' + t.book })
+    }
   }
   return items
 })
@@ -43,38 +35,35 @@ const gifts = computed(() => {
 
 <template>
   <div class="rewards" @keydown.esc="tip = undefined">
-    <h3>{{ t.rewards }}</h3>
+    <h3>{{ t.rewards }} · <span role="tooltip">{{ tip || t.inspect }}</span></h3>
     <div class="gifts">
-      <button v-for="(gift,i) in gifts" :key="i" class="reward-item" :data-tier="gift.tier"
-        :aria-expanded="tip === gift.label" :aria-label="gift.label" @click="tip = tip === gift.label ? undefined : gift.label">
-        <img v-if="gift.image" :src="gift.image" alt="">
-        <HudIcon v-else-if="gift.icon" :name="gift.icon" />
-        <strong class="ks-numeric">{{ gift.quantity }}</strong>
-        <span v-if="tip === gift.label" role="tooltip">{{ gift.label }}</span>
-      </button>
+      <div class="reward-strip">
+        <button v-for="(gift,i) in gifts" :key="i" class="reward-item" :data-reward="gift.id"
+          :aria-label="gift.label" :title="gift.label" @focus="tip = gift.label" @mouseenter="tip = gift.label" @click="tip = gift.label">
+          <KsItemSlot v-if="gift.icon" :label="gift.label" :item="{ assetId: gift.id, fallback: gift.icon, rarity: 'common' }" />
+          <img v-else :src="fieldRefresh" alt="">
+          <strong class="ks-numeric">{{ gift.quantity < 1000000 ? formatFullNumber(gift.quantity) : formatCompactNumber(gift.quantity) }}</strong>
+        </button>
+      </div>
       <slot />
     </div>
   </div>
 </template>
 
 <style scoped>
-.rewards { margin-top: auto; padding: 12px; background: var(--ks-bg-card); border: var(--ks-hud-separator); border-radius: var(--ks-radius-sm) }
-h3 { color: var(--ks-gold-bright); padding-bottom: 7px; border-bottom: var(--ks-hud-frame); margin-bottom: 10px; font-size: var(--ks-font-sm) }
-.gifts { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px }
+.rewards { margin-top: auto; padding: 10px 13px; background: var(--ks-bg-card); border: var(--ks-hud-separator); border-radius: var(--ks-radius-sm) }
+h3 { padding-bottom: 8px; margin-bottom: 10px; border-bottom: var(--ks-hud-frame); color: var(--ks-gold-bright); font-size: var(--ks-font-sm) }
+h3 span { color: var(--ks-text-secondary); font-weight: normal }
+.gifts { display: flex; flex-wrap: nowrap; height: 84px; align-items: center; gap: 5px }
+.reward-strip {
+  display: flex; width: calc(100% - 123px); min-width: 0; height: 100%; gap: 5px; overflow-x: auto; scroll-snap-type: x mandatory;
+  scrollbar-width: thin; scrollbar-color: var(--ks-gold-muted) var(--ks-bg-recessed);
+}
 .reward-item {
-  flex: 0 0 56px; height: 78px; position: relative; display: grid; place-items: center; padding: 4px 0;
-  background: var(--ks-bg-recessed); color: var(--ks-gold-bright); border: var(--ks-hud-rim);
-  border-radius: var(--ks-radius-sm); cursor: pointer; font-size: var(--ks-font-lg);
+  display: flex; flex: 0 0 calc((100% - 25px) / 6); flex-direction: column; align-items: center;
+  padding: 0; gap: 3px; height: 73px; border: 0; background: none; cursor: help;
+  color: var(--ks-gold-bright); scroll-snap-align: start; outline-offset: -2px;
 }
-.reward-item img, .hud-icon { width: 42px; height: 42px; font-size: 42px }
-[data-tier="1"] .hud-icon { stroke: var(--ks-success-text) }
-[data-tier="2"] .hud-icon { stroke: var(--ks-info-text) }
-[data-tier="3"] .hud-icon { stroke: var(--ks-rarity-legendary) }
-.reward-item[aria-expanded=true], .reward-item:hover { border-color: var(--ks-gold-bright) }
-[role=tooltip] {
-  position: absolute; bottom: calc(100% + 8px); left: 0; z-index: var(--ks-z-tooltip);
-  padding: 12px; border: var(--ks-hud-rim); border-radius: var(--ks-radius-sm); background: var(--ks-bg-floating);
-  width: 222px; text-align: left; font-size: var(--ks-font-sm); box-shadow: var(--ks-shadow);
-}
-.reward-item:nth-child(n+5) [role=tooltip] { left: auto; right: 0 }
+.reward-item img, .reward-item .ks-item-slot { inline-size: 44px; block-size: 44px; flex: none }
+.reward-item strong { font-size: 16px; font-family: Arial, sans-serif; line-height: 24px; white-space: nowrap; font-variant-numeric: tabular-nums }
 </style>

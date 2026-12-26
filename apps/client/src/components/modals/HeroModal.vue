@@ -55,7 +55,8 @@ const candidate = computed(() => roster.value?.slots[slot.value])
 const profile = computed(() => mine.value ? hero.value : candidate.value)
 const level = computed(() => mine.value ? hero.value?.level ?? 1 : 1)
 const skill = computed(() => bubble.value === undefined ? null : profile.value?.skills[bubble.value])
-const stats = Object.keys(t.stats) as (keyof typeof t.stats)[]
+const assignable = ['attack','defense','administration'] as const
+const stats = computed(() => mine.value ? ['command','capacity'] as const : [...assignable,'command'] as const)
 const short = computed(() => (candidate.value?.gold ?? 0) > props.gold)
 const inspect = ref<number | 'books' | 'bag'>()
 watch(tab, () => { inspect.value = undefined })
@@ -190,16 +191,19 @@ function recruit() {
             </div>
           </div>
           <div class="stats">
-            <span v-for="key in stats" :key="key" class="inset">{{ t.stats[key] }}<b>{{ profile[key] }}</b></span>
+            <span v-for="key in stats" :key="key" class="inset" :data-stat="key"
+              :title="!mine && key === 'command' ? t.stats.capacity + ' ' + profile.capacity : undefined">
+              {{ t.stats[key] }}<b>{{ profile[key] }}</b>
+            </span>
           </div>
           <div class="panels">
             <section v-if="mine" class="inset summary points" :title="t.pointLock">
-              <div v-for="name in t.pointNames" :key="name">
-                {{ name }} <b>—</b>
-                <button disabled :aria-label="name+' +'">+</button>
-                <button disabled :aria-label="name+' −'">−</button>
+              <div v-for="key in assignable" :key="key" :data-stat="key">
+                {{ t.stats[key] }} <b>{{ profile[key] }}</b>
+                <button disabled :aria-label="t.stats[key]+' +'">+</button>
+                <button disabled :aria-label="t.stats[key]+' −'">−</button>
               </div>
-              <div>{{ t.free }} <b>—</b></div>
+              <div>{{ t.free }} <b>{{ t.unavailable }}</b></div>
               <div class="point-actions">
                 <button disabled :title="t.resetLock">{{ t.reset }}</button>
                 <button disabled>{{ t.assign }}</button>
@@ -306,7 +310,7 @@ strong { margin-left: auto; color: var(--ks-gold-bright) }
 .identity .hero-portrait { width: 80px }
 h3 { margin-bottom: 5px; font: bold 24px var(--ks-font-display); color: var(--ks-gold-bright) }
 small, .stats b { display: block; margin-top: 4px }
-.stats { display: grid; grid-template-columns: repeat(5,1fr); gap: var(--ks-space-2); text-align: center }
+.stats { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--ks-space-2); text-align: center }
 .stats span { padding: 4px; color: var(--ks-text-secondary) }
 .stats b { color: var(--ks-gold-bright); font-size: var(--ks-font-lg) }
 .heroes.mine { grid-template-columns: 166px minmax(0,1fr) 224px; height: 488px }

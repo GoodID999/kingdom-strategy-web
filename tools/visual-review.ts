@@ -9,7 +9,7 @@ assert.equal(process.argv.length,2,'Full visual review requires all cases')
 const cache = resolve(project,'.cache')
 mkdirSync(cache,{recursive:true})
 assert(!lstatSync(cache).isSymbolicLink() && realpathSync(cache) === cache)
-for (const order of ['wo-021-p1','wo-021-p2']) {
+for (const order of ['wo-021-p2','wo-021-p3']) {
   const target = resolve(cache,order)
   assert.equal(dirname(target),cache)
   if (!existsSync(target)) continue

@@ -31,17 +31,26 @@ const busy = ref(false)
 const retry = shallowRef<() => void>()
 const controller = new AbortController()
 const { signal } = controller
-const format = new Intl.DateTimeFormat('zh-TW', { timeZone: props.timezone, month: '2-digit', day: '2-digit',
+const format = new Intl.DateTimeFormat('zh-TW', { timeZone: props.timezone,
   hourCycle: 'h23', hour: '2-digit', minute: '2-digit' })
-const time = (iso:string) => format.format(Date.parse(iso)).slice(-5)
-const inspected = ref<string>()
+const time = (iso:string) => format.format(Date.parse(iso))
 const replayVisible = ref(false)
 const works = [
-  'M3 31V10h5v4h6v-4h4v4h6v-4h5v4h5v-4h3v21ZM4 19h32M4 25h32M10 19v6m13-6v6m-8 0v6m14-6v6',
-  'M10 34h20L27 9H13ZM7 9l13-7 13 7ZM17 13v5m6-5v5m-6 16v-8q3-4 6 0v8M12 21h16',
-  'M5 9q12 24 30 0L20 27ZM20 5v25M9 8l23 1M14 23 8 35m18-12 6 12M7 30h26',
-  'M4 34 15 5l2 5-9 25m7-1L26 5l2 5-9 25m6-1 10-26 2 5-8 22M5 12l23 21M15 11l20 18M3 24h34',
+  'M2 30V10l5 1v4l5 1v-4l5 1v4l5 1v-4l5 1v4l5 1v-4l6 1v20ZM2 20l36 7M2 25l36 7M9 21v5m11-3v5m11-2v5M5 25v5m10-3v5m11-3v5M3 10l4-3 5 1v4m1 0 4-3 5 1v4m1 0 4-3 5 1v4',
+  'M10 36h20l-3-22H13ZM9 10 20 2l11 8ZM10 10v4h20v-4M16 10v4m8-4v4m-7 4v5m6-5v5m-6 13v-7q3-5 6 0v7M12 26h16M9 38h22',
+  'M2 13q3 13 18 7T36 6L2 13Zm3 6 30-6M9 32l20-15M16 22 8 36m14-15 10 13M4 30l24-5 9 5-24 6ZM9 10l25 15M7 8l5 1-3 3ZM27 6l8 7M3 17l5 6',
+  'M2 32 13 7l1 6L6 34Zm9 1L23 5v7l-8 23Zm10 1L34 7v7L25 36ZM4 13l20 22M14 12l20 21M25 12l13 16M3 25l32-4M2 31l24 6 12-5-8-5',
 ]
+// These guard types have no dedicated portrait in the HUD atlas.
+const guards: Readonly<Record<string,string>> = {
+  infantry_spearman: 'M3 31q1-8 7-10l-2-9q0-8 6-8t7 8l-3 10 5 3M6 13l8-2 9 2m-9-9v7m-4 4 4 1 4-1m-8 6 5 3 3-2M26 31V11l-3-1 3-9 3 9-3 1',
+  infantry_swordsman: 'M1 30q2-8 9-10L8 9l6-6 6 6-1 9M7 12h14m-10 3 4 1 3-1m-7 6 5 3M12 30l5-5 12-20-6 4-9 14m-4-3 10 8',
+  archer_crossbow: 'M3 31q1-7 6-10L7 12q3-9 9-9l6 9-4 7M9 14l6-3 4 2M7 29l21-15m-12 1 11 14M14 13Q9 30 30 30L14 13m8 6 7-6-1 5',
+  cavalry_templar: 'M2 30l6-12 10-8 1-6 4 5 7 4-2 4-8-1 6 14M6 18l-2-8 7-7 5 5-2 5M5 9h10m-5 1v6m2 13 6-10 4 11M23 11h1',
+  magic_monk: 'M3 30q0-8 7-10L7 15Q8 3 15 3q8 6 7 13l-5 5 5 7M9 15l5-5 6 5-3 5-4 1-4-6m2 7 6 8M26 30V11q-5-5 0-7t2 4',
+  magic_apostle: 'M3 30l6-10L7 8l7-6 7 6-4 12 5 10M8 11l6-3 6 3m-10 4 4 1 4-1m-9 6 5 6 4-6M26 30V5m-4 4h8m-6 4h4',
+  siege_catapult: 'M3 23h26v4H3zM6 23l9-14 9 14M9 23l6-9 5 9M6 20 25 7M21 5q7 6 9-2ZM4 27a3 3 0 1 0 6 0m12 0a3 3 0 1 0 6 0',
+}
 const damage = new Intl.NumberFormat('zh-TW', { maximumSignificantDigits: 4 })
 function title(row: ReportEntry) {
   const id = row.fieldTemplateId
@@ -137,7 +146,6 @@ async function run(operation: () => Promise<void>) {
 }
 async function select(row: ReportEntry) {
   stop()
-  inspected.value = undefined
   replayVisible.value = false
   detail.value = undefined
   current.value = row
@@ -186,7 +194,7 @@ onBeforeUnmount(() => { stop(); controller.abort() })
           <div class="stamp">
             {{ title(current) }}<template v-if="current.x != null && current.y != null">（{{ current.x }}, {{ current.y }}）</template> ·
             <button class="play" :disabled="!event" :aria-label="t.play" :title="t.play" @click="toggle">
-              {{ format.format(Date.parse(current.startedAt ?? current.createdAt)) }} – {{ time(current.createdAt) }}
+              {{ time(current.startedAt ?? current.createdAt) }} – {{ time(current.createdAt) }}
             </button>
           </div>
           <div v-if="event && replayVisible" class="replay">
@@ -204,7 +212,7 @@ onBeforeUnmount(() => { stop(); controller.abort() })
             <div v-for="row in comparison" :key="row.side" :class="row.side">
               <span><b>{{ t.side[row.side] }}</b>{{ row.label }}</span>
               <span>{{ row.count }} {{ t.teams }}</span>
-              <span class="strength"><span><i :style="{ width: row.width }" /></span>{{ formatFullNumber(row.initial) }}</span>
+              <span class="scale"><span><i :style="{ width: row.width }" /></span>{{ formatFullNumber(row.initial) }}</span>
               <button v-if="shelter && row.side === current.perspective" class="recover" :disabled="busy"
                 :aria-label="recovery" :title="recovery" @click="emit('shelter',shelter.id)">{{ row.ratio }}%</button>
               <span v-else>{{ row.ratio }}%</span>
@@ -227,9 +235,8 @@ onBeforeUnmount(() => { stop(); controller.abort() })
             <div class="fortifications" :class="{ fort: !!detail.fortificationSummary }">
               <b>{{ t.fort }}<small v-if="!detail.fortificationSummary">{{ t.noFort }}</small></b>
               <div v-for="(name,i) in t.works" :key="name" :title="name">
-                <HudIcon v-if="i === 0 && detail.fortificationSummary" name="castle" :asset-id="detail.fortificationSummary.assetId" />
-                <svg v-else viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
-                  <path :d="works[i]" />
+                <svg viewBox="0 0 40 40" role="img" :aria-label="name" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+                  <path :d="works[i]" vector-effect="non-scaling-stroke" />
                 </svg>
                 <template v-if="i === 0 && detail.fortificationSummary">
                   <span>{{ detail.fortificationSummary.wallBefore }}</span>
@@ -244,43 +251,34 @@ onBeforeUnmount(() => { stop(); controller.abort() })
               <small>{{ t.cumulative }} {{ group.teams.length }} {{ t.teams }}</small>
             </header>
             <details v-for="(team,i) in group.teams" :key="team.teamId" :open="group.side === 'attacker' && i === 0">
-              <summary @click="inspected = undefined">
+              <summary>
+                <svg class="arrow" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                  <path d="m4 2 4 4-4 4" />
+                </svg>
                 <span class="lord"><HudIcon v-if="team.participantType === 'player'" name="ruler" />{{ identity(team) }}</span>
                 <span>{{ team.hero?.name ?? '—' }}</span>
                 <span>{{ result(team) }}</span>
                 <span>{{ t.loss }} {{ lossRate(team.troops) }}%</span>
               </summary>
-              <div class="report-team">
-                <button class="commander" :aria-expanded="inspected === team.teamId" :title="commandCopy.gearPower"
-                  @click="inspected = inspected === team.teamId ? undefined : team.teamId">
+              <div class="report-team" :data-shortage="team.shortage" :data-effects="JSON.stringify(team.effects)"
+                :data-power="JSON.stringify(team.powerTrace?.filter(row => row.segment === team.enteredSegment))">
+                <div class="commander">
                   <HeroPortrait :hero="hero(team)" />
                   <small class="ks-ellipsis">{{ team.hero?.name ?? commandCopy.none }}</small>
-                </button>
+                </div>
                 <div class="slots">
                   <KsItemSlot v-for="(part,j) in commandCopy.parts" :key="part" :label="part" :title="part" :silhouette="equipment[j]"
                     :item="team.hero?.visibleEquipment?.[j] ? { assetId: team.hero.visibleEquipment[j]!, fallback: equipment[j]!, rarity: rarity.get(team.hero.visibleEquipment[j]!) } : undefined" />
                 </div>
                 <small v-if="team.hero" class="xp">— XP</small>
-                <div v-if="inspected === team.teamId" role="tooltip" class="bonuses">
-                  <button :aria-label="zhTW.ui.close" @click="inspected = undefined">×</button>
-                  <div v-if="team.participantType === 'player'">{{ team.shortage ? commandCopy.shortage : commandCopy.supplied }}</div>
-                  <span v-for="s in team.effects?.skills" :key="s.family">
-                    {{ commandCopy.tier[s.tier-1] }}{{ commandCopy.families[s.family] }} +{{ s.percent ? s.percent + '%' : s.flat }}
-                  </span>
-                  <div v-if="team.effects?.gear.length">{{ commandCopy.gearPower }}
-                    <span v-for="g in team.effects.gear" :key="g.slot">{{ commandCopy.parts[g.slot] }} +{{ g.attack }}/+{{ g.defense }}</span>
-                  </div>
-                  <div v-if="team.powerTrace?.length">{{ commandCopy.firstPower }}
-                    <span v-for="row in team.powerTrace.filter(r => r.segment === team.enteredSegment)" :key="row.unitId">
-                      {{ unitName(row.unitId) }} {{ damage.format(row.attack) }}/{{ damage.format(row.defenseInfantry) }}
-                    </span>
-                  </div>
-                  <span v-for="u in team.troops" :key="u.unitId">{{ unitName(u.unitId) }} · {{ t.wounded }} {{ u.wounded }} · {{ t.dead }} {{ u.dead }}</span>
-                </div>
                 <div class="lines">
-                  <div v-for="u in team.troops" :key="u.unitId" :title="unitName(u.unitId)+' · '+t.wounded+' '+u.wounded+' · '+t.dead+' '+u.dead">
-                    <UnitPortrait :unit="portrait(u.unitId)" />
-                    <b>{{ formatFullNumber(u.initialCount) }}</b><strong>{{ u.dead + u.wounded ? '−' + formatFullNumber(u.dead + u.wounded) : 0 }}</strong>
+                  <div v-for="u in team.troops" :key="u.unitId" :aria-label="unitName(u.unitId)+' · '+t.wounded+' '+u.wounded+' · '+t.dead+' '+u.dead">
+                    <svg v-if="guards[u.unitId]" class="portrait guard" viewBox="0 0 32 32" :data-unit="u.unitId"
+                      role="img" :aria-label="unitName(u.unitId)" fill="none" stroke="currentColor" stroke-linejoin="round">
+                      <path :d="guards[u.unitId]" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+                    </svg>
+                    <UnitPortrait v-else :unit="portrait(u.unitId)" />
+                    <b>{{ formatFullNumber(u.initialCount) }}</b><strong>{{ u.dead + u.wounded ? '-' + formatFullNumber(u.dead + u.wounded) : 0 }}</strong>
                   </div>
                 </div>
               </div>
@@ -295,91 +293,87 @@ onBeforeUnmount(() => { stop(); controller.abort() })
 
 <style scoped>
 .report-split {
-  --edge: 1px solid color-mix(in srgb, var(--ks-gold-primary) 29%, var(--ks-bg-recessed));
-  --paper: color-mix(in srgb,var(--ks-bg-obsidian) 96%,var(--ks-gold-primary));
-  --row: color-mix(in srgb,var(--ks-bg-panel) 96%,var(--ks-gold-primary));
-  display: grid; grid-template-columns: 198px minmax(0,1fr); gap: 11px; height: min(492px, 72vh);
-  font-size: var(--ks-font-sm);
+  --edge: 1px solid var(--ks-report-edge);
+  display: grid; grid-template-columns: 198px minmax(0,1fr); gap: 11px; height: min(492px,72vh);
+  color: var(--ks-report-text); font-size: 15px;
 }
-nav, section { overflow: auto; overscroll-behavior: contain; padding: 13px; background: var(--paper); border: var(--edge); border-radius: 6px; scrollbar-color: var(--ks-gold-primary) var(--paper) }
+nav, section { overflow: auto; overscroll-behavior: contain; padding: 13px; background: var(--ks-report-paper); border: var(--edge); border-radius: 6px }
 nav { margin-bottom: 10px }
 h3, b, strong { font-weight: 500 }
-nav h3 { border-bottom: var(--ks-hud-frame); height: 33px; padding-left: 4px; color: var(--ks-gold-bright); font-size: var(--ks-font-sm) }
+nav h3 { border-bottom: 2px solid var(--ks-report-edge); height: 33px; padding-left: 4px; line-height: 17px; color: var(--ks-report-gold); font-size: 15px }
 button { border: 0; padding: 0; background: none; color: inherit; cursor: pointer }
-.report-entry { display: grid; align-content: space-between; width: 100%; height: 76px; margin: 10px 0; padding: 11px 12px; text-align: left; border: var(--edge); background: var(--row); border-radius: 6px; color: var(--ks-text-primary) }
-.report-entry[aria-pressed=true] { border: 2px solid var(--ks-gold-primary); background: var(--ks-gold-glow) }
-.report-entry i { display: inline-block; width: 8px; height: 8px; margin-right: 5px; background: var(--ks-danger-text); border-radius: 50% }
-small, .stamp, footer { font-size: var(--ks-font-xs); color: var(--ks-text-secondary) }
+.report-entry { display: grid; align-content: space-between; width: 100%; height: 76px; margin: 9px 0; padding: 10px 12px 12px; text-align: left; border: var(--edge); background: var(--ks-report-folded); border-radius: 6px }
+.report-entry[aria-pressed=true] { border: 2px solid var(--ks-report-accent); background: var(--ks-report-selected) }
+.report-entry i { display: inline-block; width: 8px; height: 8px; margin-right: 5px; background: var(--ks-report-loss); border-radius: 50% }
+small, .stamp, footer { font-size: 12px; color: var(--ks-report-muted) }
 header, .report-entry small, .replay > div, .loot, .loot > span, .lord { display: flex; align-items: center; gap: 8px }
 header, .report-entry small { justify-content: space-between }
-strong { color: var(--ks-danger-text) }
-.won { color: var(--ks-success-text) }
-.report-body { padding: 16px 6px 9px 16px; position: relative; scrollbar-color: auto }
+strong { color: var(--ks-report-loss) }
+.won { color: var(--ks-report-success) }
+.report-body { padding: 16px 6px 0 16px; position: relative; overflow-y: scroll }
 .report-body > :not(.replay) { max-width: 683px }
-.report-body::-webkit-scrollbar { width: 10px }
-.report-body::-webkit-scrollbar-thumb { background: var(--ks-gold-primary); border-radius: 6px }
-.report-body::-webkit-scrollbar-track { background: var(--ks-gold-glow); margin-block: 10px; border-radius: 6px }
+.report-body::-webkit-scrollbar { width: 18px }
+.report-body::-webkit-scrollbar-thumb { background: var(--ks-report-thumb); border-inline: 5px solid transparent; background-clip: padding-box; border-radius: 10px }
+.report-body::-webkit-scrollbar-track { background: var(--ks-report-scroll); margin-block: 8px 20px; border-inline: 5px solid var(--ks-report-paper); border-radius: 10px }
 .heading { padding: 0 1px 0 4px; height: 33px }
 .heading h3 { position: relative; bottom: 4px; font-size: 22px; letter-spacing: 1px }
-.heading strong { border: 1px solid; border-radius: 6px; min-width: 126px; padding: 3px 10px; text-align: center; background: var(--ks-danger-bg); font-size: 13px }
-.heading .won { background: var(--ks-success-bg) }
-.stamp { margin: 2px 4px 5px; line-height: 20px; font-size: 13px }
-.play:hover, .recover:hover { color: var(--ks-gold-bright); text-decoration: underline }
-.replay, .bonuses { position: absolute; z-index: var(--ks-z-tooltip); background: var(--ks-bg-floating); border: var(--ks-hud-rim); border-radius: 5px; box-shadow: var(--ks-shadow); padding: 12px; font-size: var(--ks-font-xs) }
-.replay { top: 204px; left: 16px; right: 28px }
+.heading strong { border: 1px solid; border-radius: 6px; width: 126px; line-height: 25px; text-align: center; background: var(--ks-danger-bg); font-size: 13px }
+.heading .won { background: var(--ks-report-won) }
+.stamp { margin: 0 4px 7px; line-height: 20px; font-size: 13px }
+.play:hover, .recover:hover { color: var(--ks-report-gold); text-decoration: underline }
+.replay { position: absolute; z-index: var(--ks-z-tooltip); top: 204px; left: 16px; right: 28px; background: var(--ks-bg-floating); border: var(--ks-hud-rim); border-radius: 5px; box-shadow: var(--ks-shadow); padding: 12px; font-size: var(--ks-font-xs) }
 .replay b { margin-right: auto }
 .replay p { padding-top: 8px }
-.comparison > div { display: grid; grid-template-columns: 31.3% 11.5% 40% 17.2%; align-items: center; padding: 0 8px }
-.comparison > div:first-child { height: 25px; font-size: var(--ks-font-xs); color: var(--ks-text-secondary) }
-.comparison > div:not(:first-child) { height: 40px; background: var(--row); border: var(--edge); border-radius: 5px; margin-bottom: 6px }
+.comparison > div { display: grid; grid-template-columns: 208px 74px 264px 1fr; align-items: center; padding: 0 8px }
+.comparison > div:first-child { height: 25px; padding-bottom: 4px; font-size: 12px; color: var(--ks-report-muted); padding-left: 10px }
+.comparison > div:not(:first-child) { height: 40px; padding-bottom: 2px; background: var(--ks-report-scale); border: var(--edge); border-radius: 5px; margin-bottom: 6px }
 .comparison > div > :last-child { text-align: right; padding-right: 13px }
-.comparison > div > :nth-child(2) { padding-left: 4px }
-.attacker { --side: color-mix(in srgb,var(--ks-gold-bright) 73%,var(--ks-danger-text)) }
-.defender { --side: color-mix(in srgb, var(--ks-success-text) 44%,var(--ks-text-secondary)) }
-.comparison b { display: inline-block; margin-right: 15px; min-width: 54px; padding: 3px 5px; background: color-mix(in srgb,var(--side) 10%,transparent); border: 1px solid; border-radius: 5px; text-align: center; color: var(--side); font-size: 13px }
-.strength { display: grid; grid-template-columns: 58% 42%; text-align: right; align-items: center; color: var(--ks-gold-bright) }
-.strength span { background: var(--ks-gold-glow); border-radius: 4px }
-.strength i { display: block; height: 9px; border-radius: inherit; background: var(--side) }
-.spoils { margin-top: 8px; padding: 0 9px 5px; border: var(--ks-hud-rim); border-radius: 5px; background: color-mix(in srgb, var(--ks-gold-primary) 8%,var(--ks-bg-recessed)) }
-.spoils b { color: var(--ks-gold-bright); font-size: 13px; width: 85px; padding-left: 4px }
-.loot { height: 34px; border-bottom: var(--ks-hud-frame); gap: 9px }
-.loot > span { width: 85px; font-size: 13px; white-space: nowrap }
+.comparison > div:not(:first-child) > :nth-child(2) { padding-left: 4px }
+.attacker { --side: var(--ks-report-attack); --badge: var(--ks-report-attacker-badge) }
+.defender { --side: var(--ks-report-defense); --badge: var(--ks-report-defender-badge) }
+.comparison b { display: inline-block; margin-right: 15px; width: 54px; line-height: 25px; background: var(--badge); border: 1px solid; border-radius: 5px; text-align: center; color: var(--side); font-size: 13px }
+.scale { display: grid; grid-template-columns: 153px 1fr; text-align: right; align-items: center; color: var(--ks-report-gold) }
+.scale span { background: var(--ks-report-track); border-radius: 4px }
+.scale i { display: block; height: 9px; border-radius: inherit; background: var(--side) }
+.spoils { margin-top: 8px; padding: 0 9px 5px; border: 1px solid var(--ks-report-spoils-edge); border-radius: 5px; background: var(--ks-report-loot) }
+.spoils b { color: var(--ks-report-gold); font-size: 14px; width: 85px; padding-left: 4px }
+.loot { height: 34px; padding-bottom: 4px; border-bottom: 2px solid var(--ks-report-divider); gap: 9px }
+.loot > span { width: 82px; gap: 5px; font-size: 13px; white-space: nowrap }
 .loot .hud-icon { inline-size: 19px; block-size: 19px; font-size: 19px }
 .loot small { margin-left: auto; padding-right: 6px }
 .fortifications { display: grid; grid-template-columns: 85px repeat(4,1fr); align-items: center; gap: 9px; margin-top: 4px }
-.fortifications > div { height: 56px; display: grid; grid-template-columns: 42% 58%; grid-template-rows: 1fr 1fr; align-items: center; justify-items: center; background: var(--row); border: var(--edge); border-radius: 5px }
-.fortifications svg, .fortifications .hud-icon { width: 36px; height: 36px; grid-row: span 2; color: var(--ks-gold-primary) }
-.fortifications small { display: block; margin-top: 6px }
-.absent { grid-row: span 2; color: var(--ks-text-muted) }
-article { margin: 6px 0 0; --band: color-mix(in srgb,var(--ks-gold-primary) 12%,var(--paper)); --ink: var(--ks-gold-bright) }
-[data-side=defender] { --band: color-mix(in srgb,var(--ks-success-text) 10%,var(--paper)); --ink: color-mix(in srgb,var(--ks-success-text) 55%, var(--ks-text-primary)) }
-article header { padding: 0 18px 0 13px; height: 29px; border-top: 2px solid var(--ks-gold-muted); background: var(--band); color: var(--ink) }
-article header small { color: inherit }
-details { position: relative; background: var(--row); margin-top: 5px; border: var(--edge); border-radius: 5px }
-details[open] { background: color-mix(in srgb,var(--band) 52%,var(--paper)); border: 2px solid var(--ks-gold-primary) }
-summary { list-style: none; cursor: pointer; height: 44px; display: grid; grid-template-columns: 28px 16% 32% 28% 1fr; align-items: center; padding: 0 17px; font-size: 13px }
-summary::before { content: "›"; font-size: 19px; color: var(--ks-gold-bright) }
-summary > :last-child { text-align: right; color: var(--ks-gold-bright) }
-.lord { gap: 4px; font-size: var(--ks-font-sm) }
-details[open] summary { position: absolute; left: 0; top: 0; height: 22px; display: flex; padding: 0 6px; width: 100% }
-details[open] summary::before { transform: rotate(90deg); width: 15px }
-details[open] summary > :not(.lord), details:not([open]) .lord .hud-icon { display: none }
-details[open] .lord { font-size: 11px; border: var(--ks-hud-frame); border-radius: 3px; color: var(--ks-gold-bright); padding: 0 4px; height: 18px }
-.report-team { position: relative; display: grid; grid-template-columns: 60px 98px minmax(0,1fr); gap: 6px; min-height: 102px; padding: 7px 12px 6px 23px; pointer-events: none }
-.report-team > * { pointer-events: auto }
-.commander { align-self: start; margin-top: 13px; display: grid; justify-items: center }
-.commander .hero-portrait { width: 60px }
-.commander small { color: var(--ks-text-primary); font-size: var(--ks-font-sm); line-height: 16px; max-width: 60px }
-.commander:focus-visible, .commander:hover { outline: var(--ks-hud-rim) }
-.slots { display: grid; grid-template-columns: repeat(4, 23px); gap: 2px; align-self: start; margin-top: 21px }
-.slots .ks-item-slot { min-inline-size: 0; inline-size: 23px; font-size: 11px; overflow: hidden }
-.slots :deep(.hud-icon) { font-size: 16px }
-.xp { position: absolute; bottom: 5px; left: 92px; font-size: 11px }
-.lines { display: flex; flex-wrap: wrap; gap: 3px; padding-left: 6px; border-left: var(--edge) }
-.lines > div { width: calc((100% - 18px)/7); min-width: 0; display: grid; justify-items: center; align-content: center; line-height: 20px; height: 89px; background: var(--paper); border: var(--edge); border-radius: 5px; font-size: 16px }
-.portrait { width: 34px; margin-bottom: 3px }
-.bonuses { left: 90px; bottom: 12px; width: 390px; max-height: 204px; overflow: auto; line-height: 1.85 }
-.bonuses span { display: inline-block; white-space: nowrap; margin-inline-end: 10px; color: var(--ks-gold-bright) }
-.bonuses button { float: right; font-size: var(--ks-font-lg) }
-footer { text-align: right; border-top: var(--ks-hud-frame); padding: 4px 13px 0; margin-top: 17px }
+.fortifications > div { height: 56px; display: grid; grid-template-columns: 44% 56%; grid-template-rows: 21px 21px; align-items: center; justify-items: center; padding-top: 3px; background: var(--ks-report-fort); border: var(--edge); border-radius: 5px; font-size: 17px }
+.fortifications svg { width: 40px; height: 40px; grid-row: span 2; color: var(--ks-report-outline); align-self: start; margin-top: 3px }
+.fortifications small { display: block; margin-top: 4px }
+.absent { grid-row: span 2; color: var(--ks-report-muted) }
+article { margin: 6px 0 0; --band: var(--ks-report-offense-band); --rule: var(--ks-report-offense-rule); --ink: var(--ks-report-offense-label); --open: var(--ks-report-open) }
+[data-side=defender] { --band: var(--ks-report-defense-band); --rule: color-mix(in srgb,var(--ink) 55%,var(--band)); --ink: var(--ks-report-defense); --open: var(--ks-report-guard) }
+article header { position: sticky; top: -16px; z-index: 1; padding: 0 18px 0 13px; height: 29px; padding-bottom: 4px; border-top: 2px solid var(--rule); background: var(--band); color: var(--ink) }
+article header small { color: inherit; font-size: 13px }
+details { position: relative; background: var(--ks-report-folded); margin-top: 7px; border: var(--edge); border-radius: 5px }
+details[open] { background: var(--open); border: 2px solid var(--ks-report-outline) }
+header + details, details[open] + details { margin-top: 4px }
+summary { list-style: none; cursor: pointer; height: 44px; display: grid; grid-template-columns: 28px 104px 209px 1fr auto; align-items: center; padding: 0 19px 0 15px; font-size: 13px; color: var(--ks-report-muted) }
+.arrow { width: 12px; color: var(--ks-report-gold) }
+summary > :last-child { text-align: right; color: var(--ks-report-gold) }
+.lord { gap: 4px; font-size: 15px; color: var(--ks-report-text) }
+details[open]::before { content: ""; position: absolute; inset: 6px auto 6px 0; width: 2px; background: var(--ks-report-accent-line) }
+details[open] summary { position: absolute; left: 7px; top: 2px; height: 18px; display: flex; gap: 4px; padding: 0; z-index: 1 }
+details[open] .arrow { transform: translateY(9px) rotate(90deg); width: 11px }
+details[open] summary > :not(.lord,.arrow), details:not([open]) .lord .hud-icon { display: none }
+details[open] .lord { font-size: 11px; border: 1px solid var(--ks-report-rim); background: var(--ks-report-selected); border-radius: 3px; color: var(--ks-report-gold); padding: 0 4px; height: 18px; min-width: 71px; max-width: 164px; white-space: nowrap; overflow: hidden }
+.lord .hud-icon { width: 12px; stroke: var(--ks-report-gold) }
+.report-team { position: relative; display: grid; grid-template-columns: 60px 98px minmax(0,1fr); gap: 6px; min-height: 103px; padding: 7px 14px 6px 23px }
+.commander { align-self: start; margin-top: 14px; display: grid; justify-items: center }
+.commander .hero-portrait { width: 60px; border-color: var(--ks-report-outline) }
+.commander small { color: var(--ks-report-text); font-size: 16px; line-height: 16px; max-width: 60px }
+.slots { display: grid; grid-template-columns: repeat(4,23px); gap: 2px; align-self: start; margin-top: 21px }
+.slots .ks-item-slot { background: var(--ks-report-socket); min-inline-size: 0; inline-size: 23px; font-size: 11px; overflow: hidden }
+.slots :deep(.hud-icon) { font-size: 16px; width: 19px }
+.xp { position: absolute; top: 81px; left: 92px; font-size: 12px }
+.lines { display: flex; flex-wrap: wrap; gap: 3px; padding-left: 6px; border-left: 1px solid var(--ks-report-edge) }
+.lines > div { width: calc((100% - 18px)/7); min-width: 0; display: grid; justify-items: center; align-content: center; line-height: 20px; height: 90px; background: var(--ks-report-unit); border: var(--edge); border-radius: 5px; font-size: 16px }
+.portrait { width: 34px; height: 34px; margin-bottom: 3px; border: 0; border-radius: 0 }
+.guard { color: var(--ks-report-outline); background: var(--ks-report-guard) }
+footer { height: 32px; text-align: right; border-top: 2px solid var(--ks-report-edge); padding: 4px 13px 0; margin-top: 16px }
 </style>

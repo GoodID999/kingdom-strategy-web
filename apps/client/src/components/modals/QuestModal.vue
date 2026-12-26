@@ -102,7 +102,7 @@ watchEffect(() => {
 .extra-detail { gap: 12px; padding: 16px }
 .extra-detail .progress { margin: 0; padding: 10px }
 .quest-head { display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 1; background: var(--ks-bg-recessed); padding: 10px 6px; border-bottom: var(--ks-hud-frame); color: var(--ks-gold-bright); margin-bottom: 6px }
-.quest-panel { display: grid; grid-template-columns: 266px 1fr; gap: 14px; color: var(--ks-text-secondary); font-size: var(--ks-font-sm) }
+.quest-panel { display: grid; grid-template-columns: 266px minmax(0,1fr); gap: 14px; color: var(--ks-text-secondary); font-size: var(--ks-font-sm) }
 nav, section, .progress, nav button, .tag {
   background: var(--ks-bg-recessed); border: 1px solid var(--ks-border); border-radius: var(--ks-radius-sm);
 }
