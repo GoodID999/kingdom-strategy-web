@@ -13,6 +13,7 @@ export interface TechNode {
   status:'locked'|'available'|'researching'|'maxed'
   prerequisites:{ techKey?:string,label:string,met:boolean }[]
   effectsDiff:{ label:string,from:number,to:number }[]
+  tax?:{ base:number,current:number,increment:number }
   costs:Cost[]
   durationSeconds:number
   iconAssetId:string

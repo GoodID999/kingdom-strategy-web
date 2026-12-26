@@ -24,7 +24,7 @@ function segment(deficit: boolean, skills: Identity['skills'], gear: boolean) {
 }
 
 it('C3 validates all 54 books and rejects unknown rewards and divergence from the shipped skill rows',()=>{
-  const pack = structuredClone({tutorialSteps:growth.tutorialSteps,sideQuests:growth.sideQuests,dailyQuests:growth.dailyQuests,
+  const pack = structuredClone({combat:growth.combat,research:growth.research,taxGoldPerResident:growth.taxGoldPerResident,tutorialSteps:growth.tutorialSteps,sideQuests:growth.sideQuests,dailyQuests:growth.dailyQuests,
     heroSkillBooks:growth.heroSkillBooks,heroEquipments:growth.heroEquipments})
   expect(new Set(pack.heroSkillBooks.map(b=>b.family)).size).toBe(18)
   expect(new Set(pack.heroSkillBooks.map(b=>b.itemId))).toEqual(new Set(pack.dailyQuests.flatMap(q=>q.reward.books)))
@@ -43,16 +43,15 @@ it('C3 applies equipment, flat levels, role percentages and mastery exactly once
   const { first } = segment(false,skills,true)
   const trace = first.teams[0]!.powerTrace![0]!
   const infantry = config.rules.units.find(u=>u.id==='infantry')!
-  expect(trace.attack).toBeCloseTo(infantry.attack*1.45+(5+6+10)/10,10)
-  expect(trace.defenseInfantry).toBeCloseTo(infantry.defInfantry*1.25+(6+7+20)/10,10)
+  const share = 60/(27+2+24.5+14/1.5)
+  expect(trace.attack).toBeCloseTo(infantry.attack*(1+.29*share)+.5,10)
+  expect(trace.defenseInfantry).toBeCloseTo(infantry.defInfantry*(1+.285*share)+.6,10)
   const reopened = parseBattleState(JSON.parse(JSON.stringify({...first,config:undefined})),config)
   const result = battleReport(resolveBattleToEnd(reopened))
   expect(result).toEqual(battleReport(resolveBattleToEnd(first)))
   expect(result.attackers[0]!.effects?.gear).toHaveLength(8)
   expect(result.defenders[0]!.effects?.skills).toHaveLength(7)
-  const sample = runSimulation(config,'growth',40,5)
-  expect(sample.conservationRate).toBe(1)
-  expect(sample.variants.equipped!.winRate).toBeGreaterThan(sample.variants.base!.winRate)
+  expect(result.growthVersion).toBe(growth.version)
 })
 
 it('C7 retains precisely one tenth of both powers for the same random draw, including hero modifiers',()=>{
@@ -62,3 +61,53 @@ it('C7 retains precisely one tenth of both powers for the same random draw, incl
   expect(starved.attackPower).toBeCloseTo(full.attackPower/10,10)
   expect(starved.defensePower).toBeCloseTo(full.defensePower/10,10)
 })
+
+it('charges equipment, skills and technology to one attack, defense and health budget',()=>{
+  const a = army('a',false,[{family:'formation',tier:1}],true)
+  a.technology = {attack:3,infantry:4,archer:0,cavalry:0,health:0,defense:0,footGuard:0,bowGuard:0,vsCavalry:0,vsArcher:0}
+  const duel = ()=>stepBattleSegment(createBattleSession(config,{battleId:'cap',battleSeed:15,targetId:'f',
+    attackers:[a],defenders:[army('d',false,[],false)]}))
+  expect(duel().teams[0]!.powerTrace![0]!.attack).toBeCloseTo(50*1.22+0.5,10)
+  Object.assign(a.technology,{attack:15,infantry:20,health:15,defense:20,footGuard:20})
+  const capped = duel()
+  const trace = capped.teams[0]!.powerTrace![0]!
+  const scale = 60/(50+53.5+15)
+  expect(trace.attack).toBeCloseTo(50*(1+.50*scale)+.5,10)
+  expect(trace.defenseInfantry).toBeCloseTo(35*(1+.535*scale)+.6,10)
+  const hit = capped.replayEvents.find(e=>e.type==='damage')!
+  const raw = 10*.55*hit.defensePower**2/(hit.attackPower**2+hit.defensePower**2)
+  expect(hit.attackerDamage).toBeCloseTo(raw/(1+.15*scale),10)
+  expect(growth.combat.capPercent).toBe(60)
+})
+
+it('pins the same 12% variance for PvP and field battles',()=>{
+  expect(config.rules.combatRules.variancePercent).toBe(12)
+  expect(growth.combat.pvpVariancePercent).toBe(config.rules.combatRules.variancePercent)
+  const { version, ...pack } = growth
+  expect(version).toBe('p5a-c11edf45f6ac7df3')
+  expect(()=>parseGrowth({...pack,combat:{...pack.combat,pvpVariancePercent:68}},config.rules.skills)).toThrow()
+})
+
+it.each(['step','maximum','numbers','counter','growth'] as const)(
+  'resolves 1,000 seeded %s battles on the release engine', scenario=>{
+    const result = runSimulation(config,scenario,1000,15)
+    expect(result).toMatchObject({ battles:1000,asAttacker:500,asDefender:500,conservationRate:1,
+      configVersion,growthVersion:growth.version,pvpVariancePercent:12,capPercent:60 })
+    for (const side of [result.measured,result.opponent]) {
+      expect(side.survivors+side.wounded+side.dead).toBeCloseTo(1,10)
+    }
+    if (scenario==='numbers' || scenario==='counter') {
+      expect(1-result.winRate).toBeGreaterThanOrEqual(.5)
+    } else if (scenario==='growth') {
+      const {base,equipped}=result.variants
+      for (const pair of [base,equipped]) expect(pair).toMatchObject({asAttacker:250,asDefender:250})
+      // Both nine-soldier groups can lose every battle. Measure the damage dealt as well.
+      expect(equipped!.winRate).toBeGreaterThanOrEqual(base!.winRate)
+      expect(equipped!.opponent.survivors).toBeLessThan(base!.opponent.survivors)
+    } else {
+      expect(result.winRate).toBeGreaterThan(.5)
+      expect(result.zeroLossWins).toBe(0)
+      expect(result.measured.survivors).toBeGreaterThan(0)
+      expect(result.measured.survivors).toBeLessThan(1)
+    }
+  },30000)

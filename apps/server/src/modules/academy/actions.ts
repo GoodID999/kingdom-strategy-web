@@ -134,7 +134,7 @@ export function createAcademy(game:Game,clock:GameClock,schedule?:ScheduleResear
         return respond({ ...result,body:saved.response_jsonb })
       }
       const { academyLevel,resources,tech } = stock
-      const body:Academy = { serverTime:+now,academyLevel,resources,nodes:nodes(tech,academyLevel,queue?.tech_key),
+      const body:Academy = { serverTime:+now,academyLevel,resources,nodes:nodes(tech,academyLevel,queue?.tech_key,resources.pop),
         activeQueue:queue ? { queueId:queue.queue_id,techKey:queue.tech_key,fromLevel:queue.from_level,toLevel:queue.to_level,
           totalSeconds:queue.duration_seconds,serverTime:+now,endsAt:+queue.ends_at,
           remainingSeconds:Math.ceil((+queue.ends_at- +now)/1000) } : null }

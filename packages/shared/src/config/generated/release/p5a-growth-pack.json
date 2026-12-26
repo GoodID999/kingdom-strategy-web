@@ -1,4 +1,20 @@
 {
+  "combat": {
+    "capPercent": 60,
+    "gearSteps": [
+      3,
+      2.5,
+      2,
+      1.5
+    ],
+    "pvpVariancePercent": 12
+  },
+  "taxGoldPerResident": 20,
+  "research": {
+    "costRatio": 2.4,
+    "timeRatio": 3,
+    "baseSeconds": 90
+  },
   "tutorialSteps": [
     "tutorial.city",
     "tutorial.army",
@@ -295,126 +311,126 @@
       "family": "formation",
       "tier": 1,
       "perLevel": 0,
-      "percent": 10,
+      "percent": 3,
       "itemId": "book.formation.1"
     },
     {
       "family": "formation",
       "tier": 2,
       "perLevel": 0,
-      "percent": 20,
+      "percent": 5,
       "itemId": "book.formation.2"
     },
     {
       "family": "formation",
       "tier": 3,
       "perLevel": 0,
-      "percent": 30,
+      "percent": 7,
       "itemId": "book.formation.3"
     },
     {
       "family": "precision",
       "tier": 1,
       "perLevel": 0,
-      "percent": 10,
+      "percent": 3,
       "itemId": "book.precision.1"
     },
     {
       "family": "precision",
       "tier": 2,
       "perLevel": 0,
-      "percent": 20,
+      "percent": 5,
       "itemId": "book.precision.2"
     },
     {
       "family": "precision",
       "tier": 3,
       "perLevel": 0,
-      "percent": 30,
+      "percent": 7,
       "itemId": "book.precision.3"
     },
     {
       "family": "charge",
       "tier": 1,
       "perLevel": 0,
-      "percent": 10,
+      "percent": 3,
       "itemId": "book.charge.1"
     },
     {
       "family": "charge",
       "tier": 2,
       "perLevel": 0,
-      "percent": 20,
+      "percent": 5,
       "itemId": "book.charge.2"
     },
     {
       "family": "charge",
       "tier": 3,
       "perLevel": 0,
-      "percent": 30,
+      "percent": 7,
       "itemId": "book.charge.3"
     },
     {
       "family": "defense",
       "tier": 1,
       "perLevel": 0,
-      "percent": 10,
+      "percent": 3,
       "itemId": "book.defense.1"
     },
     {
       "family": "defense",
       "tier": 2,
       "perLevel": 0,
-      "percent": 20,
+      "percent": 5,
       "itemId": "book.defense.2"
     },
     {
       "family": "defense",
       "tier": 3,
       "perLevel": 0,
-      "percent": 30,
+      "percent": 7,
       "itemId": "book.defense.3"
     },
     {
       "family": "dodge",
       "tier": 1,
       "perLevel": 0,
-      "percent": 10,
+      "percent": 3,
       "itemId": "book.dodge.1"
     },
     {
       "family": "dodge",
       "tier": 2,
       "perLevel": 0,
-      "percent": 20,
+      "percent": 5,
       "itemId": "book.dodge.2"
     },
     {
       "family": "dodge",
       "tier": 3,
       "perLevel": 0,
-      "percent": 30,
+      "percent": 7,
       "itemId": "book.dodge.3"
     },
     {
       "family": "trap",
       "tier": 1,
       "perLevel": 0,
-      "percent": 10,
+      "percent": 3,
       "itemId": "book.trap.1"
     },
     {
       "family": "trap",
       "tier": 2,
       "perLevel": 0,
-      "percent": 20,
+      "percent": 5,
       "itemId": "book.trap.2"
     },
     {
       "family": "trap",
       "tier": 3,
       "perLevel": 0,
-      "percent": 30,
+      "percent": 7,
       "itemId": "book.trap.3"
     },
     {
@@ -434,7 +450,7 @@
     {
       "family": "attack",
       "tier": 3,
-      "perLevel": 10,
+      "perLevel": 7,
       "percent": 0,
       "itemId": "book.attack.3"
     },
@@ -455,7 +471,7 @@
     {
       "family": "guard",
       "tier": 3,
-      "perLevel": 10,
+      "perLevel": 7,
       "percent": 0,
       "itemId": "book.guard.3"
     },
@@ -484,189 +500,189 @@
       "family": "command",
       "tier": 1,
       "perLevel": 0,
-      "percent": 5,
+      "percent": 3,
       "itemId": "book.command.1"
     },
     {
       "family": "command",
       "tier": 2,
       "perLevel": 0,
-      "percent": 10,
+      "percent": 5,
       "itemId": "book.command.2"
     },
     {
       "family": "command",
       "tier": 3,
       "perLevel": 0,
-      "percent": 15,
+      "percent": 7,
       "itemId": "book.command.3"
     },
     {
       "family": "infantry",
       "tier": 1,
       "perLevel": 0,
-      "percent": 5,
+      "percent": 3,
       "itemId": "book.infantry.1"
     },
     {
       "family": "infantry",
       "tier": 2,
       "perLevel": 0,
-      "percent": 10,
+      "percent": 5,
       "itemId": "book.infantry.2"
     },
     {
       "family": "infantry",
       "tier": 3,
       "perLevel": 0,
-      "percent": 15,
+      "percent": 7,
       "itemId": "book.infantry.3"
     },
     {
       "family": "archery",
       "tier": 1,
       "perLevel": 0,
-      "percent": 5,
+      "percent": 3,
       "itemId": "book.archery.1"
     },
     {
       "family": "archery",
       "tier": 2,
       "perLevel": 0,
-      "percent": 10,
+      "percent": 5,
       "itemId": "book.archery.2"
     },
     {
       "family": "archery",
       "tier": 3,
       "perLevel": 0,
-      "percent": 15,
+      "percent": 7,
       "itemId": "book.archery.3"
     },
     {
       "family": "cavalry",
       "tier": 1,
       "perLevel": 0,
-      "percent": 5,
+      "percent": 3,
       "itemId": "book.cavalry.1"
     },
     {
       "family": "cavalry",
       "tier": 2,
       "perLevel": 0,
-      "percent": 10,
+      "percent": 5,
       "itemId": "book.cavalry.2"
     },
     {
       "family": "cavalry",
       "tier": 3,
       "perLevel": 0,
-      "percent": 15,
+      "percent": 7,
       "itemId": "book.cavalry.3"
     },
     {
       "family": "ballistics",
       "tier": 1,
       "perLevel": 0,
-      "percent": 10,
+      "percent": 3,
       "itemId": "book.ballistics.1"
     },
     {
       "family": "ballistics",
       "tier": 2,
       "perLevel": 0,
-      "percent": 20,
+      "percent": 5,
       "itemId": "book.ballistics.2"
     },
     {
       "family": "ballistics",
       "tier": 3,
       "perLevel": 0,
-      "percent": 30,
+      "percent": 7,
       "itemId": "book.ballistics.3"
     },
     {
       "family": "fortification",
       "tier": 1,
       "perLevel": 0,
-      "percent": 10,
+      "percent": 3,
       "itemId": "book.fortification.1"
     },
     {
       "family": "fortification",
       "tier": 2,
       "perLevel": 0,
-      "percent": 20,
+      "percent": 5,
       "itemId": "book.fortification.2"
     },
     {
       "family": "fortification",
       "tier": 3,
       "perLevel": 0,
-      "percent": 30,
+      "percent": 7,
       "itemId": "book.fortification.3"
     },
     {
       "family": "spell",
       "tier": 1,
       "perLevel": 0,
-      "percent": 10,
+      "percent": 3,
       "itemId": "book.spell.1"
     },
     {
       "family": "spell",
       "tier": 2,
       "perLevel": 0,
-      "percent": 20,
+      "percent": 5,
       "itemId": "book.spell.2"
     },
     {
       "family": "spell",
       "tier": 3,
       "perLevel": 0,
-      "percent": 30,
+      "percent": 7,
       "itemId": "book.spell.3"
     },
     {
       "family": "luck",
       "tier": 1,
       "perLevel": 0,
-      "percent": 10,
+      "percent": 3,
       "itemId": "book.luck.1"
     },
     {
       "family": "luck",
       "tier": 2,
       "perLevel": 0,
-      "percent": 20,
+      "percent": 5,
       "itemId": "book.luck.2"
     },
     {
       "family": "luck",
       "tier": 3,
       "perLevel": 0,
-      "percent": 30,
+      "percent": 7,
       "itemId": "book.luck.3"
     },
     {
       "family": "mage",
       "tier": 1,
       "perLevel": 0,
-      "percent": 5,
+      "percent": 3,
       "itemId": "book.mage.1"
     },
     {
       "family": "mage",
       "tier": 2,
       "perLevel": 0,
-      "percent": 10,
+      "percent": 5,
       "itemId": "book.mage.2"
     },
     {
       "family": "mage",
       "tier": 3,
       "perLevel": 0,
-      "percent": 15,
+      "percent": 7,
       "itemId": "book.mage.3"
     }
   ]

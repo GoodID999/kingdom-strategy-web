@@ -38,6 +38,8 @@
 | WO-023 | COMPLETE | 2026-12-26。P5-UI-2 NPC 公共城市、託管、交易、商隊與退還、單層市場及離線審查。455/455，S01 39/39，Chrome 27/27。 | 交易參數待企劃核定，D6、E1、E4 待發布前驗收。 |
 | WO-024 | COMPLETE | 2026-12-26。P5-UI-3 神學院三樹研究、分段產率、戰鬥、訓練、運輸及雙入口。468/468，S01 41/41，Chrome 28/28。 | 科技參數與退費率待企劃核定，D6、E1、E4 待發布前驗收。 |
 | WO-026 | COMPLETE | 2026-12-27。Batch C1a 晨星城正式底圖、0.75× 映射與原型底圖退場。470/470，Chrome 三輪紋理殘留 0/0/0。 | 建築原型留待 Batch C1b／C2。 |
+| WO-025 | COMPLETE | 2026-12-27。英雄、商店與行軍、市場、神學院及雙鎖版。483/483，POST 41/41，Chrome 21 張與行軍加驗 16 張。 | 全樹 3～5 天節奏已核可（PASS）。PvP 最終驗收見 WO-025-P1。 |
+| WO-025-P1 | COMPLETE | 2026-12-27。PvP 回復 ±12%，維持 60% 上限。白板增兵／剋制勝率 56.8%／98.3%，兵力守恆 100%。 | 神學院全樹已核可（PASS），485／485、POST 41／41，正式包零命中。 |
 
 ## WO-001 追溯
 
@@ -997,3 +999,145 @@ audit／test schema 0，保留既有 1 個 kingdom_map_*。public 的 worlds、p
 | E2 | 玩家畫面核對 | PASS | WO-020 · `panel/stopped`。固定槽位、進度、選隊、兵源限制、末撤停產與到期提示。T2 彈窗遮擋已修並重跑。WO-023 加驗市場三頁、重試、選中框與收窗清理。WO-024 加驗三棵科技樹、六態、同鍵重試及關窗清理。 |
 | E3 | 各例留可重現證據 | PASS | WO-020 · `performance/near`。19 案附步驟、起訖、環境、日誌與截圖摘要。按案例記錄相關事件與差額，背景分頁另用幀與網路計數。WO-023 看板逐案核對 27 案合計 374 張實機圖與檔案摘要。WO-024 核對 28 案 387 張，另列三張版面模擬。 |
 | E4 | 正式驗收前補齊 | PENDING | WO-020 · `performance/zoom-full`。正式 A 區、守軍、增產、PC 三視角已驗。手機 HUD、目標裝置矩陣及延伸系統待驗。 |
+
+## WO-025 · Phase 5 統一平衡與小額結算（2026-12-27）
+
+基準 `5d209ce`。施工只限 01，涵蓋英雄、商店與行軍、市場、神學院及雙鎖版。詳見[平衡決策與 SHA-256](DECISION_LOG.md#wo-025--phase-5-統一平衡2026-12-27)、[21 SKU 與 20 項科技表](DECISION_LOG.md#wo-025-逐項核對表)及[本機實機驗收](../../.cache/wo-025/review.html)。
+
+### 無頭對戰模擬
+
+共用相同的試驗腳本、兵力、攻守輪替與種子。從基準提交讀取舊版戰鬥引擎、科技和兩份設定在記憶體重跑，工作樹採新版正式引擎。每版各五組，每組 1,000 場，所有對局兵力守恆。這是固定條件的模擬結果。下表保留 WO-025 初版 ±68% 結果及[施工前基準](../../.cache/wo-025/baseline.json)。模擬檔已按 WO-025-P1 更新，現行結果見文末。
+
+| 場景 | 舊版 | 新版 | 判讀 |
+|---|---|---|---|
+| 單階對白板，20 步對 20 步 | 501 勝 | 701 勝 | 70.1%，目標 65%～72% |
+| 滿配對白板，20 步對 20 步 | 1,000 勝 | 796 勝 | 79.6%，目標 78%～82% |
+| 滿配 20 步對白板 26 步 | 1,000 勝 | 496 勝 | 增兵 30% 的白板勝率 50.4% |
+| 滿配 20 步對白板 20 弓 | 1,000 勝 | 367 勝 | 剋制方勝率 63.3% |
+| 舊 9 對 15，基礎／裝備各 500 場 | 0.6%／99.6% | 5.2%／21.6% | 僅重現舊條件，獨立於同兵力門檻 |
+
+執行 `npm run combat:sim -- --scenario step --battles 1000 --seed 15`。替換場景為 `maximum`、`numbers`、`counter` 或 `growth` 可重跑各組。
+
+### 資料庫與操作實測
+
+- **本機遷移**　PostgreSQL 16.16 與 Redis 7.4.12。兩次 `npm run db:migrate` 分別套用 0015 一筆及零筆。public 共 44 張表，42 張業務表皆空，遷移 15 筆、目錄 21 筆。另以隔離交易從 0001～0014 建入一筆舊 +1 城市和舊購買紀錄，套用 0015 後仍為 +1、已購 1 次、上限 2 次，週期鍵帶正確主城。+2 寫入成功、+3 遭 CHECK 拒絕，整個試驗交易回滾。見[遷移證據](../../.cache/wo-025/migration.json)。
+- **商店與行軍**　日切、週切、超購、缺少版本、重送與跨城偽造均有測試。主城與分城上限分開計算，兩次永久擴容後拒絕第三次且不再扣款。戰場容量測試由主城實派 3 隊、擴容再派 2 隊，配合隔離資料庫預置改版前在途 44 隊及分城實派 2 隊，驗證 50 隊入戰、1 隊折返及 51 隊結清。保護罩冷卻與攻擊破罩使用隔離測試商品，正式目錄無保護罩。
+- **市場**　拒絕拆買 1 單位，成交 100 金賣方實收 95 金，100 金掛單預扣 2 金。撤單及過期只退貨。單價四種整數上下界、單程 1,800 秒封頂、併發購買、錯誤回滾與重送均納入測試。1～1,000 金逐額檢查四捨五入、保底與收支守恆。
+- **神學院**　20 項科技逐級驗算，取消按成本快照退 50%。22 人口按 440 金／時基數，稅收整備 Lv.1、2 增量為 22、44 金／時。升級依 270 秒截止點切分，驗證延後讀取留有正確尾數，另測分城 10 人口、建造占用、取消與重讀不重付。
+- **正式包實機**　`npm run audit:balance` 驗證路徑後重建 `.cache/wo-025/`。以正式前後端、隔離世界與可撥快時鐘執行 Chrome 158.0.8127.108，1440×810，21 張 PNG 逐一比對摘要。21 次 HUD 與面板檢查位移／重疊／溢出 0／0／0，59 次 API 請求，瀏覽器錯誤 0。三個商店分頁比對 21 項商品，實買兩次擴容。市場驗四種價帶、最低成交、實付 300 金與鎖定尾單 60 金，尾單稅 3、淨收 57。神學院實際連續研究稅收整備五級，核對成本、時間、人口稅增量及滿級。見[逐張量測](../../.cache/wo-025/balance/case.json)與[數值明細](../../.cache/wo-025/catalog.json)。
+
+### 工程門禁與待決事項
+
+- **門禁通過**　`npm run typecheck`（tsc、vue-tsc、伺服器 tsc 零錯誤）、`npm run lint`（ESLint 零錯誤零警告）、`npm run deadcode`（Knip 零項）、`npm run test`（46 檔 483/483，零跳過，S01～S09 含 POST 41/41，零漏管）、`npm run build`（零錯誤零警告，伺服器 65 檔、前端 84 檔，71 項剔除標記零命中）。驗收後隔離 schema 與 Redis 鍵均為 0。見[靜態檢查](../../.cache/wo-025/static-verified.log)、[Vitest](../../.cache/wo-025/recheck.log)、[建置](../../.cache/wo-025/last-build.log)。
+- **行軍加驗**　另以正式包和隔離世界執行[攻擊容量](../../.cache/wo-025/formation/capacity/case.json)、[佔領容量](../../.cache/wo-025/formation/crowded/case.json)與[受益替換](../../.cache/wo-025/formation/replacement/case.json)。三案共 16 張，逐張驗證尺寸與摘要。前兩案採 5 隊實派及 46 隊預置在途，皆為 50 隊入戰、1 隊折返，51 隊結清。與上列面板驗收分開計數。
+- **重跑記錄**　首輪並行檢查有兩個資料庫案例逾時，首次容量加驗亦在戰後喚醒等待差量回應時[逾時](../../.cache/wo-025/formation/initial-timeout.png)。全套測試與容量案分別獨立重跑通過，保留原時限。首次 ESLint 的看板全形空白及 Knip 的未用匯出、測試型別相依皆已修正。
+- **開服節奏已核可（PASS）**　WO-025-P1 以全樹 20 項約 4.41 天銷案。每居民產率 20 金／時、PvP 幾何平均、非正式商品的 8／24 小時保護罩設定及禁止新建低於 20 金尾單維持原值。PvP 單段波動依補丁回復 ±12%。
+
+### WO-025 檔案清單
+
+**新增 5 檔**
+
+- `apps/server/migrations/0015_phase5_balance.sql`
+- `packages/shared/src/config/generated/release/p4-release-9de92cd902be212c.json`
+- `packages/shared/src/config/generated/release/p4-release-9de92cd902be212c.manifest.json`
+- `tests/in-flight-fixture.ts`
+- `tools/phase5-balance.ts`
+
+**修改 48 檔**
+
+- `apps/client/src/api/game-client.ts`
+- `apps/client/src/components/academy/KsAcademyTechModal.vue`
+- `apps/client/src/components/hud/GameShell.vue`
+- `apps/client/src/components/market/KsMarketModal.vue`
+- `apps/client/src/components/modals/KsShopModal.vue`
+- `apps/client/src/i18n/zh-TW.ts`
+- `apps/client/src/stores/shop.ts`
+- `apps/server/src/balance.ts`
+- `apps/server/src/building-settlement.ts`
+- `apps/server/src/game-api.ts`
+- `apps/server/src/march-target.ts`
+- `apps/server/src/marches.ts`
+- `apps/server/src/modules/academy/actions.ts`
+- `apps/server/src/modules/academy/config.ts`
+- `apps/server/src/modules/academy/contract.ts`
+- `apps/server/src/modules/academy/settlement.ts`
+- `apps/server/src/modules/market/actions.ts`
+- `apps/server/src/modules/market/config.ts`
+- `apps/server/src/modules/market/contract.ts`
+- `apps/server/src/modules/market/ledger.ts`
+- `apps/server/src/modules/shop/catalog.ts`
+- `apps/server/src/modules/shop/i18n/zh-TW.ts`
+- `apps/server/src/modules/shop/purchase.ts`
+- `docs/governance/DECISION_LOG.md`
+- `docs/governance/WORK_ORDER_LEDGER.md`
+- `package.json`
+- `packages/shared/src/combat/exchange.ts`
+- `packages/shared/src/config/generated/release/config-manifest.json`
+- `packages/shared/src/config/generated/release/p5a-growth-pack.json`
+- `packages/shared/src/config/growth.ts`
+- `tests/academy.database.test.ts`
+- `tests/api.database.test.ts`
+- `tests/audit-world.ts`
+- `tests/balance.test.ts`
+- `tests/beneficiary-fixture.ts`
+- `tests/combat-config.test.ts`
+- `tests/database.test.ts`
+- `tests/growth-combat.test.ts`
+- `tests/march-races.database.test.ts`
+- `tests/market.database.test.ts`
+- `tests/phase3-audit.database.test.ts`
+- `tests/reinforce.database.test.ts`
+- `tests/shop.database.test.ts`
+- `tools/academy-audit.ts`
+- `tools/combat-sim.ts`
+- `tools/market-audit.ts`
+- `tools/phase3-browser.ts`
+- `tools/phase4-capacity.ts`
+
+**刪除 0 檔**
+
+驗收輸出置於 `.cache/wo-025/`，另列於上述連結，未列入 Git 原始檔數。
+
+## WO-025-P1 · PvP 波動與神學院全樹節奏（2026-12-27）
+
+僅限 01。以 WO-025 工作樹為基準，調整 PvP 單段波動、鎖版與模擬驗收。神學院全樹節奏已核可（PASS），WO-025 待複核項結清。商店、市場、神學院、稅基、UI 與資料庫均保留原值。依工單免重拍 Chrome，既有 37 張屬 WO-025 歷史證據。
+
+### 無頭模擬
+
+[五組原始統計](../../.cache/wo-025/simulation.json)使用正式設定、起始種子 15、±12% 波動、60% 總上限。每組各 1,000 場，受測方進攻 500 場、防守 500 場。按角色統計雙方殘兵率，每場以該方存活兵力除以起始兵力後取平均，含敗場。戰損含傷兵及陣亡。
+
+| 受測方與對手 | 受測方勝率 | 對手勝率 | 受測方平均殘兵率 | 對手平均殘兵率 | 守恆率 |
+|---|---:|---:|---:|---:|---:|
+| 單階 20 步對白板 20 步 | 100% | 0% | 46.850% | 0% | 100% |
+| 滿配 20 步對白板 20 步 | 100% | 0% | 57.010% | 0% | 100% |
+| 滿配 20 步對白板 26 步 | 43.2% | 56.8% | 8.895% | 12.015% | 100% |
+| 滿配 20 步對白板 20 弓 | 1.7% | 98.3% | 0.230% | 36.025% | 100% |
+| 原始 9 步對 15 步 | 0% | 100% | 0% | 66.907% | 100% |
+
+同兵力兩組各 0 場零損勝利，平均戰損分別為 53.15% 與 42.99%。兩組策略反制白板勝率皆達 50% 門檻，保留 60% 上限。9 對 15 延用原始配置，基礎與裝備各 500 場，兩者用相同種子配對，分別攻守各 250 場。9 人方兩組均未勝，15 人方平均殘兵率分別為 75.560% 及 58.253%。可用 `npm run combat:sim -- --scenario step --battles 1000 --seed 15` 重現，另四個場景為 `maximum`、`numbers`、`counter`、`growth`。
+
+### 核可與發布
+
+- 神學院全樹 9／7／4 項分屬三階。逐級加總共 381,150 秒，約 4.41 天，開服 3～5 天依製作人核可銷案。此數字來自研究時長加總。
+- P4 主檔未變更。P5A 成長包只替換波動值，兩份清單及載入契約同步重簽。
+- 以種子 15～1014 另取等兵力、無英雄的純步兵首段攻防戰力各 1,000 筆，除以幾何平均及兵種倍率計算的無波動基準。2,000 筆偏移介於 −11.9972% 與 +11.9955% 之間。此為波動抽查，未併入上表。
+- [全套 Vitest](../../.cache/wo025-p1-vitest.log) 46 個測試檔、485／485，零跳過。[獨立安全稽核](../../.cache/wo025-p1-post.log) S01～S09 全通過，POST 清單逐條比對 41／41，零漏管。
+- [靜態檢查與建置](../../.cache/wo025-p1-gates.log)　npm run typecheck（tsc、vue-tsc）零錯誤，npm run lint 零錯誤零警告，npm run deadcode（Knip）零未使用項，npm run build 零錯誤零警告。正式包伺服器 65 檔與前端 84 檔，71 項剔除標記均為零命中。
+
+| 目前啟用的設定 | SHA-256 |
+|---|---|
+| `p4-release-9de92cd902be212c.json` | `b5f3bfa2f436e98ca0b7771a47528e5fd21dcf1efd7c666e8a29632cc35d35ab` |
+| `p5a-growth-pack.json` · `p5a-c11edf45f6ac7df3` | `c11edf45f6ac7df3c73d30a7185bc2c20c3e7b728793b242df0dec5057310bce` |
+
+### 補丁異動檔案
+
+相對於 WO-025 完工時的工作樹，修改下列 8 個專案檔案，無新增或刪除專案檔案。另更新本機驗收輸出 `.cache/wo-025/simulation.json`。
+
+- `packages/shared/src/config/generated/release/p5a-growth-pack.json`
+- `packages/shared/src/config/generated/release/config-manifest.json`
+- `packages/shared/src/config/generated/release/p4-release-9de92cd902be212c.manifest.json`
+- `packages/shared/src/config/growth.ts`
+- `tools/combat-sim.ts`
+- `tests/growth-combat.test.ts`
+- `docs/governance/DECISION_LOG.md`
+- `docs/governance/WORK_ORDER_LEDGER.md`

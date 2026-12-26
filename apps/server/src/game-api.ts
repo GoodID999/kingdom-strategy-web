@@ -151,9 +151,9 @@ export function registerGameApi(
       intent: { kind: 'cancel', cityId: req.params.cityId, jobId: req.body.jobId } }))
 
   const shop = createShop(game,clock)
-  api.get('/shop/catalog',{ schema:{ querystring:{ type:'object',properties:{},additionalProperties:false } } },
+  api.get<{ Querystring:{cityId?:string} }>('/shop/catalog',{ schema:{ querystring:{ type:'object',properties:{cityId:id},additionalProperties:false } } },
     async (req,reply) => {
-      const { revision,body } = await shop.list(bearer(req))
+      const { revision,body } = await shop.list(bearer(req),req.query.cityId)
       return reply.header('X-Player-Revision',revision).send(body)
     })
   const positive = { type:'integer',minimum:1,maximum:Number.MAX_SAFE_INTEGER }
@@ -209,10 +209,10 @@ export function registerGameApi(
     const key = req.headers['x-idempotency-key']
     const expected = req.headers['x-expected-revision']
     if (typeof key!=='string' || !key.trim() || key.length>128 || key.includes(',') ||
-        (expected!==undefined && (typeof expected!=='string' || !/^[0-9]{1,10}$/.test(expected)))) {
+        typeof expected!=='string' || !/^[0-9]{1,10}$/.test(expected)) {
       return reply.code(400).send({ code:'INVALID_REQUEST' })
     }
-    const { revision,body } = await shop.purchase(bearer(req),key,req.body,expected===undefined ? undefined : Number(expected))
+    const { revision,body } = await shop.purchase(bearer(req),key,req.body,Number(expected))
     return reply.header('X-Player-Revision',revision).send(body)
   })
 

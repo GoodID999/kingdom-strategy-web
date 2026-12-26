@@ -1,3 +1,4 @@
+import { activeConfig } from '../../balance.ts'
 import { labels, seminary } from './i18n/zh-TW.ts'
 import type { PoolClient } from 'pg'
 import type { Category, Cost, TechNode } from './contract.ts'
@@ -11,13 +12,13 @@ function rule(category:Category,[name,effect]:readonly [string,string],tier:numb
 
 // Rows are centre lines. Half rows centre the two final branches between their parents.
 const rules = {
-  taxation:rule('economy',labels.taxation,1,1,4),
-  farming:rule('economy',labels.farming,1,2,4),
-  mining:rule('economy',labels.mining,1,3,3),
+  taxation:rule('economy',labels.taxation,1,1,5),
+  farming:rule('economy',labels.farming,1,2,5),
+  mining:rule('economy',labels.mining,1,3,5),
   logistics:rule('economy',labels.logistics,2,1,5,'taxation'),
   irrigation:rule('economy',labels.irrigation,2,2,6,'farming'),
   sawmill:rule('economy',labels.sawmill,2,3,5,'mining'),
-  treasury:rule('economy',labels.treasury,3,1.5,6,'logistics','irrigation'),
+  treasury:rule('economy',labels.treasury,3,1.5,5,'logistics','irrigation'),
   metallurgy:rule('economy',labels.metallurgy,3,2.5,6,'irrigation','sawmill'),
   infantry_drill:rule('military',labels.infantry_drill,1,1,4),
   archery_mastery:rule('military',labels.archery_mastery,1,2,4),
@@ -25,12 +26,12 @@ const rules = {
   tactics:rule('military',labels.tactics,2,1.5,3,'infantry_drill','archery_mastery'),
   conscription:rule('military',labels.conscription,2,2.5,5,'archery_mastery','cavalry_charge'),
   conditioning:rule('military',labels.conditioning,3,2,3,'tactics','conscription'),
-  masonry:rule('defense',labels.masonry,1,1,5),
-  watchtower:rule('defense',labels.watchtower,1,2,5),
-  palisade:rule('defense',labels.palisade,1,3,5),
+  masonry:rule('defense',labels.masonry,1,1,4),
+  watchtower:rule('defense',labels.watchtower,1,2,4),
+  palisade:rule('defense',labels.palisade,1,3,4),
   fortification:rule('defense',labels.fortification,2,1.5,4,'masonry','watchtower'),
-  mantlet:rule('defense',labels.mantlet,2,2.5,5,'watchtower','palisade'),
-  stronghold:rule('defense',labels.stronghold,3,2,5,'fortification','mantlet'),
+  mantlet:rule('defense',labels.mantlet,2,2.5,4,'watchtower','palisade'),
+  stronghold:rule('defense',labels.stronghold,3,2,4,'fortification','mantlet'),
 }
 type Key = keyof typeof rules
 export type Levels = Map<string,number>
@@ -51,9 +52,11 @@ export async function levels(db:PoolClient,owner:Owner,lock=false):Promise<Level
 export function percent(tech:Levels,key:Key) {
   return (tech.get(key) ?? 0)*rules[key].percent
 }
-// Only the researched share of this nominal hourly base becomes spendable gold.
-export function hourlyTax(key:'taxation'|'treasury',level:number) {
-  return 1000*rules[key].percent*level/100
+function populationTax(population:number) {
+  return population*activeConfig.growth.taxGoldPerResident
+}
+export function hourlyTax(key:'taxation'|'treasury',level:number,population:number) {
+  return populationTax(population)*rules[key].percent*level/100
 }
 export function combatModifiers(tech:Levels,defender:boolean) {
   const guard = (key:Key)=>defender ? percent(tech,key) : 0
@@ -68,17 +71,20 @@ const researchCap = 5
 const prices:Cost[] = [{ resource:'gold',amount:75 },{ resource:'wood',amount:35 },{ resource:'stone',amount:21 },
   { resource:'iron',amount:15 },{ resource:'food',amount:30 }]
 
-export function nodes(tech:Levels,academy:number,active?:string):TechNode[] {
+export function nodes(tech:Levels,academy:number,active?:string,population=0):TechNode[] {
   return Array.from(definitions,([techKey,{name,tier,row,category,academy:required,requires,effect,percent}])=>{
     const level = tech.get(techKey) ?? 0
     const maxed = level>=researchCap
     const prerequisites = [{ label:seminary+' Lv.'+required,met:academy>=required },
       ...requires.map(([key,min])=>({ techKey:key,label:definitions.get(key)!.name+' Lv.'+min,met:(tech.get(key) ?? 0)>=min }))]
-    const factor = tier*(level+1)
-    return { techKey,name,category,tier,col:tier,row,level,maxLevel:researchCap,prerequisites,
+    const { baseSeconds,costRatio,timeRatio } = activeConfig.growth.research
+    const tax = techKey==='taxation' || techKey==='treasury'
+      ? { base:populationTax(population),current:hourlyTax(techKey,level,population),
+        increment:maxed ? 0 : hourlyTax(techKey,1,population) } : undefined
+    return { techKey,name,category,tier,col:tier,row,level,maxLevel:researchCap,prerequisites,tax,
       status:maxed ? 'maxed' : active===techKey ? 'researching' : prerequisites.every(p=>p.met) ? 'available' : 'locked',
       effectsDiff:maxed ? [] : [{ label:effect,from:level*percent,to:(level+1)*percent }],
-      costs:maxed ? [] : prices.map(({resource,amount})=>({ resource,amount:amount*factor })),
-      durationSeconds:maxed ? 0 : 90*factor,iconAssetId:'ui.icon.tech.'+techKey }
+      costs:maxed ? [] : prices.map(({resource,amount})=>({ resource,amount:Math.round(amount*tier*costRatio**level) })),
+      durationSeconds:maxed ? 0 : baseSeconds*tier*timeRatio**level,iconAssetId:'ui.icon.tech.'+techKey }
   })
 }

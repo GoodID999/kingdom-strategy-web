@@ -35,7 +35,7 @@ async function finish(db: PoolClient, owner: Owner, origin: string, job: Buildin
 // Player lock first. Lock the entire affected city set once, before any per-deadline work.
 // Internal request keys contain '/' which is outside the client request alphabet.
 export async function settleCityEvents(db: PoolClient, owner: Owner, player: Player, now: Date,
-  uuid: () => string, mode: 'view' | 'map' | 'catchUp' | { cityId: string }, acquire?: () => Promise<void>) {
+  uuid: () => string, mode: 'view' | 'map' | 'catchUp' | { cityId: string, kind?:string }, acquire?: () => Promise<void>) {
   const research = await lockQueue(db,owner,now)
   const builds = await activeBuilds(db, owner, now)
   const batches = (await trainingQueue(db, owner)).filter(b => Date.parse(b.finishesAt) <= now.getTime())
@@ -119,7 +119,10 @@ export async function settleCityEvents(db: PoolClient, owner: Owner, player: Pla
     await append(null,at,result.reasonCode,'research-complete/'+result.queueId,result)
   }
   for (const item of due.slice(index)) await segment(item.cityId, item.at, item)
-  const income = await collect(now)
+  // Construction reserves residents immediately. Flush even fractions of a coin
+  // before a reservation or cancellation changes the taxable population.
+  const populationChange = action && ['construct','upgrade','cancel'].includes(mode.kind ?? '')
+  const income = await collect(now,populationChange)
   // Explicit catch-up posts its own last segment using the caller's request key.
   if (mode !== 'catchUp') for (const id of locked) await segment(id, now)
   return due.length > 0 || !!research || income

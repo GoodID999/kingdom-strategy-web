@@ -9,7 +9,7 @@ import { createUuidV7 } from '../../uuid.ts'
 import { publicCity } from '../city/plaza.ts'
 import { wallets } from '../shop/catalog.ts'
 import { market, MarketError, quote } from './config.ts'
-import type { Intent } from './contract.ts'
+import { leavesUntaxedTail, minimumFill, type Intent } from './contract.ts'
 import { deadlines, refund, settleArrivedCaravans, type LockedOrder } from './deadlines.ts'
 import { lockPlayers, lockStock, post, type Actor, type Party, type Tx } from './ledger.ts'
 import { counts, readMarket, type Query } from './overview.ts'
@@ -25,14 +25,18 @@ async function list(tx:Tx, self:Party, input:Extract<Intent,{ action:'list' }>, 
   const { worldId,playerId,player } = self
   const { resourceType,quantity,unitPrice } = input
   const city = await publicCity(db,worldId,uuid)
-  quote(resourceType,quantity,unitPrice,city.cityTaxRatePct,city.listingFeeRatePct)
+  const { listingFee } = quote(resourceType,quantity,unitPrice,city.cityTaxRatePct,city.listingFeeRatePct)
+  if (quantity<minimumFill(unitPrice)) throw new MarketError('MINIMUM_TRADE')
   const asset = (await lockStock(tx,self))[resourceType]
   if ((await counts(tx,self,city.cityId)).listingSlotUsed>=market.listingSlotMax) throw new MarketError('LISTING_SLOT_FULL')
   if (asset.amount<quantity) throw new MarketError('INSUFFICIENT_RESOURCE')
+  const wallet = await wallets(db,self,true)
+  if (wallet.amounts.gold<listingFee) throw new MarketError('INSUFFICIENT_GOLD')
   const orderId = uuid()
   const expiresAtMs = +now+market.lifetimeMs
-  const detail = { orderId,resourceType,quantity,unitPrice,expiresAtMs,listingFeeRatePct:city.listingFeeRatePct }
-  const receiptId = await post(tx,self,'MARKET_LISTED',orderId,asset.id,-quantity,detail,hash)
+  const detail = { orderId,resourceType,quantity,unitPrice,expiresAtMs,listingFee,listingFeeRatePct:city.listingFeeRatePct }
+  const receiptId = await post(tx,self,'MARKET_LISTED',orderId,asset.id,-quantity,detail,hash,
+    listingFee ? [{assetId:wallet.gold,delta:-listingFee}] : [])
   await db.query(`INSERT INTO market_orders(order_id,world_id,origin_world_id,city_id,seller_player_id,
     seller_name_snapshot,seller_guild_name_snapshot,resource_type,initial_qty,remaining_qty,unit_price,
     listing_fee_rate_pct,status,created_at,expires_at,updated_at)
@@ -54,13 +58,17 @@ async function buy(tx:Tx, self:Party, parties:Map<string,Party>, order:LockedOrd
   const city = await publicCity(db,worldId,uuid,order.city_id)
   const unitPrice = Number(order.unit_price)
   if (unitPrice!==expectedUnitPrice || city.cityTaxRatePct!==expectedTaxRatePct) throw new MarketError('MARKET_ORDER_EXPIRED')
-  // Preserve the original buy path when no research or accrued taxes need settlement.
+  if (quantity<minimumFill(unitPrice,Number(order.remaining_qty)) ||
+      leavesUntaxedTail(unitPrice,remainingQty,city.cityTaxRatePct)) throw new MarketError('MINIMUM_TRADE')
   const current = await lockQueue(db,self,now) ? undefined : await levels(db,self)
+  // Lock all cities of both parties in one order before any per-owner catch-up.
+  await db.query(`SELECT city_id FROM cities WHERE world_id=$1 AND player_id=ANY($2::uuid[])
+    ORDER BY city_id FOR UPDATE`,[worldId,[...parties.keys()]])
   const settle = !current || percent(current,'taxation')>0 || percent(current,'treasury')>0
   for (const party of parties.values()) await lockStock(tx,party,party===self && settle)
   await settleArrivedCaravans(tx,self)
   if ((await counts(tx,self,city.cityId)).inTransitCount>=market.caravanMax) throw new MarketError('NO_AVAILABLE_CARAVAN')
-  const cost = quote(resourceType,quantity,unitPrice,city.cityTaxRatePct,fee)
+  const cost = quote(resourceType,quantity,unitPrice,city.cityTaxRatePct,0)
   const funds = new Map<string,Awaited<ReturnType<typeof wallets>>>()
   for (const party of parties.values()) funds.set(party.playerId,await wallets(db,party,true))
   const payer = funds.get(playerId)!

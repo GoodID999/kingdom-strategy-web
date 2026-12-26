@@ -15,7 +15,7 @@ import { createHudClock } from '../apps/client/src/hud-clock.ts'
 it('checks the immutable delivery, queries only the registered version and matches all eight scene slots', () => {
   const config = configFor(activeConfig.configVersion)
   expect(config.rules.configProfile).toBe('release')
-  expect(config.configVersion).toBe('p4-release-8f52778d4ed2ed4e')
+  expect(config.configVersion).toBe('p4-release-9de92cd902be212c')
   for (const type of ['house','town-hall'] as const) expect(config.building(type, 30).level).toBe(30)
   expect(config.rules.opening.resources).toEqual({ wood: 620, stone: 500, iron: 380, food: 720 })
   expect(config.rules.opening.gold).toBe(9000)

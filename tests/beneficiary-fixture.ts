@@ -14,6 +14,7 @@ export async function conquer() {
   [worldId,uuid(),right,bottom,activeConfig.configVersion,clock.now()])
   const a = await start(worldId)
   const branch = await addCity(a)
+  await pool.query('UPDATE cities SET march_bonus=2 WHERE city_id=$1',[a.cityId])
   const { rows } = await pool.query<{ target_id: string }>(
     "SELECT target_id FROM fields WHERE world_id=$1 AND kind='resource' ORDER BY target_id", [worldId])
   expect(rows).toHaveLength(4)

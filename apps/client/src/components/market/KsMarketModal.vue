@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, shallowReactive, watch } from 'vue'
-import type { Intent, Order, Resource, Sort } from '../../../../server/src/modules/market/contract'
+import { leavesUntaxedTail, listingFee, minimumFill, saleAmounts, type Intent, type Order, type Resource, type Sort } from '../../../../server/src/modules/market/contract'
 import { GameError, type MarketApi } from '../../api/game-client'
 import { formatCompactNumber as amount, truncateDisplayName as short } from '../../display-format'
+import { interpolate } from '../../i18n/interpolate'
 import { marketCopy as t, shopCopy as shop, zhTW as z } from '../../i18n/zh-TW'
 import { duration, useMarketFeed, type HudUpdate } from '../../stores/market'
 import KsTabs from '../ui/KsTabs.vue'
@@ -21,7 +22,7 @@ const sort = ref<Sort>('price_asc')
 const selected = ref('')
 const selling = ref<Resource>('wood')
 const quantity = ref(1)
-const toSell = ref(1)
+const toSell = ref(0)
 const price = ref(0)
 const pending = shallowReactive<Partial<Record<Tab,Pending>>>({})
 const current = computed(()=>pending[tab.value])
@@ -39,10 +40,11 @@ const stock = computed(()=>view.value?.stock[selling.value] ?? 0)
 const band = computed(()=>view.value?.prices[selling.value])
 const subtotal = computed(()=>BigInt(order.value?.unitPrice ?? 0)*BigInt(quantity.value))
 const cost = computed(()=>BigInt(price.value)*BigInt(toSell.value))
-const charge = (sum:bigint,rate=0)=>(sum*BigInt(rate)+99n)/100n
-const tax = computed(()=>charge(subtotal.value,view.value?.cityTaxRatePct))
-const fee = computed(()=>charge(cost.value,view.value?.listingFeeRatePct))
-const pay = computed(()=>subtotal.value+tax.value)
+const minimum = computed(()=>order.value ? minimumFill(order.value.unitPrice,order.value.remainingQty) : 1)
+const tax = computed(()=>saleAmounts(subtotal.value,view.value?.cityTaxRatePct ?? 0).tax)
+const proceeds = computed(()=>saleAmounts(cost.value,view.value?.cityTaxRatePct ?? 0).net)
+const fee = computed(()=>listingFee(cost.value,view.value?.listingFeeRatePct ?? 0))
+const pay = subtotal
 const low = computed(()=>pay.value>BigInt(view.value?.gold ?? 0) || blocked.value==='INSUFFICIENT_GOLD')
 const busy = computed(()=>!view.value?.caravanAvailable || ['NO_AVAILABLE_CARAVAN','CARAVAN_BUSY'].includes(blocked.value))
 const full = computed(()=>view.value && view.value.listingSlotUsed>=view.value.listingSlotMax || blocked.value==='LISTING_SLOT_FULL')
@@ -50,12 +52,16 @@ const shortage = computed(()=>stock.value<toSell.value || !toSell.value || block
 const disabled = computed(()=>{
   if (tab.value==='buy' && order.value) {
     if (order.value.isMine) return t.own
+    if (quantity.value<minimum.value) return t.minimum
+    if (leavesUntaxedTail(order.value.unitPrice,order.value.remainingQty-quantity.value,view.value?.cityTaxRatePct ?? 0)) return t.sweep
     if (low.value) return shop.gold
     if (busy.value) return t.noCaravan
   }
   if (tab.value==='list') {
     if (full.value) return t.full
     if (shortage.value) return t.shortage
+    if (toSell.value<minimumFill(price.value)) return t.minimum
+    if (fee.value>BigInt(view.value?.gold ?? 0) || blocked.value==='INSUFFICIENT_GOLD') return shop.gold
   }
   return ''
 })
@@ -67,7 +73,7 @@ function choose(resource:Resource) {
   if (!view.value || pending.list) return
   selling.value = resource
   price.value = view.value.prices[resource].base
-  toSell.value = Math.min(1,stock.value)
+  toSell.value = Math.min(minimumFill(price.value),stock.value)
 }
 watch(view,data=>{
   if (!data) return
@@ -87,7 +93,7 @@ function browse(resource?:Resource,flip=false) {
 function select(row:Order) {
   if (pending.buy) return
   selected.value = selected.value===row.orderId ? '' : row.orderId
-  quantity.value = 1
+  quantity.value = minimumFill(row.unitPrice,row.remainingQty)
 }
 function create(row?:Order) {
   if (current.value || !view.value || !band.value || disabled.value || invalid.value) return
@@ -124,7 +130,7 @@ async function send(job:Pending) {
   await load()
   if (closed()) return
   delete pending[action]
-  if (action==='list') toSell.value=Math.min(1,stock.value)
+  if (action==='list') toSell.value=Math.min(minimumFill(price.value),stock.value)
   message.value=t.success[action]
 }
 function dismiss() {
@@ -218,8 +224,8 @@ function dismiss() {
                   <div>{{ t.seller }}<b class="ks-ellipsis">{{ short(order.sellerName) }}</b></div>
                   <div>{{ t.guild }}<b><MarketIcon v-if="order.sellerGuildName" name="guild" /><span class="ks-ellipsis">{{ short(order.sellerGuildName ?? '—') }}</span></b></div>
                 </div>
-                <section><h3>{{ t.quantity }}<span>{{ t.limit }} {{ amount(order.remainingQty) }}</span></h3>
-                  <MarketCounter v-model="quantity" :label="t.quantity" :max="order.remainingQty" :locked="!!current || order.isMine" />
+                <section><h3>{{ t.minimum }} · {{ t.tail }}<span>{{ t.limit }} {{ amount(order.remainingQty) }}</span></h3>
+                  <MarketCounter v-model="quantity" :label="t.quantity" :min="minimum" :max="order.remainingQty" :locked="!!current || order.isMine || minimum===order.remainingQty" />
                 </section>
                 <div class="estimate">
                   <div>{{ t.gain }}<b class="gain"><MarketIcon :name="order.resourceType" />+{{ amount(quantity) }}</b></div>
@@ -230,7 +236,7 @@ function dismiss() {
                 </div>
               </template>
               <template v-else-if="band">
-                <h3>{{ t.options }}</h3>
+                <h3>{{ t.options }}<span>{{ t.minimum }} · {{ t.tail }}</span></h3>
                 <div class="headline">
                   <i><MarketIcon :name="selling" /></i>
                   <strong>{{ z.resources[selling] }}<small :class="{ red:shortage }">{{ t.stock }}&ensp;{{ amount(stock) }}</small></strong>
@@ -240,14 +246,14 @@ function dismiss() {
                   <section><h3>{{ t.sell }}<span>{{ t.max }} {{ amount(stock) }}</span></h3>
                     <MarketCounter v-model="toSell" :label="t.sell" :max="stock" :locked="!!current" />
                   </section>
-                  <section><h3>{{ t.price }}</h3>
+                  <section><h3>{{ t.price }}<span>{{ interpolate(t.band,{min:band.min,max:band.max}) }}</span></h3>
                     <MarketCounter v-model="price" price :label="t.price" :min="band.min" :max="band.max" :locked="!!current" />
                   </section>
                 </div>
                 <div class="estimate">
                   <div>{{ t.deduct }}<b :class="{red:shortage}"><MarketIcon :name="selling" />{{ amount(stock) }}<template v-if="!shortage"> → {{ amount(stock-toSell) }}</template></b></div>
-                  <div v-if="fee">{{ t.fee }}<b><MarketIcon name="gold" />{{ amount(fee) }}</b></div>
-                  <div class="total">{{ t.net }}<b class="gain"><MarketIcon name="gold" />+{{ amount(cost-fee) }}</b></div>
+                  <div v-if="fee">{{ t.nonRefundable }}<b><MarketIcon name="gold" />{{ amount(fee) }}</b></div>
+                  <div class="total">{{ t.net }}（{{ t.tax }} {{ view.cityTaxRatePct }}%）<b class="gain"><MarketIcon name="gold" />+{{ amount(proceeds) }}</b></div>
                   <div>{{ t.slots }}<b :class="{red:full}">{{ view.listingSlotUsed }}/{{ view.listingSlotMax }}<template v-if="!full"> → {{ view.listingSlotUsed+1 }}/{{ view.listingSlotMax }}</template></b></div>
                 </div>
               </template>

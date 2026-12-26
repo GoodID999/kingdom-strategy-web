@@ -3,8 +3,8 @@ import { families, skill, type Rules } from './schema.ts'
 
 // Bind only the verified base. The base hash excludes the independently versioned extension.
 export function growthForRelease(version: string) {
-  if (version !== 'p4-release-8f52778d4ed2ed4e') return
-  const sha256 = '4587cc7a4558bb53b338fc7e597fcdc76a10dc6a916a94256506c6aa79691b3b'
+  if (version !== 'p4-release-9de92cd902be212c') return
+  const sha256 = 'c11edf45f6ac7df3c73d30a7185bc2c20c3e7b728793b242df0dec5057310bce'
   return { version:'p5a-' + sha256.slice(0,16), sha256 }
 }
 
@@ -22,6 +22,15 @@ const quest = z.strictObject({
   reward: z.strictObject({ gold: amount.positive(), renown: amount.positive(), equipment: z.array(key), books: z.array(key) }),
 })
 const schema = z.strictObject({
+  combat: z.strictObject({
+    capPercent: z.int().min(60).max(80),
+    gearSteps: z.array(z.number().min(1.5).max(3)).nonempty()
+      .refine(steps=>steps.every((n,i)=>!i || n<=steps[i-1]!)),
+    pvpVariancePercent: z.literal(12),
+  }),
+  taxGoldPerResident: z.int().positive().multipleOf(20),
+  research: z.strictObject({ costRatio:z.number().min(2.2).max(2.5), timeRatio:z.number().min(2.5).max(3),
+    baseSeconds:z.union([z.literal(90),z.literal(120)]) }),
   tutorialSteps: z.array(z.enum(['tutorial.city','tutorial.army','tutorial.fields'])).nonempty(),
   sideQuests: z.array(quest).min(4), dailyQuests: z.array(quest).min(4),
   heroEquipments: z.array(equipment).length(8),

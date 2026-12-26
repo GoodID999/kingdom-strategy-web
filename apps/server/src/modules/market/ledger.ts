@@ -53,12 +53,12 @@ export async function lockStock(tx:Tx, party:Party, settle=true) {
 }
 
 export async function post(tx:Tx, party:Party, reasonCode:string, id:string, assetId:string,
-  delta:number, detail:object, hash=digest(detail)) {
+  delta:number, detail:object, hash=digest(detail), extra:{assetId:string,delta:number}[]=[]) {
   const { db,uuid,now } = tx
   const { worldId,playerId,player } = party
   const requestId = 'market/'+reasonCode+'/'+id
   const request = { worldId,playerId,requestId,expectedRevision:player.revision }
-  const { lines,cityIds,debtPayments } = await prepareLines(db,request,delta ? [{ assetId,delta }] : [],uuid,now)
+  const { lines,cityIds,debtPayments } = await prepareLines(db,request,[{ assetId,delta },...extra],uuid,now)
   if (lines.some(line=>!Number.isSafeInteger(Number(line.balanceAfter)))) throw new MarketError('INVALID_REQUEST')
   const event = { eventId:uuid(),requestId,reasonCode,configVersion:player.config_version,
     committedRevision:++player.revision,occurredAt:now.toISOString(),lines,debtPayments,detail }

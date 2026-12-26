@@ -2,6 +2,7 @@ import { details } from './i18n/zh-TW.ts'
 import type { PoolClient } from 'pg'
 import type { GameClock } from '@kingdom/shared'
 import manifest from '@kingdom/shared/asset-manifest.json' with { type: 'json' }
+import { maxMarchBonus } from '../../march-target.ts'
 import { activeConfig } from '../../balance.ts'
 import type { PlayerRequest } from '../../database.ts'
 import { digest } from '../../request-lock.ts'
@@ -49,18 +50,19 @@ export async function shopTime(db: PoolClient, clock: GameClock) {
 
 export const orderMs = 72 * 3600000
 export const maxConstructionMs = 10 * orderMs
-export async function offers(db: PoolClient, owner: Owner, zone: string, now: Date, sku?: string) {
+export async function offers(db: PoolClient, owner: Owner, zone: string, now: Date, sku?: string, cityId?:string) {
   type Row = Omit<ShopItem,'rewards'|'remaining'|'isSoldOut'> & {
     grants: ShopReceipt['grantedItems'], reset: Date | null, bonus: number, until: Date | null
   }
   const { rows } = await db.query<Row>(`
     WITH local_time AS (SELECT $3::timestamptz AT TIME ZONE $4 AS t),
     active AS (
-      SELECT s.*,CASE limit_type
+      SELECT s.*,CASE WHEN sku_id='march' THEN 'permanent:'||coalesce($6::uuid,
+        (SELECT main_city_id FROM players WHERE world_id=$1 AND player_id=$2)) ELSE CASE limit_type
         WHEN 'daily' THEN 'daily:'||to_char(t,'YYYY-MM-DD')
         WHEN 'weekly' THEN 'weekly:'||to_char(t,'IYYY-"W"IW')
         WHEN 'limited' THEN 'limited:'||sku_id||':'||coalesce(extract(epoch FROM starts_at)::text,'open')
-        ELSE limit_type END AS cycle_key,
+        ELSE limit_type END END AS cycle_key,
         least(ends_at,CASE limit_type
           WHEN 'daily' THEN (date_trunc('day',t)+interval '1 day') AT TIME ZONE $4
           WHEN 'weekly' THEN (date_trunc('week',t)+interval '7 days') AT TIME ZONE $4 END) AS reset
@@ -73,17 +75,19 @@ export async function offers(db: PoolClient, owner: Owner, zone: string, now: Da
       limit_type AS "limitType",limit_max AS "limitMax",max_per_purchase AS "maxPerPurchase",s.revision,
       rewards_jsonb AS grants,s.cycle_key AS "cycleKey",reset,coalesce(l.purchased_count,0)::float8 AS "purchasedCount",
       c.march_bonus AS bonus,c.construction_until AS until
-    FROM active s JOIN players p ON p.world_id=$1 AND p.player_id=$2 JOIN cities c ON c.city_id=p.main_city_id
+    FROM active s JOIN players p ON p.world_id=$1 AND p.player_id=$2 JOIN cities c
+      ON c.world_id=p.world_id AND c.player_id=p.player_id
+      AND c.city_id=CASE WHEN s.sku_id='march' THEN coalesce($6::uuid,p.main_city_id) ELSE p.main_city_id END
     LEFT JOIN shop_purchase_limits l ON l.world_id=p.world_id AND l.player_id=p.player_id
       AND l.sku_id=s.sku_id AND l.cycle_key=s.cycle_key ORDER BY s.category,s.sort_order,s.sku_id`,
-  [owner.worldId,owner.playerId,now,zone,sku])
+  [owner.worldId,owner.playerId,now,zone,sku,cityId])
   return rows.map(({ grants,reset,bonus,until,...row }): ShopItem => {
     if (!icons.has(row.iconAssetId)) throw new Error('Unknown shop icon')
     const rewards = describe(grants)
     let remaining = row.limitMax === null ? null : Math.max(0,row.limitMax-row.purchasedCount)
     for (const { itemId,quantity } of rewards) {
       const timeLeft = maxConstructionMs-Math.max(0,Number(until)-Number(now))
-      const capacity = itemId==='marchExpansion' ? 1-bonus :
+      const capacity = itemId==='marchExpansion' ? maxMarchBonus-bonus :
         itemId==='constructionOrder' ? Math.floor(timeLeft/orderMs) : null
       if (capacity!==null) remaining = Math.min(remaining ?? Infinity,Math.floor(capacity/quantity))
     }
@@ -91,9 +95,9 @@ export async function offers(db: PoolClient, owner: Owner, zone: string, now: Da
   })
 }
 
-export async function catalog(db: PoolClient, owner: Owner, zone: string, clock: GameClock): Promise<Catalog> {
+export async function catalog(db: PoolClient, owner: Owner, zone: string, clock: GameClock, cityId?:string): Promise<Catalog> {
   const now = await shopTime(db,clock)
-  const items = await offers(db,owner,zone,now)
+  const items = await offers(db,owner,zone,now,undefined,cityId)
   const catalogRevision = digest(items.map(i => [i.skuId,i.revision]))
   return { serverTimeMs: now.getTime(), catalogRevision, wallets:(await wallets(db,owner)).amounts, items }
 }

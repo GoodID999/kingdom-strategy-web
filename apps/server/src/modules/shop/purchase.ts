@@ -6,6 +6,7 @@ import { configFor } from '../../balance.ts'
 import { settleCityEvents } from '../../building-settlement.ts'
 import type { openConnections } from '../../connections.ts'
 import { inTransaction, type PlayerRequest } from '../../database.ts'
+import { maxMarchBonus } from '../../march-target.ts'
 import { grantItems } from '../../growth.ts'
 import { lockSession, StaleRevision } from '../../identity.ts'
 import { digest, saveReceipt } from '../../request-lock.ts'
@@ -20,11 +21,11 @@ type Viewer = Pick<PlayerRequest,'worldId'|'playerId'|'sessionId'>
 export class ShopError extends Error {}
 
 async function deliver(db: PoolClient, owner: Viewer, origin: string, now: Date,
-  grants: ShopReceipt['grantedItems'], uuid: () => string) {
+  grants: ShopReceipt['grantedItems'], uuid: () => string, target:string) {
   const { rows: [city] } = await db.query<{ city_id: string, construction_until: Date | null, march_bonus: number }>(
     `SELECT c.city_id,construction_until,march_bonus FROM cities c JOIN players p USING(world_id,player_id)
-      WHERE p.world_id=$1 AND p.player_id=$2 AND c.city_id=p.main_city_id FOR UPDATE OF c`,
-    [owner.worldId,owner.playerId])
+      WHERE p.world_id=$1 AND p.player_id=$2 AND c.city_id=$3 FOR UPDATE OF c`,
+    [owner.worldId,owner.playerId,target])
   if (!city) throw new Error('City ownership mismatch')
   const items: Parameters<typeof grantItems>[3] = []
   const changes: { assetId:string, delta:number }[] = []
@@ -46,8 +47,15 @@ async function deliver(db: PoolClient, owner: Viewer, origin: string, now: Date,
       expanded = true
       continue
     }
+    if (itemId==='peaceShield') {
+      const cooldown = await db.query(`SELECT 1 FROM assets WHERE world_id=$1 AND player_id=$2 AND bucket='item'
+        AND asset_key='peaceShield' AND created_at>$3 LIMIT 1`,[owner.worldId,owner.playerId,new Date(+now-86400000)])
+      if (quantity!==1 || cooldown.rowCount) throw new ShopError('PURCHASE_LIMIT_REACHED')
+      items.push({ ...grant,expiresAt:new Date(+now+8*3600000) })
+      continue
+    }
     if (itemId==='marchExpansion') {
-      if (city.march_bonus+quantity>1) throw new ShopError('PURCHASE_LIMIT_REACHED')
+      if (city.march_bonus+quantity>maxMarchBonus) throw new ShopError('PURCHASE_LIMIT_REACHED')
       city.march_bonus += quantity
       expanded = true
     }
@@ -71,14 +79,14 @@ export function createShop(game: Game, clock: GameClock) {
     if (!actor) throw new Error('Invalid session')
     return actor
   }
-  async function list(sessionId: string) {
+  async function list(sessionId: string, cityId?:string) {
     const actor = await viewer(sessionId)
     return inTransaction(pool,async db => {
       const player = await lockSession(db,actor,clock)
-      return { revision:player.revision, body:await catalog(db,actor,player.world_timezone,clock) }
+      return { revision:player.revision, body:await catalog(db,actor,player.world_timezone,clock,cityId) }
     })
   }
-  async function purchase(sessionId: string, key: string, intent: Purchase, expectedRevision?: number) {
+  async function purchase(sessionId: string, key: string, intent: Purchase, expectedRevision: number) {
     const actor = await viewer(sessionId)
     const { worldId,playerId } = actor
     const { skuId,quantity,expectedUnitPrice,expectedCurrency,expectedCycleKey } = intent
@@ -115,7 +123,8 @@ export function createShop(game: Game, clock: GameClock) {
           if (prior.status!=='completed') throw new ShopError('IDEMPOTENT_UNKNOWN')
           return { revision:player.revision,body:prior.response_jsonb }
         }
-        const [item] = await offers(db,actor,player.world_timezone,now,skuId)
+        const target = skuId==='march' ? /^permanent:([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/.exec(expectedCycleKey)?.[1] : undefined
+        const [item] = await offers(db,actor,player.world_timezone,now,skuId,target)
         if (!item || item.cycleKey!==expectedCycleKey) throw new ShopError('RESET_CYCLE_EXPIRED')
         if (item.currency!==expectedCurrency || item.unitPrice!==expectedUnitPrice) throw new ShopError('CATALOG_PRICE_CHANGED')
         if (quantity>item.maxPerPurchase) throw new ShopError('INVALID_QUANTITY')
@@ -130,7 +139,7 @@ export function createShop(game: Game, clock: GameClock) {
             (item.remaining!==null && quantity>item.remaining)) throw new ShopError('PURCHASE_LIMIT_REACHED')
         const totalCost = item.unitPrice*quantity
         if (!Number.isSafeInteger(totalCost)) throw new ShopError('INVALID_QUANTITY')
-        if (expectedRevision!==undefined && player.revision!==expectedRevision) throw new StaleRevision(player.revision)
+        if (player.revision!==expectedRevision) throw new StaleRevision(player.revision)
         const request = { ...actor,requestId:'shop/'+digest(key),expectedRevision:player.revision }
         const config = configFor(player.config_version)
         if (context) {
@@ -139,9 +148,9 @@ export function createShop(game: Game, clock: GameClock) {
             if (player.expires_at<=clock.now()) throw new Error('Invalid session')
           })
         }
-        const { rows:[capital] } = await db.query('SELECT main_city_id FROM players WHERE world_id=$1 AND player_id=$2',
-          [worldId,playerId])
-        await settleCityEvents(db,actor,player,now,uuid,{ cityId:capital.main_city_id })
+        const cityId = target ?? (await db.query('SELECT main_city_id FROM players WHERE world_id=$1 AND player_id=$2',
+          [worldId,playerId])).rows[0].main_city_id
+        await settleCityEvents(db,actor,player,now,uuid,{ cityId })
         const wallet = await wallets(db,actor,true)
         if (wallet.amounts[currency]<totalCost) throw new ShopError(currency==='gold'?'INSUFFICIENT_GOLD':'INSUFFICIENT_GEM')
         const grantedItems = item.rewards.map(r => {
@@ -149,7 +158,7 @@ export function createShop(game: Game, clock: GameClock) {
           if (!Number.isSafeInteger(amount) || (r.itemId.startsWith('gear.') && amount>100)) throw new ShopError('INVALID_QUANTITY')
           return { itemId:r.itemId,quantity:amount }
         })
-        const { city,expanded,changes } = await deliver(db,actor,origin,now,grantedItems,uuid)
+        const { city,expanded,changes } = await deliver(db,actor,origin,now,grantedItems,uuid,cityId)
         const { cityIds,lines,debtPayments } = await prepareLines(db,actor,
           [{ assetId:wallet[currency],delta:-totalCost },...changes],uuid,now)
         if (expanded && !cityIds.length) cityIds.push(city.city_id)

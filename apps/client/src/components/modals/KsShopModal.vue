@@ -10,10 +10,10 @@ import ShopArt from './ShopArt.vue'
 import ShopCurrency from './ShopCurrency.vue'
 import ShopDrawer from './ShopDrawer.vue'
 
-const props = defineProps<{ api?:ShopApi, wallet:{ gold:number,gem:number } }>()
+const props = defineProps<{ api?:ShopApi, cityId?:string, wallet:{ gold:number,gem:number } }>()
 const emit = defineEmits<{ close:[], purchased:[state:Awaited<ReturnType<ShopApi['sync']>>],error:[error:unknown] }>()
 const { catalog,failed,category,selected,slots,items,active,now,load,purchase } =
-  useShop(props.api,state=>emit('purchased',state),error=>emit('error',error))
+  useShop(props.api,state=>emit('purchased',state),error=>emit('error',error),props.cityId)
 const wallets = computed(()=>catalog.value?.wallets ?? props.wallet)
 const categories: Category[] = ['gold_shop','gem_bundles','healing_expansion']
 const track = useTemplateRef<HTMLElement>('track')

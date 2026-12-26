@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { market,quote } from '../apps/server/src/modules/market/config.ts'
 import { createApp } from '../apps/server/src/app.ts'
 import { openConnections } from '../apps/server/src/connections.ts'
 import { digest } from '../apps/server/src/request-lock.ts'
@@ -7,8 +8,8 @@ import { clock, pool, redis, testDatabase, uuid } from './database-fixture.ts'
 import { app, start } from './city-fixture.ts'
 
 type Guest = Awaited<ReturnType<typeof start>>
-const wood = { resourceType:'wood',quantity:100,unitPrice:3 }
-const bid = { quantity:11,expectedUnitPrice:3,expectedTaxRatePct:5 }
+const wood = { resourceType:'wood',quantity:200,unitPrice:3 }
+const bid = { quantity:40,expectedUnitPrice:3,expectedTaxRatePct:5 }
 const path = (id:string)=>'market/orders/'+id
 const auth = (f:Guest)=>({ authorization:'Bearer '+f.sessionId })
 async function send(f:Guest, rev:number, fields:object, route='market/orders', key=uuid(), api=app) {
@@ -44,11 +45,12 @@ it('recovers a committed purchase and listing without either enqueue or a player
     expect(await events()).toEqual([])
     clock.advance(86400000)
     await Promise.all([jobs.wake(),jobs.wake()])
-    const expected = [{reason_code:'MARKET_DELIVERED',qty:11},{reason_code:'MARKET_EXPIRED',qty:89}]
+    const expected = [{reason_code:'MARKET_DELIVERED',qty:40},{reason_code:'MARKET_EXPIRED',qty:160}]
     await expect.poll(events,{timeout:8000}).toEqual(expected)
     await jobs.wake()
     await jobs.worker.close()
     expect(await events()).toEqual(expected)
+    expect(await gold(seller)).toBe(9000-12+114)
   } finally {
     await jobs.worker.close()
     await jobs.queue.obliterate({force:true})
@@ -86,21 +88,22 @@ it('escrows real stock after catch-up, snapshots names, filters and sorts, limit
     [seller.worldId,seller.playerId])
   clock.advance(3600000)
   let rev = 1
-  for (const unitPrice of [30,6,2,4,3]) {
-    const r = await send(seller,rev,{ ...wood,quantity:unitPrice===30 ? 630 : 10,unitPrice })
+  for (const unitPrice of [6,5,2,4,3]) {
+    const r = await send(seller,rev,{ ...wood,quantity:unitPrice===6 ? 630 : 50,unitPrice })
     expect(r.httpStatus).toBe(200)
     rev = r.revision
   }
-  expect((await seller.stock()).wood).toBe(860-670)
+  expect((await seller.stock()).wood).toBe(860-830)
   expect((await send(seller,rev,wood)).code).toBe('LISTING_SLOT_FULL')
   const overview = await get(seller,'market/overview?resourceType=stone')
   expect(overview.orders).toEqual([])
   expect(overview.myOrders).toHaveLength(5)
   await pool.query('UPDATE guilds SET display_name=$1 WHERE world_id=$2',['changed',seller.worldId])
   const { orders } = await get(buyer,'market/overview?sort=price_desc')
-  expect(orders.map((o:typeof wood)=>o.unitPrice)).toEqual([30,6,4,3,2])
+  expect(orders.map((o:typeof wood)=>o.unitPrice)).toEqual([6,5,4,3,2])
   expect(orders[0].sellerGuildName).toBe('guild')
-  const r = await send(buyer,(await get(buyer)).revision,{ ...bid,quantity:630,expectedUnitPrice:30 },path(orders[0].orderId)+'/buy')
+  await buyer.grant((await get(buyer)).revision,'gold',-6000)
+  const r = await send(buyer,(await get(buyer)).revision,{ ...bid,quantity:630,expectedUnitPrice:6 },path(orders[0].orderId)+'/buy')
   expect(r.code).toBe('INSUFFICIENT_GOLD')
 })
 
@@ -110,8 +113,8 @@ it('16 same-key HTTP buys replay one receipt and one exact double entry, rejecti
   const results = await Promise.all(Array.from({length:16},()=>send(buyer,1,bid,buy,key)))
   expect(results.map(r=>r.httpStatus)).toEqual(Array(16).fill(200))
   expect(new Set(results.map(r=>r.receiptId)).size).toBe(1)
-  expect(results[0]).toMatchObject({subtotal:33,tax:2,totalPay:35,sellerFee:2,sellerNet:31,remainingQty:89})
-  expect([await gold(buyer),await gold(seller)]).toEqual([8965,9031])
+  expect(results[0]).toMatchObject({subtotal:120,tax:6,totalPay:120,listingFee:0,sellerNet:114,remainingQty:160})
+  expect([await gold(buyer),await gold(seller)]).toEqual([8880,9102])
   expect((await get(buyer)).caravans).toHaveLength(1)
   expect((await send(buyer,1,{...bid,quantity:1},buy,key)).code).toBe('REQUEST_MISMATCH')
   expect((await send(buyer,2,bid,buy,key)).code).toBe('REQUEST_MISMATCH')
@@ -128,18 +131,18 @@ it('16 same-key HTTP buys replay one receipt and one exact double entry, rejecti
   try {
     expect(await send(buyer,2,bid,buy,busy)).toMatchObject({httpStatus:409,code:'IDEMPOTENT_UNKNOWN'})
     expect(await redis.get(lease)).toBe('held')
-    expect(await gold(buyer)).toBe(8965)
+    expect(await gold(buyer)).toBe(8880)
   } finally {
     await redis.del(lease)
   }
-  expect((await send(seller,3,{},cancel)).quantity).toBe(89)
+  expect((await send(seller,3,{},cancel)).quantity).toBe(160)
   expect((await send(seller,4,{},cancel)).code).toBe('MARKET_ORDER_EXPIRED')
-  expect((await seller.stock()).wood).toBe(609)
+  expect((await seller.stock()).wood).toBe(580)
   const { rows } = await pool.query(`SELECT reason_code,signed_delta::int AS delta FROM domain_events e
     JOIN asset_ledger USING(event_id) JOIN outbox USING(event_id) JOIN operation_receipts USING(event_id)
-    WHERE e.world_id=$1 AND reason_code LIKE 'MARKET_%' ORDER BY reason_code`,[seller.worldId])
-  expect(rows.map(r=>[r.reason_code,r.delta])).toEqual([['MARKET_CANCELLED',89],['MARKET_LISTED',-100],
-    ['MARKET_PURCHASE',-35],['MARKET_SALE',31]])
+    WHERE e.world_id=$1 AND reason_code LIKE 'MARKET_%' ORDER BY reason_code,signed_delta`,[seller.worldId])
+  expect(rows.map(r=>[r.reason_code,r.delta])).toEqual([['MARKET_CANCELLED',160],['MARKET_LISTED',-200],
+    ['MARKET_LISTED',-12],['MARKET_PURCHASE',-120],['MARKET_SALE',114]])
   await expect(pool.query('UPDATE market_action_idempotency SET http_status=200 WHERE idempotency_key=$1',[key]))
     .rejects.toMatchObject({ code:'55000' })
 },20000)
@@ -148,14 +151,14 @@ it('12 distinct buyers race for eight fills without oversell, negative balances,
   const seller = await start()
   const buyers:Guest[] = []
   for (let i=0;i<12;i++) buyers.push(await start(seller.worldId))
-  const { orderId } = await send(seller,1,{ ...wood,quantity:88 })
+  const { orderId } = await send(seller,1,{ ...wood,quantity:320 })
   const results = await Promise.all(buyers.map(b=>send(b,1,bid,path(orderId)+'/buy')))
   expect(results.filter(r=>r.httpStatus!==200).map(r=>[r.httpStatus,r.code])).toEqual(Array(4).fill([409,'MARKET_ORDER_SOLD_OUT']))
   expect(results.filter(r=>r.httpStatus===200)).toHaveLength(8)
   expect((await pool.query('SELECT status,remaining_qty FROM market_orders WHERE order_id=$1',[orderId])).rows)
     .toEqual([{status:'sold_out',remaining_qty:'0'}])
-  expect(await gold(seller)).toBe(9000+31*8)
-  expect((await Promise.all(buyers.map(gold))).sort()).toEqual([...Array(8).fill(8965),...Array(4).fill(9000)])
+  expect(await gold(seller)).toBe(9000-20+114*8)
+  expect((await Promise.all(buyers.map(gold))).sort()).toEqual([...Array(8).fill(8880),...Array(4).fill(9000)])
   expect((await pool.query('SELECT 1 FROM market_caravans WHERE order_id=$1',[orderId])).rowCount).toBe(8)
 },30000)
 
@@ -166,8 +169,8 @@ it('serializes partial fill vs cancel and returns exactly unsold escrow even whe
   if (!sold) expect(purchase.code).toBe('MARKET_ORDER_SOLD_OUT')
   if (sold) expect(withdraw.error).toBe('STALE_REVISION')
   const receipt = sold ? await send(seller,3,{},cancel) : withdraw
-  expect(receipt.quantity).toBe(sold ? 89 : 100)
-  expect((await seller.stock()).wood).toBe(sold ? 609 : 620)
+  expect(receipt.quantity).toBe(sold ? 160 : 200)
+  expect((await seller.stock()).wood).toBe(sold ? 580 : 620)
   expect((await get(seller)).activeOrderCount).toBe(0)
 })
 
@@ -180,7 +183,7 @@ it('frees due caravan slots inside purchase, guards capacity and preserves inven
   clock.advance(caravans[0].etaSeconds*1000)
   expect((await send(buyer,5,bid,buy)).httpStatus).toBe(200)
   expect((await get(buyer)).caravanAvailable).toBe(2)
-  expect((await buyer.stock()).wood).toBe(50653)
+  expect((await buyer.stock()).wood).toBe(50740)
 })
 
 it('keeps stale writes blocked but lets wake reads bridge only passive sales and caravan credits',async()=>{
@@ -202,7 +205,7 @@ it('replays escrow and cancellation across concurrent retries, rejects reuse of 
   const listings = await Promise.all(Array.from({length:12},()=>send(seller,1,wood,'market/orders',key)))
   expect(listings.map(r=>r.httpStatus)).toEqual(Array(12).fill(200))
   expect(new Set(listings.map(r=>r.orderId)).size).toBe(1)
-  expect((await seller.stock()).wood).toBe(520)
+  expect((await seller.stock()).wood).toBe(420)
   const cancel = path(listings[0].orderId)+'/cancel'
   expect((await send(seller,2,{},cancel,key)).code).toBe('REQUEST_MISMATCH')
   const refunds = await Promise.all(Array.from({length:12},()=>send(seller,2,{},cancel,other)))
@@ -223,17 +226,17 @@ it('serializes opposing orders by player ID and commits exactly one pair of wall
   expect(race.find(r=>r.httpStatus===409).error).toBe('STALE_REVISION')
   const retry = race[0].httpStatus===200 ? await send(seller,3,bid,reverse) : await send(buyer,3,bid,buy)
   expect(retry.httpStatus).toBe(200)
-  expect([await gold(buyer),await gold(seller)]).toEqual([8996,8996])
+  expect([await gold(buyer),await gold(seller)]).toEqual([8982,8982])
 })
 
 it('rolls back both wallets, events, escrow and key if the caravan insert fails after currency posting',async()=>{
   const {seller,buyer,buy} = await trade()
   const key = uuid()
-  await pool.query(`ALTER TABLE market_caravans ADD CONSTRAINT audit_failure CHECK(quantity<>11) NOT VALID`)
+  await pool.query(`ALTER TABLE market_caravans ADD CONSTRAINT audit_failure CHECK(quantity<>40) NOT VALID`)
   try {
     expect((await send(buyer,1,bid,buy,key)).httpStatus).toBe(503)
-    expect([await gold(buyer),await gold(seller)]).toEqual([9000,9000])
-    expect((await get(buyer)).orders[0].remainingQty).toBe(100)
+    expect([await gold(buyer),await gold(seller)]).toEqual([9000,8988])
+    expect((await get(buyer)).orders[0].remainingQty).toBe(200)
     expect((await pool.query("SELECT 1 FROM domain_events WHERE world_id=$1 AND kind IN ('MARKET_PURCHASE','MARKET_SALE')",
       [buyer.worldId])).rowCount).toBe(0)
     expect((await pool.query('SELECT 1 FROM market_action_idempotency WHERE idempotency_key=$1',[key])).rowCount).toBe(0)
@@ -248,7 +251,7 @@ it('uses listing-time fees with the current tax and a new city quote without acc
   await pool.query('UPDATE npc_cities SET city_tax_rate_pct=8, listing_fee_rate_pct=10 WHERE world_id=$1',[seller.worldId])
   const quote = { ...bid,expectedTaxRatePct:8 }
   expect((await send(buyer,1,{ ...quote,totalPay:0 },buy)).httpStatus).toBe(400)
-  expect(await send(buyer,1,quote,buy)).toMatchObject({httpStatus:200,tax:3,totalPay:36,sellerFee:2,sellerNet:31})
+  expect(await send(buyer,1,quote,buy)).toMatchObject({httpStatus:200,roundedTax:10,sellerCredit:1,tax:9,totalPay:120,listingFee:0,listingFeeRatePct:2,sellerNet:111})
   expect((await get(buyer)).listingFeeRatePct).toBe(10)
 })
 
@@ -281,7 +284,7 @@ it('runs real BullMQ delayed jobs and lazy reads against the same delivery and p
     const { rows } = await pool.query(`SELECT reason_code,signed_delta::int AS qty FROM domain_events e
       JOIN asset_ledger USING(event_id) JOIN outbox USING(event_id) WHERE e.world_id=$1
       AND reason_code IN ('MARKET_DELIVERED','MARKET_EXPIRED') ORDER BY reason_code`,[seller.worldId])
-    expect(rows).toEqual([{reason_code:'MARKET_DELIVERED',qty:11},{reason_code:'MARKET_EXPIRED',qty:89}])
+    expect(rows).toEqual([{reason_code:'MARKET_DELIVERED',qty:40},{reason_code:'MARKET_EXPIRED',qty:160}])
     expect((await pool.query('SELECT status FROM market_orders WHERE order_id=$1',[listed.orderId])).rows[0].status).toBe('expired')
   } finally {
     await api.close()
@@ -290,3 +293,52 @@ it('runs real BullMQ delayed jobs and lazy reads against the same delivery and p
     await jobs.queue.close()
   }
 },20000)
+
+it('rejects micro fills and untaxed fragments, protects the seller and sweeps the tail once',async()=>{
+  const seller=await start(), buyer=await start(seller.worldId)
+  const listing=await send(seller,1,{...wood,unitPrice:2,quantity:70})
+  expect(listing).toMatchObject({listingFee:3,listingFeeRatePct:2})
+  expect(await gold(seller)).toBe(8997)
+  const buy=path(listing.orderId)+'/buy'
+  const order=(quantity:number)=>({...bid,quantity,expectedUnitPrice:2})
+  for (const n of [1,49,61]) expect((await send(buyer,1,order(n),buy)).code).toBe('MINIMUM_TRADE')
+  expect(await send(buyer,1,order(50),buy)).toMatchObject({subtotal:100,totalPay:100,tax:5,sellerNet:95,remainingQty:20})
+  expect((await send(buyer,2,order(1),buy)).code).toBe('MINIMUM_TRADE')
+  expect(await send(buyer,2,order(20),buy)).toMatchObject({subtotal:40,tax:2,sellerNet:38,remainingQty:0})
+  expect([await gold(seller),await gold(buyer)]).toEqual([8997+95+38,8860])
+  expect((await send(seller,4,{...wood,quantity:1})).code).toBe('MINIMUM_TRADE')
+  expect((await get(buyer)).caravans).toHaveLength(2)
+})
+
+it('precharges once, keeps the fee on cancellation and rejects a listing without enough gold',async()=>{
+  const f=await start()
+  const order={resourceType:'food',unitPrice:1,quantity:100}
+  const listing=await send(f,1,order)
+  expect(listing).toMatchObject({listingFee:2})
+  expect(await send(f,2,{},path(listing.orderId)+'/cancel')).toMatchObject({quantity:100,status:'cancelled'})
+  expect(await gold(f)).toBe(8998)
+  await f.grant(3,'gold',-8997)
+  expect((await send(f,4,order)).code).toBe('INSUFFICIENT_GOLD')
+  expect((await f.stock()).food).toBe(720)
+  expect(await gold(f)).toBe(1)
+})
+
+it('enforces all four integer price bands, safe rounding, seller guarantee and maximum one-way time',async()=>{
+  const f=await start()
+  for (const [resourceType,{min,base,max}] of Object.entries(market.prices)) {
+    expect([min,max]).toEqual([Math.ceil(base*.5),base*2])
+    for(const unitPrice of [min-1,max+1]) expect((await send(f,1,{...wood,resourceType,unitPrice})).httpStatus).toBe(400)
+    for(const unitPrice of [min,max]) expect(quote(resourceType as keyof typeof market.prices,100,unitPrice,5,2).tax).toBe(5*unitPrice)
+  }
+  for(let n=1;n<=1000;n++){
+    const q=quote('food',n,1,5,2)
+    expect(q.roundedTax).toBe(Math.round(n*.05))
+    expect(q.sellerNet).toBeGreaterThanOrEqual(n-Math.floor(n*.05))
+    expect(q.sellerNet+q.tax).toBe(q.totalPay)
+  }
+  const city=await get(f,'cities/plaza')
+  const origin={...city,coordX:0,coordY:0}
+  expect(market.eta(origin,{x:3,y:4})).toBe(135)
+  expect(market.eta(origin,{x:117,y:0})).toBe(1800)
+  expect(market.eta(origin,{x:400,y:400},25)).toBe(1800)
+})

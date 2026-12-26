@@ -301,9 +301,9 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
   function remember(sku: string, value?: Pending) {
     storage.setItem(pendingKey(),JSON.stringify({ ...pending(),[sku]:value }))
   }
-  async function shopRequest<T>(signal: AbortSignal, order?: Pending): Promise<T> {
+  async function shopRequest<T>(signal: AbortSignal, order?: Pending, cityId?:string): Promise<T> {
     if (!session) throw new GameError('INVALID_SESSION')
-    const response = await send('/api/shop/'+(order ? 'purchase' : 'catalog'), {
+    const response = await send('/api/shop/'+(order ? 'purchase' : 'catalog'+(cityId ? '?cityId='+encodeURIComponent(cityId) : '')), {
       method: order ? 'POST' : 'GET', cache:'no-store',mode:'same-origin',redirect:'error',signal,
       headers:{ Authorization:'Bearer '+session.sessionId,...(order && {
         'Content-Type':'application/json','X-Idempotency-Key':order.key,'X-Expected-Revision':String(order.revision),
@@ -324,7 +324,7 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
   }
   const shop = {
     pending,
-    catalog:(signal: AbortSignal) => shopRequest<Catalog>(signal),
+    catalog:(signal: AbortSignal,cityId?:string) => shopRequest<Catalog>(signal,undefined,cityId),
     async purchase(intent: Purchase,signal: AbortSignal) {
       if (!session) throw new GameError('INVALID_SESSION')
       const order = pending()[intent.skuId] ?? { intent,key:crypto.randomUUID(),revision:session.expectedRevision }

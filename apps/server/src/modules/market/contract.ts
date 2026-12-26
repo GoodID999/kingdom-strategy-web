@@ -54,3 +54,22 @@ export interface Overview extends Plaza {
   orders:Order[]
   myOrders:Order[]
 }
+
+// Shared by the order form and the locked order. A tail is indivisible.
+export function minimumFill(price:number,remaining=Infinity) {
+  return Math.min(100,Math.ceil(100/price),remaining)
+}
+export function saleAmounts(gross:bigint,rate:number) {
+  const numerator = gross*BigInt(rate)
+  // Exact positive half-up rounding, then credit the seller's guaranteed minimum.
+  const roundedTax = (numerator+50n)/100n
+  const guarantee = gross-numerator/100n
+  const topUp = guarantee-(gross-roundedTax)
+  return { roundedTax,topUp,tax:roundedTax-topUp,net:gross-roundedTax+topUp }
+}
+export function listingFee(gross:bigint,rate:number) {
+  return (gross*BigInt(rate)+99n)/100n
+}
+export function leavesUntaxedTail(price:number,remaining:number,rate:number) {
+  return remaining>0 && BigInt(price)*BigInt(remaining)*BigInt(rate)<100n
+}

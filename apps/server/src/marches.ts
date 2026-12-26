@@ -83,7 +83,12 @@ async function execute(tx: Transaction, request: PlayerRequest, intent: Intent, 
   const command = { request,hash }
   if (intent.kind === 'dispatch') {
     const result = await dispatch(tx,playerId,intent,at)
-    return post(tx,playerId,[intent.cityId],at,'MAIN_TEAM_DISPATCHED',result,[],'MAIN_TEAM_DISPATCHED',command)
+    const { rows } = intent.missionType==='garrison' ? { rows:[] } : await db.query<{assetId:string}>(
+      `SELECT asset_id AS "assetId" FROM asset_balances WHERE world_id=$1 AND player_id=$2
+        AND bucket='item' AND asset_key='peaceShield' AND expires_at>$3 AND balance>0 ORDER BY asset_id`,
+      [worldId,playerId,at])
+    const lines = rows.length ? (await prepareLines(db,request,rows.map(r=>({...r,delta:-1})),uuid,at)).lines : []
+    return post(tx,playerId,[intent.cityId],at,'MAIN_TEAM_DISPATCHED',{...result,shieldBroken:!!lines.length},lines,'MAIN_TEAM_DISPATCHED',command)
   }
   if (intent.kind === 'field-refresh') {
     const { rows: [item] } = await db.query<{ asset_id: string }>(`SELECT asset_id FROM asset_balances

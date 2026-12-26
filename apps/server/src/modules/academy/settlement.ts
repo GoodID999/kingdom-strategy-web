@@ -50,8 +50,8 @@ export async function settleCompletedResearch(db:PoolClient,owner:Owner,origin:s
   return { queueId,techKey:key,fromLevel:from,toLevel:to,lines:[],reasonCode:'RESEARCH_COMPLETED' }
 }
 
-// The locked economy has no base gold stream. Only the researched share of the tax
-// base is minted. Each stream retains fractional gold across changes of level.
+// Both tax technologies share a lord-wide clock. Sum the actual residents, never
+// housing capacity. Population changes split this clock before changing a city.
 export async function taxes(db:PoolClient,owner:Owner,now:Date,uuid:()=>string,boundary:boolean) {
   const { worldId,playerId } = owner
   const { rows } = await db.query<{tech_key:'taxation'|'treasury',level:number,at:Date,income_carry:number}>(
@@ -59,9 +59,11 @@ export async function taxes(db:PoolClient,owner:Owner,now:Date,uuid:()=>string,b
      WHERE world_id=$1 AND player_id=$2 AND tech_key IN ('taxation','treasury') AND level>0
        AND coalesce(income_through,updated_at)<$3 ORDER BY tech_key FOR UPDATE`,[worldId,playerId,now])
   if (!rows.length) return []
+  const { rows:[residents] } = await db.query(`SELECT sum(population) AS total FROM cities
+    WHERE world_id=$1 AND player_id=$2`,[worldId,playerId])
   let amount = 0n
   for (const row of rows) {
-    const hourly = hourlyTax(row.tech_key,row.level)
+    const hourly = hourlyTax(row.tech_key,row.level,Number(residents.total))
     const total = BigInt(+now- +row.at)*BigInt(hourly)+BigInt(row.income_carry)
     if (!boundary && total<3600000n) continue
     amount += total/3600000n

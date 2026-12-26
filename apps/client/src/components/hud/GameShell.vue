@@ -393,7 +393,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
       @sync="emit('purchased',$event)" @close="marketTab=undefined" @error="emit('error',$event)" />
     <KsAcademyTechModal v-else-if="modalOpen && destination==='research'" :api="academy" :wake="wake"
       @close="modalOpen=false" @sync="emit('purchased',$event)" @deadline="researchEnd=$event" @manage="manageAcademy" />
-    <KsShopModal v-else-if="modalOpen && destination === 'shop'" :api="shop" :wallet="wallet"
+    <KsShopModal v-else-if="modalOpen && destination === 'shop'" :api="shop" :city-id="city.isCapital ? undefined : city.id" :wallet="wallet"
       @purchased="emit('purchased',$event)" @close="modalOpen=false" @error="emit('error',$event)" />
     <QuestModal v-else-if="modalOpen && destination === 'quests' && quests" :quests="quests" :busy="busy" :locked="locked"
       :extra="extraQuests" :server-time-ms="now" :reset-at-ms="resetAtMs"

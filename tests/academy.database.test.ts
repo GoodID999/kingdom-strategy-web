@@ -126,7 +126,7 @@ it('splits all cities at the exact fractional minute before promoting production
   expect(delta.status).toBe(200)
   const view = await read(f)
   expect(view.nodes.find(n=>n.techKey==='farming')?.level).toBe(1)
-  const earned = Math.floor(340*1.5/60+340*1.04)
+  const earned = Math.floor(340*1.5/60+340*1.05)
   expect(view.resources.food).toBe(690+earned)
   const {rows:[row]} = await pool.query("SELECT balance FROM asset_balances WHERE city_id=$1 AND asset_key='food'",[second])
   expect(Number(row.balance)).toBe(720+earned)
@@ -137,11 +137,13 @@ it('carries only post-completion taxes through the next level boundary',async()=
   await send(f,1,uuid(),'taxation')
   clock.advance(90000+3600000+45000)
   const first = await read(f)
-  expect(first.resources.gold).toBe(8925+40)
+  expect(first.resources.gold).toBe(8925+22)
   await send(f,first.revision,uuid(),'taxation',1)
-  // Old rate contributes another 2, then the two half coins straddling the change make 1.
-  clock.advance(180000+3600000+22500)
-  expect((await read(f)).resources.gold).toBe(8965-150+2+80+1)
+  // At 22 residents, 5% earns 22/h. Carry across the exact 270-second deadline.
+  clock.advance(270000+3600000+22500)
+  expect((await read(f)).resources.gold).toBe(8947-180+Math.floor(22*315/3600+44*3622.5/3600))
+  expect((await pool.query("SELECT income_carry FROM player_technologies WHERE player_id=$1",[f.playerId])).rows)
+    .toEqual([{income_carry:720000}])
 })
 
 it('keeps zero-level production identical and credits all economic bonuses once per hour',async()=>{
@@ -159,13 +161,13 @@ it('keeps zero-level production identical and credits all economic bonuses once 
   clock.advance(3600000)
   const projected = await rates()
   const stock = (await read(f)).resources
-  const percent = {wood:5,stone:3,iron:9,food:10}
+  const percent = {wood:5,stone:5,iron:11,food:11}
   for (const name of ['wood','stone','iron','food'] as const) {
     const amount = base[name]*(100+percent[name])/100
     expect(projected[name]).toBe(amount)
     expect(stock[name]).toBe(original[name]+Math.floor(amount))
   }
-  expect(stock.gold).toBe(original.gold+100)
+  expect(stock.gold).toBe(original.gold+44)
   expect((await read(f)).resources).toEqual(stock)
 })
 
@@ -182,12 +184,12 @@ it('recovers a lost enqueue with BullMQ and races eight lazy reads without doubl
     try {
       const second = await send(f,first.revision,uuid(),'farming',1,api)
       const delayed = await jobs.queue.getJob(second.queueId)
-      expect(delayed?.delay).toBe(180000)
+      expect(delayed?.delay).toBe(270000)
       const done = new Promise<void>((resolve,reject)=>{
         jobs.worker.on('completed',j=>{ if (j.id===second.queueId) resolve() })
         jobs.worker.on('failed',(j,e)=>{ if (j?.id===second.queueId) reject(e) })
       })
-      clock.advance(180000)
+      clock.advance(270000)
       await Promise.all([delayed!.promote(),done,jobs.wake(),...Array.from({length:8},()=>read(f))])
     } finally { await api.close() }
     expect((await read(f)).nodes.find(n=>n.techKey==='farming')?.level).toBe(2)
@@ -255,7 +257,7 @@ it('persists player-specific modifiers in a real battle and parses them on the f
     FROM battles b CROSS JOIN LATERAL jsonb_array_elements(b.engine_state_json->'teams') AS team
     WHERE b.battle_id=$1`,[battleId])
   expect(rows.find(r=>r.id===attack)?.bonus).toMatchObject({infantry:8,footGuard:0})
-  expect(rows.find(r=>r.id===guard)?.bonus).toMatchObject({infantry:0,footGuard:15})
+  expect(rows.find(r=>r.id===guard)?.bonus).toMatchObject({infantry:0,footGuard:12})
   clock.advance(activeConfig.combat!.combatRules.segmentSeconds*1000)
   expect((await service.advanceBattleSegments(key)).segment).toBe(2)
 })
@@ -287,18 +289,68 @@ it('settles logistics before pricing a market bid and locks the same bonus into 
   await ready(a)
   await learn(a,'taxation',2)
   const listed = await app.inject({method:'POST',url:'/api/market/orders',headers:{...auth(b),'x-idempotency-key':uuid()},
-    payload:{resourceType:'wood',quantity:5,unitPrice:3,expectedRevision:1}})
+    payload:{resourceType:'wood',quantity:100,unitPrice:3,expectedRevision:1}})
   const list = async()=> (await app.inject({url:'/api/market/overview?sort=price_asc',headers:auth(a)})).json().orders[0]
   const before = await list()
   const started = await send(a,1,uuid(),'logistics')
   clock.advance(180000)
   const bought = await app.inject({method:'POST',url:'/api/market/orders/'+listed.json().orderId+'/buy',
     headers:{...auth(a),'x-idempotency-key':uuid()},payload:{expectedRevision:started.revision,expectedTaxRatePct:5,
-      quantity:1,expectedUnitPrice:3}})
+      quantity:34,expectedUnitPrice:3}})
   expect(bought.json().etaSeconds).toBe(Math.ceil(before.etaSeconds*100/105))
   expect((await list()).etaSeconds).toBe(bought.json().etaSeconds)
   const formationId = await addTeam(a,{infantry:5})
   const dispatched = await a.send('marches/dispatch',(await command(a,formationId)).expectedRevision,
     {cityId:a.cityId,formationId,targetId,missionType:'attack'})
   expect(dispatched.speedCellsPerMin).toBe(5.25)
+})
+
+it('prices all 20 lines across five levels and keeps diminishing returns within the approved bands',()=>{
+  const tree=nodes(new Map(),5)
+  for (const node of tree) {
+    const key=node.techKey
+    expect(node.prerequisites[0]!.label).toBe('神學院 Lv.'+(node.tier*2-1))
+    const bonus=node.effectsDiff[0]!.to
+    if(node.category==='economy') expect([5,6]).toContain(bonus)
+    else if(key!=='conscription') expect([3,4]).toContain(bonus)
+    let prior=node
+    for(let level=1;level<=5;level++) {
+      const current=nodes(new Map([[key,level]]),5).find(n=>n.techKey===key)!
+      if(level===5) expect(current).toMatchObject({status:'maxed',durationSeconds:0,costs:[]})
+      else {
+        expect(current.durationSeconds/prior.durationSeconds).toBe(3)
+        expect(current.costs).toHaveLength(5)
+        current.costs.forEach((c,i)=>{
+          const ratio=c.amount/prior.costs[i]!.amount
+          expect(ratio).toBeGreaterThanOrEqual(2.2)
+          expect(ratio).toBeLessThanOrEqual(2.5)
+        })
+      }
+      prior=current
+    }
+  }
+})
+
+it('splits fractional taxes before population changes and sums the actual residents of each city',async()=>{
+  const f=await ready(await start())
+  const branch=await addCity(f)
+  await pool.query('UPDATE cities SET population=10,population_capacity=36 WHERE city_id=$1',[branch])
+  await learn(f,'taxation')
+  const preview=await read(f)
+  expect(preview.nodes.find(n=>n.techKey==='taxation')!.tax).toEqual({base:440,current:22,increment:22})
+  clock.advance(45000)
+  const build=await f.send('upgrade',preview.revision,f.upgrade('town-hall'))
+  expect(build.status).toBe(200)
+  const pop=build.snapshot.cities[0].population
+  expect(pop).toBeGreaterThan(22)
+  clock.advance(45000)
+  const cancel=await f.send('cancel',build.revision,{jobId:build.job.jobId})
+  expect(cancel.status).toBe(200)
+  clock.advance(3600000)
+  const now=await read(f)
+  const accrued=(32+pop+10)*45000+32*3600000
+  expect(now.resources.gold).toBe(9000+Math.floor(accrued/3600000))
+  expect((await pool.query('SELECT income_carry FROM player_technologies WHERE player_id=$1',[f.playerId])).rows)
+    .toEqual([{income_carry:accrued%3600000}])
+  expect((await read(f)).resources.gold).toBe(now.resources.gold)
 })

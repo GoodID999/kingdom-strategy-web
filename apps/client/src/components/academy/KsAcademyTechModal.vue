@@ -70,10 +70,14 @@ const time = (seconds:number)=>formatDuration(seconds,(days,time)=>interpolate(z
                 <span v-if="node.status==='maxed'" class="tech-max"><TechIcon id="ui.icon.common.crown" />{{ t.max }}</span>
                 <time v-else><TechIcon id="ui.icon.common.clock" />{{ time(node.durationSeconds) }}</time>
               </header>
-              <section v-if="node.effectsDiff.length" class="tech-info">
+              <section v-if="node.effectsDiff.length || node.tax" class="tech-info">
                 <h4>{{ t.effect }}</h4>
                 <div v-for="e in node.effectsDiff" :key="e.label">{{ e.label }}
                   <strong>+{{ e.from }}% → <em>+{{ e.to }}%</em></strong>
+                </div>
+                <div v-if="node.tax" class="tax-income">
+                  {{ t.residents }} {{ amount(data.resources.pop) }} · {{ t.base }} {{ amount(node.tax.base) }}
+                  <strong>{{ t.hourly }} +{{ amount(node.tax.current) }}<em v-if="node.tax.increment"> → +{{ amount(node.tax.current+node.tax.increment) }}</em></strong>
                 </div>
               </section>
               <section v-if="node.prerequisites.length" class="tech-info">

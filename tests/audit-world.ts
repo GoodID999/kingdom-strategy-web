@@ -15,7 +15,7 @@ import { createSettlementService } from '../apps/server/src/settlement.ts'
 import { createUuidV7 } from '../apps/server/src/uuid.ts'
 import { createTestWorld, seededDraw } from './local-world.ts'
 
-export const release = 'p4-release-8f52778d4ed2ed4e'
+export const release = 'p4-release-9de92cd902be212c'
 
 // Statement triggers count even UPDATEs matching no rows. Only install inside the disposable schema.
 export async function monitorWrites(pool: Pool) {
@@ -34,7 +34,7 @@ export async function monitorWrites(pool: Pool) {
 }
 
 // Serve a built client on the same loopback origin. No control route or preloaded assets.
-export async function auditWorld(clock: GameClock, seed = 42, area = false) {
+export async function auditWorld(clock: GameClock, seed = 42, area = false, built = false) {
   const options = postgresOptions(process.env)
   const loopback = ['127.0.0.1','localhost','::1','[::1]']
   if (!loopback.includes(options.host ?? '') || (process.env.REDIS_URL &&
@@ -45,7 +45,9 @@ export async function auditWorld(clock: GameClock, seed = 42, area = false) {
   const schema = 'kingdom_audit_'+uuid().replaceAll('-','')
   const connections = openConnections(process.env,{ ...options,options: options.options+' -c search_path='+schema })
   const { pool,redis,connectRedis } = connections.game
-  const app = createApp(clock,connections,undefined,undefined,seededDraw(seed))
+  const create:typeof createApp = built
+    ? (await import(new URL('../apps/server/dist/app.js',import.meta.url).href)).createApp : createApp
+  const app = create(clock,connections,undefined,undefined,seededDraw(seed))
   const packets: {path:string,bytes:number,status:number}[] = []
   app.addHook('onSend', async (request,reply,payload) => {
     if (request.url.startsWith('/api/') && typeof payload === 'string') {
@@ -69,7 +71,7 @@ export async function auditWorld(clock: GameClock, seed = 42, area = false) {
     await pool.query('CREATE SCHEMA '+schema)
     created = true
     const migrations = await migrate(pool,clock)
-    if (migrations.length!==14 || migrations[13]!=='0014_academy_tech_system.sql') throw new Error('Migration mismatch')
+    if (migrations.length!==15 || migrations[14]!=='0015_phase5_balance.sql') throw new Error('Migration mismatch')
     const worldId = area ? uuid() : await createTestWorld(pool)
     if (area) {
       const { right, bottom } = activeConfig.areaA!
@@ -121,6 +123,20 @@ export async function auditWorld(clock: GameClock, seed = 42, area = false) {
     }
     const advance = (seed?: () => number) => createMarchService(pool,redis,clock).advanceWorldByClock(worldId,seed)
     const fight = (battleId:string) => createBattleService(pool,redis,clock).advanceBattleSegments({worldId,battleId})
+    async function balanceSeed() {
+      const {rows:[owner]} = await pool.query(`SELECT p.world_id AS "worldId",p.player_id AS "playerId",
+        p.main_city_id AS city,s.session_id AS "sessionId",p.revision AS "expectedRevision"
+        FROM players p JOIN player_sessions s USING(world_id,player_id) WHERE s.revoked_at IS NULL`)
+      await pool.query(`INSERT INTO city_buildings(building_id,world_id,origin_world_id,player_id,city_id,
+        slot_id,building_type,asset_id,completed_level,updated_at)
+        VALUES($1,$2,$2,$3,$4,'morningstar.seminary.01','seminary','morningstar.building.seminary.lv1',5,$5)`,
+      [uuid(),worldId,owner.playerId,owner.city,clock.now()])
+      const {rows:changes} = await pool.query(`SELECT asset_id AS "assetId",CASE WHEN asset_key='premium' THEN 1500
+        ELSE 3500 END AS delta FROM assets WHERE player_id=$1 AND
+        (bucket='resource' OR (bucket='currency' AND asset_key='premium'))`,[owner.playerId])
+      await createSettlementService(pool,redis,clock,()=>[])({...owner,requestId:uuid()},
+        {kind:'post',reasonCode:'AUDIT_BALANCE',changes})
+    }
     async function academySeed() {
       const {rows:[owner]} = await pool.query(`SELECT p.world_id AS "worldId",p.player_id AS "playerId",p.main_city_id AS city,
         s.session_id AS "sessionId",p.revision AS "expectedRevision",asset_id AS "assetId" FROM players p
@@ -138,7 +154,7 @@ export async function auditWorld(clock: GameClock, seed = 42, area = false) {
         {kind:'post',reasonCode:'AUDIT_ACADEMY',changes:[{assetId:owner.assetId,delta:-295}]})
       return ()=>+clock.now()
     }
-    async function marketSeed() {
+    async function marketSeed(firstQuantity=4500) {
       const guest = createGuestService(pool,redis,clock,{allowIp:async()=>true,verifyTurnstile:async()=>true})
       const trade = createMarket(connections.game,clock)
       const grant = createSettlementService(pool,redis,clock,()=>[])
@@ -154,16 +170,16 @@ export async function auditWorld(clock: GameClock, seed = 42, area = false) {
         await grant({worldId,playerId,sessionId,requestId:uuid(),expectedRevision:1},
           {kind:'post',reasonCode:'AUDIT_MARKET',changes:[{assetId,delta:30000}]})
         let expectedRevision = 2
-        for (const unitPrice of (resourceType==='wood' ? [3,5,7,9] : [4,6,8])) {
+        for (const unitPrice of (resourceType==='wood' ? [3,4,5,6] : [4,6,8])) {
           const listing = await trade.act(sessionId,uuid(),{action:'list',resourceType,
-            unitPrice,quantity:unitPrice===3 ? 4500 : 800*unitPrice,expectedRevision})
+            unitPrice,quantity:unitPrice===3 ? firstQuantity : 800*unitPrice,expectedRevision})
           expectedRevision = listing.revision
         }
       }
       await pool.query('UPDATE npc_cities SET owner_guild_id=$1 WHERE world_id=$2',[guild,worldId])
       return ()=>clock.now().getTime()
     }
-    return { url, pool, close, versions, uuid, invitations, shopFunds, packets, advance, fight, marketSeed, academySeed }
+    return { url, pool, close, versions, uuid, invitations, shopFunds, packets, advance, fight, marketSeed, academySeed, balanceSeed }
   } catch (error) {
     await close()
     throw error

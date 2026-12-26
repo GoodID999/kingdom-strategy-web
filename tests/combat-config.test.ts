@@ -98,7 +98,7 @@ it('loads the signed 17-sheet release, both verified supplements and all 16 fiel
     expect(new Set(rules.fieldTemplates.filter(t => t.kind === kind).map(t => t.level))).toEqual(new Set([1, 2, 3]))
   }
   expect(rules.combatRules).toMatchObject({ deadlineOrder: 'segmentFirst', woundReturn: 'onExit', woundRounding: 'lordUnitFloor' })
-  expect(registry.skill('formation', 1).percent).toBe(10)
+  expect(registry.skill('formation', 1).percent).toBe(3)
 })
 
 it('uses the infantry defense channel for scouts and siege in the release and refuses scout-only attacks', () => {

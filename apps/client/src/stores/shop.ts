@@ -23,7 +23,7 @@ export interface OrderSlot {
   state: 'default' | 'submitting' | 'retryable' | 'success'
 }
 export function useShop(api: ShopApi | undefined, apply: (state: Awaited<ReturnType<ShopApi['sync']>>) => void,
-  onError: (error: GameError) => void) {
+  onError: (error: GameError) => void, cityId?:string) {
   const catalog = ref<Catalog>()
   const failed = ref(false)
   const category = ref<Category>('gold_shop')
@@ -54,7 +54,7 @@ export function useShop(api: ShopApi | undefined, apply: (state: Awaited<ReturnT
     failed.value = false
     try {
       if (!api) throw new Error('Offline')
-      const result = await timed(api.catalog)
+      const result = await timed(signal=>api.catalog(signal,cityId))
       if (closed || generation!==refresh) return
       const pending = api.pending()
       for (const item of result.items) {

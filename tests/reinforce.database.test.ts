@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { activeConfig } from '../apps/server/src/balance.ts'
 import { createMarchService } from '../apps/server/src/marches.ts'
+import { priorMarches } from './in-flight-fixture.ts'
 import { start } from './city-fixture.ts'
 import { addCity, addTeam, command } from './combat-fixture.ts'
 import { clock, pool, redis, uuid } from './database-fixture.ts'
@@ -47,7 +48,15 @@ it('admits 49 simultaneous attacks plus one reinforcement, returns the overflow 
     },0)
   }
 
-  for (const team of attackers) await send(team,f.cityId,'attack')
+  for (const team of attackers.slice(0,3)) await send(team,f.cityId,'attack')
+  const refused = (formationId:string)=>f.send('marches/dispatch',revision,{cityId:f.cityId,formationId,targetId,missionType:'attack'})
+  expect(await refused(attackers[3]!)).toMatchObject({status:409,error:'MARCH_FULL'})
+  await pool.query('UPDATE cities SET march_bonus=2 WHERE city_id=$1',[f.cityId])
+  for (const team of attackers.slice(3,5)) await send(team,f.cityId,'attack')
+  expect(await refused(attackers[5]!)).toMatchObject({status:409,error:'MARCH_FULL'})
+  // Pre-cutover marches still in flight must resolve against the original 50 battle slots.
+  const existing = attackers.slice(5)
+  expect(await priorMarches(pool,uuid,attackers[0]!,existing)).toEqual(Array(44).fill(expiry-12001))
   clock.advance(24_000)
   expect(await advance()).toBe(49)
   const { rows: battles } = await pool.query('SELECT battle_id,started_at FROM battles WHERE world_id=$1',[worldId])

@@ -104,7 +104,7 @@ async function verify({page,world,begin,close,capture,record,time}:Session) {
   await cancel.waitFor()
   assert.equal(await node('irrigation').getAttribute('data-status'),'researching')
   assert.equal(await node('irrigation').evaluate(e=>getComputedStyle(e).borderColor),'rgb(95, 211, 155)')
-  assert.equal(await page.locator('.resources strong').nth(3).textContent(),'25')
+  assert.equal(await page.locator('.resources strong').nth(3).textContent(),'13')
   await page.waitForTimeout(1400)
   assert(await page.locator('.tech-progress i').evaluate(i=>i.getBoundingClientRect().width>0))
   await screen('researching')
@@ -115,7 +115,7 @@ async function verify({page,world,begin,close,capture,record,time}:Session) {
   await screen('building')
   await cancel.click()
   await page.getByText(t.idle,{exact:true}).waitFor()
-  assert.equal(await page.locator('.resources strong').nth(3).textContent(),'55')
+  assert.equal(await page.locator('.resources strong').nth(3).textContent(),'49')
   await screen('cancelled')
   await tab(1)
   let release!:()=>void
@@ -147,7 +147,7 @@ async function verify({page,world,begin,close,capture,record,time}:Session) {
   await retry.getByRole('button').click()
   await cancel.waitFor()
   assert(keys[0] && keys.length===2 && keys[0]===keys[1])
-  assert.equal(Number(await page.locator('.resources strong').nth(3).textContent()),42)
+  assert.equal(Number(await page.locator('.resources strong').nth(3).textContent()),36)
   assert.equal(await world.pool.query("SELECT 1 FROM research_queues WHERE status='in_progress'").then(r=>r.rowCount),1)
   const calls = world.packets.filter(p=>p.path==='/api/academy/tech').length
   await page.getByText(t.idle,{exact:true}).waitFor()

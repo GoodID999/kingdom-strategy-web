@@ -3,16 +3,18 @@ export const academyCopy = {
   tabs:{economy:'經濟',military:'軍事',defense:'城防'},tiers:['一階','二階','三階'],
   start:'開始研究',cancel:'取消研究',busy:'佇列忙碌',locked:'條件未達',short:'資源不足',active:'研究中',
   max:'已滿級',effect:'效果',requirements:'前置',costs:'消耗',failed:'科技資料載入失敗',pending:'處理中…',
-  met:'已達成',unmet:'未達成',
+  met:'已達成',unmet:'未達成',residents:'民房人口',base:'稅基',hourly:'金幣／時',
 } as const
 
 export const marketCopy = {
-  title:'市場交易',shop:'正式商店',notice:'城務公告',safe:'安全區',tax:'稅率',available:'可用商隊',moving:'運輸中',
+  title:'市場交易',shop:'正式商店',notice:'城務公告',safe:'安全區',tax:'成交稅',available:'可用商隊',moving:'運輸中',
   enter:'進入市場',openShop:'開啟商店',trade:'自由交易',official:'官方補給',affairs:'城務',supply:'金幣商店 ・ 寶石禮包',
   active:'在售掛單',mine:'我的掛單',tabs:{ buy:'市集',list:'上架',cancel:'運輸與掛單' },all:'全部',caravan:'商隊',
   resource:'資源',price:'單價',buyable:'可購數量',time:'運時',seller:'賣方',guild:'公會',quantity:'數量',limit:'可購',
-  gain:'獲得',taxCost:'稅費',pay:'實付',balance:'餘額',own:'本人掛單',buy:'確認購買',select:'選擇資源',stock:'庫存',
-  options:'掛單設定',sell:'出售數量',max:'上限',deduct:'扣庫存',fee:'手續費',net:'預計入帳',slots:'掛單槽',list:'發布掛單',
+  gain:'獲得',taxCost:'成交稅（賣方負擔）',pay:'實付',balance:'餘額',own:'本人掛單',buy:'確認購買',select:'選擇資源',stock:'庫存',
+  options:'掛單設定',sell:'出售數量',max:'上限',deduct:'扣庫存',fee:'上架費',net:'全數成交入帳',slots:'掛單槽',list:'發布掛單',
+  minimum:'至少 100 金幣或 100 單位',tail:'尾單一次買完',sweep:'餘額不足 20 金幣，請全買',band:'每單位 {min}–{max}',
+  nonRefundable:'上架預扣（撤單、過期不退）',
   transit:'進行中運輸',item:'商品',remaining:'剩餘時間',action:'操作',cancel:'下架',noCaravan:'商隊不足',full:'槽位已滿',
   shortage:'庫存不足',failed:'市集資料載入失敗',empty:'目前沒有可交易的掛單',reset:'檢視全部',unowned:'未佔領',
   success:{ buy:'購買成功，商隊已出發',list:'掛單已發布',cancel:'已下架，庫存已退還' },

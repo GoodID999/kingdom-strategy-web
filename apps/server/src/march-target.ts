@@ -40,7 +40,8 @@ export function missionAllowed(field: Target, playerId: string, mission: March['
   }
 }
 
-export const baseMarchSlots = 51
+export const baseMarchSlots = 3
+export const maxMarchBonus = 5-baseMarchSlots
 
 export async function marchAvailability(db: PoolClient, owner: Owner) {
   const { rows } = await db.query<{ cityId: string, onMap: boolean, available: boolean }>(

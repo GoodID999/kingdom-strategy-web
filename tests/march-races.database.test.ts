@@ -24,7 +24,8 @@ async function prepareRace() {
   }
   await a.grant(await revision(),'food',16_000)
   const squads = []
-  for (const archer of [8,8,8,8,1]) squads.push(await addTeam(a,{ archer }))
+  for (const archer of [8,8,8,8]) squads.push(await addTeam(a,{ archer }))
+  squads.push(await addTeam(a,{archer:1},branch))
   clock.advance(5 * minute)
   await advance()
   const { rows } = await pool.query<{ id: string }>(`
@@ -46,9 +47,9 @@ async function prepareRace() {
   // Arrange an incoming garrison and the first combat segment exactly at the old field's expiration.
   const routes = await pool.query<{ id: string, distance: number }>(`
     SELECT f.target_id AS id,ceil(sqrt((t.x-s.x)^2+(t.y-s.y)^2)) AS distance
-    FROM fields f JOIN map_cells t USING(world_id,cell_id) JOIN cities c ON c.city_id=f.origin_city_id
+    FROM fields f JOIN map_cells t USING(world_id,cell_id) JOIN cities c ON c.city_id=CASE WHEN f.target_id=$2 THEN $3::uuid ELSE f.origin_city_id END
     JOIN map_cells s ON s.cell_id=c.cell_id WHERE f.world_id=$1 AND f.retired_at IS NULL
-      AND (f.template_id='goldRefill' OR f.target_id=$2)`, [worldId,multi])
+      AND (f.template_id='goldRefill' OR f.target_id=$2)`, [worldId,multi,branch])
   expect(routes.rows).toHaveLength(2)
   const departures = routes.rows.map(({ id,distance }) => {
     const garrison = id === multi
@@ -57,7 +58,7 @@ async function prepareRace() {
   }).sort((x,y) => x.departure - y.departure)
   for (const d of departures) {
     advanceTo(d.departure)
-    const result = await a.send('marches/dispatch',await revision(), { cityId, targetId: d.id,
+    const result = await a.send('marches/dispatch',await revision(), { cityId:d.garrison ? branch : cityId, targetId: d.id,
       formationId: d.garrison ? squads[4] : squads[3], missionType: d.garrison ? 'garrison' : 'attack' })
     expect(result).toMatchObject({ status: 200, arrivesAt: new Date(d.arrival).toISOString() })
   }

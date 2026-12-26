@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { priorMarches } from '../tests/in-flight-fixture.ts'
 import { fieldCopy } from '../apps/client/src/i18n/zh-TW.ts'
 import { economy, firstTeam } from './phase4-browser.ts'
 import { reconcile } from './phase4-evidence.ts'
@@ -47,6 +48,7 @@ export async function capacity(s:Session,occupy=false) {
   const targetId=state().targets.find(t=>t.kind==='resource')!.targetId
   const missionType=occupy?'occupy':'attack'
   const dispatch=(i:number)=>post('marches/dispatch',{formationId:teams[i]!.formationId,cityId:city().id,targetId,missionType})
+  await world.pool.query('UPDATE cities SET march_bonus=2 WHERE city_id=$1',[city().id])
   for(let i=0;i<4;i++) await dispatch(i)
   await map(s)
   await locate(s,targetId)
@@ -59,8 +61,9 @@ export async function capacity(s:Session,occupy=false) {
   const [fifth]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/marches/dispatch')),page.locator('.confirm-order').click()])
   assert.equal(fifth.status(),200)
   assert.equal(fifth.request().postDataJSON().formationId,teams.at(-1)!.formationId)
-  for(let i=4;i<50;i++) await dispatch(i)
-  // Reload the UI cursor after the remaining browser API orders.
+  const imported=await priorMarches(world.pool,world.uuid,teams[0]!.formationId,teams.slice(4,50).map(t=>t.formationId))
+  assert.equal(imported.length,46)
+  record('prior-marches',{inFlight:imported.length,dispatched:5})
   await map(s)
   const arrival=(await world.pool.query('SELECT DISTINCT arrives_at FROM marches')).rows
   assert.equal(arrival.length,1)
@@ -69,7 +72,8 @@ export async function capacity(s:Session,occupy=false) {
   assert.deepEqual(groups,[{status:'battling',turnaround_reason:null,n:50},{status:'returning',turnaround_reason:'SIDE_FULL',n:1}])
   const {rows:events}=await world.pool.query(`SELECT kind,count(*)::int n FROM domain_events
     WHERE kind IN ('BATTLE_STARTED','BATTLE_REINFORCED','MAIN_TEAM_DISPATCHED') GROUP BY 1 ORDER BY 1`)
-  assert.deepEqual(events.map(e=>e.n),[49,1,51])
+  assert.deepEqual(events.map(e=>e.n),[49,1,5])
+  assert.equal(events[2].n+imported.length,51)
   record('capacity',{events,groups})
   await capture('side-full')
   await locate(s,targetId)
@@ -107,6 +111,7 @@ export async function replacement(s:Session) {
   await at(592)
   const targets=state().targets.filter(t=>t.kind==='resource')
   assert.equal(targets.length,4)
+  await world.pool.query('UPDATE cities SET march_bonus=1 WHERE city_id=$1',[city().id])
   for (const [i,t] of targets.entries()) {
     await intent('formations/create',{heroId:null,troops:{archer:8}})
     await post('marches/dispatch',{formationId:state().command.formations[i]!.formationId,

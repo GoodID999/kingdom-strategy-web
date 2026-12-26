@@ -15,14 +15,14 @@ export async function runCase(id: string, work: (s: {
   wake: (ms: number) => Promise<void>, nav: (name: 'heroes'|'army'|'quests') => Promise<void>,
   close: () => Promise<void>, capture: (step: string) => Promise<void>, record: (step: string,data: object) => void,
   begin: () => Promise<void>
-}) => Promise<void>, live = false, seed = 42, opening = '2026-12-17T16:00:00Z', area = false, output = area ? '.cache/wo-019' : '.cache/wo-014') {
+}) => Promise<void>, live = false, seed = 42, opening = '2026-12-17T16:00:00Z', area = false, output = area ? '.cache/wo-019' : '.cache/wo-014', built = false) {
   const system = new SystemGameClock()
   const time = new ManualGameClock(new Date(opening))
   const start = system.now().getTime()
   const now = () => new Date(time.now().getTime()+(live ? system.now().getTime()-start : 0))
   const dir = resolve(output,id)
   mkdirSync(dir,{recursive:true})
-  const world = await auditWorld({now},seed,area)
+  const world = await auditWorld({now},seed,area,built)
   try {
     const browser = await chromium.launch({ channel: 'chrome',headless: true, ignoreDefaultArgs: ['--hide-scrollbars'],
       env: { ...process.env, TEMP: dir,TMP: dir },artifactsDir: dir,

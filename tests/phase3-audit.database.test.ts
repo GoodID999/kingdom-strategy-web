@@ -92,7 +92,7 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
         : bind ? await admissions.bind({ ...owner, sessionId }, { kind: 'bind', provider: 'email', subjectHash }) : undefined
     async function check(status: number, change = {}, auth = sessionId, grant = ticket, error?: string) {
       const r = await fetch(base+'/api/'+path, { method: 'POST', body: JSON.stringify({ ...payload, ...change }),
-        headers: { 'content-type': 'application/json', ...((shop || market) && grant && { 'x-idempotency-key':grant }), ...(auth && { authorization: 'Bearer '+auth }),
+        headers: { 'content-type': 'application/json', ...(shop && { 'x-expected-revision':String(expectedRevision) }), ...((shop || market) && grant && { 'x-idempotency-key':grant }), ...(auth && { authorization: 'Bearer '+auth }),
           ...(grant && { 'x-admission': grant }) } })
       const result = await r.json()
       expect(r.headers.get('cache-control')).toBe('no-store')
