@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import KsShopModal from '../modals/KsShopModal.vue'
-import type { ShopApi, WorldReader } from '../../api/game-client'
+import type { MarketApi, ShopApi, WorldReader } from '../../api/game-client'
+import CityPlaza from '../../views/city/CityPlaza.vue'
+import KsMarketModal from '../market/KsMarketModal.vue'
 import BattleReportModal from '../modals/BattleReportModal.vue'
 import TutorialOverlay from '../modals/TutorialOverlay.vue'
 import type { PlayerSnapshot, ExtraQuest, MarchState, HeroState, QuestState, QuestTarget, Treatment, UnitId } from '@kingdom/shared'
@@ -58,6 +60,7 @@ const props = defineProps<{
   command?: HeroState
   reader?: WorldReader
   shop?: ShopApi
+  market?: MarketApi
   marches?: MarchState[]
   feedback?: string[]
   timezone?: string
@@ -94,7 +97,8 @@ function upgradeFacility(id: string) {
 watch(() => (!!site.value || !!militaryUnit.value) && props.snapshotAt !== undefined && props.now - props.snapshotAt >= 60_000, due => {
   if (due && !props.pending && !document.hidden) emit('refreshStock')
 })
-const covered = computed(() => modalOpen.value || !!site.value || !!militaryUnit.value)
+const marketTab = ref<'buy'|'cancel'>()
+const covered = computed(() => modalOpen.value || !!marketTab.value || !!site.value || !!militaryUnit.value)
 const healed = ref<Treatment[]>([])
 const completions = ref<{ id: string, message: string, until: number }[]>([])
 const recent = computed(() => completions.value.filter(row => props.now < row.until))
@@ -298,13 +302,8 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
     <section id="game-canvas" class="canvas" :data-scene="scene"
       :aria-label="interpolate(t.canvas, { scene: t.scenes[scene], city: city.name,
         coordinates: cityCoordinates(city), status: t.cityStatus[city.status] })">
-      <div v-if="scene === 'npc-city'" class="npc-plaza">
-        <KsPanel variant="accent" class="npc-plaza__stage">
-          <HudIcon name="cities" />
-          <h1>{{ t.scenes[scene] }}</h1>
-          <p>{{ t.npcCityPending }}</p>
-        </KsPanel>
-      </div>
+      <CityPlaza v-if="scene === 'npc-city'" :api="market" :now="now" :covered="covered" :wake="wake"
+        @shop="openDestination('shop')" @market="marketTab=$event" @error="emit('error',$event)" @sync="emit('purchased',$event)" />
       <slot v-else name="scene" :mode="scene" :city="city">
         <MorningstarCityCanvas v-if="scene === 'castle'" :now="now" :key="city.status" :city="city" :covered="covered"
           :live="live" :pending="pending" @inspect="inspect" @land="emit('land')" />
@@ -331,7 +330,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
       <CityEffectsBar :effects="city.effects" :now="now" />
     </div>
     <CastleStrip :cities="cities" :selected-id="city.id" @select="enterCastle" />
-    <TopResourceBar :city="city" :gold="wallet.gold" :elapsed-ms="snapshotAt === undefined ? 0 : now - snapshotAt" />
+    <TopResourceBar :city="scene === 'npc-city' ? capital : city" :gold="wallet.gold" :elapsed-ms="snapshotAt === undefined ? 0 : now - snapshotAt" />
     <nav v-if="scene === 'castle'" class="hud-frame city-shortcuts" :aria-label="t.castle">
       <KsButton v-for="[item, icon] in shortcuts" :key="item" variant="ghost" @click="openDestination(item)">
         <HudIcon :name="item" :asset-id="'ui.icon.hud.' + icon" />{{ t.destinations[item] }}
@@ -342,7 +341,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
 
     <KsButton v-if="scene === 'world' && live && prepareBuilding" class="field-refresh" :disabled="locked || !fieldRefresh"
       :title="q.tips.fieldRefresh" @click="send({ kind: 'field-refresh' })">{{ f.refresh }} × {{ fieldRefresh ?? 0 }}</KsButton>
-    <QuickQuestCard v-if="current || !quests" :quest="current" :preview="quickQuest" :busy="busy"
+    <QuickQuestCard v-if="scene !== 'npc-city' && (current || !quests)" :quest="current" :preview="quickQuest" :busy="busy"
       :locked="locked" :countdown="countdown" @activate="guide()" />
     <div v-if="!modalOpen && (retry || error)" class="quest-feedback">
       <KsActionFeedback v-if="retry" persistent state="retryable" :message="q.retry" @retry="resend" />
@@ -375,7 +374,9 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
     <BuildingActionModal v-else-if="site && prepareBuilding" :site="site" :city="city" :now="now"
       :completed="recent.some(row => row.id === site?.slotId)" :prepare="prepareBuilding" :pending="pending"
       @close="slot = undefined" @select="slot = $event" @cancelled="cancelled" />
-    <KsShopModal v-if="modalOpen && destination === 'shop'" :api="shop" :wallet="wallet"
+    <KsMarketModal v-if="marketTab && market" :api="market" :initial="marketTab" :now="now" :wake="wake"
+      @sync="emit('purchased',$event)" @close="marketTab=undefined" @error="emit('error',$event)" />
+    <KsShopModal v-else-if="modalOpen && destination === 'shop'" :api="shop" :wallet="wallet"
       @purchased="emit('purchased',$event)" @close="modalOpen=false" @error="emit('error',$event)" />
     <QuestModal v-else-if="modalOpen && destination === 'quests' && quests" :quests="quests" :busy="busy" :locked="locked"
       :extra="extraQuests" :server-time-ms="now" :reset-at-ms="resetAtMs"
@@ -453,17 +454,6 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
   border: var(--ks-hud-frame);
   color: var(--ks-gold-bright);
 }
-.npc-plaza { display: grid; place-items: center; height: 100% }
-.npc-plaza__stage {
-  display: grid;
-  justify-items: center;
-  gap: var(--ks-space-2);
-  padding: var(--ks-space-6);
-  color: var(--ks-text-secondary);
-}
-.npc-plaza__stage .hud-icon { font-size: 44px }
-.npc-plaza__stage :deep(.ks-framed__corners) { inset: var(--ks-space-2) }
-.npc-plaza__stage h1 { color: var(--ks-gold-bright); font: bold var(--ks-font-lg) var(--ks-font-display) }
 .city-shortcuts {
   position: absolute;
   right: 17px;

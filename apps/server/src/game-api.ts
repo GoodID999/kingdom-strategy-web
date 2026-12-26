@@ -1,4 +1,8 @@
 import { createShop, ShopError } from './modules/shop/purchase.ts'
+import { createMarket, type Schedule } from './modules/market/actions.ts'
+import { MarketError } from './modules/market/config.ts'
+import type { Intent } from './modules/market/contract.ts'
+import type { Query } from './modules/market/overview.ts'
 import type { Purchase } from './modules/shop/contract.ts'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { activeConfig } from './balance.ts'
@@ -64,12 +68,17 @@ const failures = new Map<string, [number, string]>([
 export function registerGameApi(
   api: FastifyInstance, game: ReturnType<typeof openConnections>['game'], clock: GameClock,
   policy: ReturnType<typeof worldPolicy>, draw?: (max: number) => number,
+  schedule?: Schedule,
 ) {
   const { pool, redis, connectRedis } = game
   const admissions = createAdmissions(redis, clock)
   const commands = createWorldCommands(pool, redis, clock, { connectRedis, landing: policy.landing, draw })
   api.addHook('onRequest', async (_req, reply) => { reply.header('Cache-Control', 'no-store') })
   api.setErrorHandler((error, _request, reply) => {
+    if (error instanceof MarketError) {
+      return reply.code(error.message==='INVALID_REQUEST' ? 400 : error.message==='CITY_NOT_FOUND' ? 404 : 409)
+        .send({ code:error.message })
+    }
     if (error instanceof ShopError) {
       return reply.code(error.message==='INVALID_QUANTITY' ? 400 : 409).send({ code:error.message })
     }
@@ -145,6 +154,36 @@ export function registerGameApi(
       return reply.header('X-Player-Revision',revision).send(body)
     })
   const positive = { type:'integer',minimum:1,maximum:Number.MAX_SAFE_INTEGER }
+  const market = createMarket(game,clock,schedule)
+  const resourceType = { enum:['wood','stone','iron','food'] }
+  const marketFields = (properties:Record<string,unknown>)=>({ type:'object',properties,additionalProperties:false })
+  for (const path of ['/cities/plaza','/cities/:cityId/plaza']) {
+    api.get<{ Params:{cityId?:string} }>(path,{ schema:{ params:marketFields({ cityId:id }),querystring:marketFields({}) } },
+      async (req,reply)=>{
+        const { body,revision } = await market.read(bearer(req),req.params,true)
+        return reply.header('X-Player-Revision',revision).send(body)
+      })
+  }
+  api.get<{ Querystring:Query }>('/market/overview',{ schema:{ querystring:marketFields({ cityId:id,resourceType,
+    sort:{ enum:['price_asc','price_desc'] } }) } },async (req,reply)=>{
+    const { body,revision } = await market.read(bearer(req),req.query)
+    return reply.header('X-Player-Revision',revision).send(body)
+  })
+  function marketRoute(action:Intent['action'], properties:Record<string,unknown>) {
+    const path = '/market/orders'+(action==='list' ? '' : '/:orderId/'+action)
+    const options = schema({ ...properties,expectedRevision:revision })
+    api.post<{ Body:{expectedRevision:number},Params:{orderId?:string} }>(path,{ ...options,
+      schema:{ ...options.schema,params:marketFields({ orderId:id }),querystring:marketFields({}) } },async (req,reply)=>{
+      const key = req.headers['x-idempotency-key']
+      if (typeof key!=='string' || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(key)) throw new MarketError('INVALID_REQUEST')
+      const intent = { ...req.body,...req.params,action } as Intent
+      const { body,revision } = await market.act(bearer(req),key,intent)
+      return reply.header('X-Player-Revision',revision).send(body)
+    })
+  }
+  marketRoute('list',{ resourceType,quantity:positive,unitPrice:positive })
+  marketRoute('buy',{ quantity:positive,expectedUnitPrice:positive,expectedTaxRatePct:{ type:'integer',minimum:0,maximum:100 } })
+  marketRoute('cancel',{})
   api.post<{ Body:Purchase }>('/shop/purchase',schema({ skuId:plot,quantity:positive,expectedUnitPrice:positive,
     expectedCurrency:{ enum:['gold','gem'] },expectedCycleKey:{ type:'string',minLength:1,maxLength:160 } }),
   async (req,reply) => {

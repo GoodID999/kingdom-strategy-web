@@ -1,0 +1,141 @@
+.market-wallet,.market-wallet b { display: flex; align-items: center; gap: 10px }
+.market-wallet b {
+  min-width: 116px; justify-content: space-between; height: 40px; padding: 0 12px;
+  background: var(--ks-bg-panel); border: var(--ks-hud-separator); border-radius: 6px; font-size: 15px;
+}
+.market-wallet .hud-icon,.market-wallet .market-icon { font-size: 22px }
+.market-wallet b:last-child { font-weight: normal; font-size: 13px; color: var(--ks-text-secondary) }
+.market-wallet strong { color: var(--ks-gold-bright); margin-left: 14px; font-size: 16px }
+.market-wallet [role=status] { color: var(--ks-success-text); font-size: 14px; margin-right: 12px }
+.market-body {
+  height: 100%; font-size: 16px; color: var(--ks-text-primary);
+  & > div { height: 100% }
+  & .ks-tabs { position: absolute; top: 0; left: 177px; height: 60px; gap: 8px; border: none }
+  & .ks-tabs button { justify-content: center; min-width: 96px; font-size: 15px; font-weight: bold; border-bottom-width: 3px }
+  & .ks-tabs button:last-child { min-width: 156px }
+  & .ks-tabs__badge { color: var(--ks-gold-bright); background: var(--ks-bg-card); border: var(--ks-hud-frame) }
+  & .ks-tabs__panel:not([hidden]) { padding: 0; height: 100%; display: flex; flex-direction: column }
+  & .ks-tabs__panel:focus-visible { outline-offset: -4px }
+  & button,& input { font-variant-numeric: tabular-nums }
+  & .ks-tabs__panel button {
+    cursor: pointer; min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center;
+    background: var(--ks-bg-card); border: var(--ks-hud-separator); border-radius: 6px; font-weight: bold;
+    &:enabled:hover { border-color: var(--ks-gold-primary); color: var(--ks-gold-bright) }
+    &:focus-visible { outline-offset: -3px }
+  }
+  & .ks-tabs__panel button[aria-pressed=true] {
+    color: var(--ks-gold-bright); border: 2px solid var(--ks-gold-bright);
+    background: color-mix(in srgb,var(--ks-gold-glow) 55%,var(--ks-bg-card));
+  }
+  & .ks-tabs__panel :is(button,input):disabled { cursor: default }
+  & .hud-icon { font-size: 20px }
+  & .market-tools {
+    height: 70px; flex: none; border-bottom: var(--ks-hud-separator); padding: 0 23px;
+    display: flex; align-items: center; gap: 10px; background: var(--ks-bg-obsidian);
+    & button { min-width: 96px; gap: 8px; color: var(--ks-text-secondary); font-size: 14px }
+    & button:first-child { min-width: 78px }
+    & .sort { margin-left: auto; color: var(--ks-text-primary); width: 104px }
+    & .rate + .sort { margin-left: 0 }
+  }
+  & .rate,& .empty button {
+    display: grid; place-items: center; margin-left: auto; min-width: 96px; height: 44px; border-radius: 6px;
+    font-size: 14px; background: var(--ks-gold-glow); color: var(--ks-warning-text); border: var(--ks-hud-frame);
+  }
+  & .trade { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0,100fr) minmax(0,0fr); padding: 16px 23px 22px }
+  & .split { grid-template-columns: minmax(0,62fr) minmax(0,38fr); gap: 16px }
+  & .offers { display: grid; grid-template-rows: 26px minmax(0,1fr); min-height: 0; gap: 8px }
+  & .columns { font-size: 12px; font-weight: bold; border-bottom: var(--ks-hud-separator); color: var(--ks-text-secondary) }
+  & .columns,& .listing { display: grid; padding: 0 17px; align-items: center }
+  & .columns span:last-child { text-align: right }
+  & .row { grid-template-columns: 33% 24% 25% 18% }
+  & .order-list,& .my-orders,& .journeys { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin }
+  & .ks-tabs__panel .listing {
+    display: grid; width: 100%; height: 66px; background: var(--ks-bg-card); border: var(--ks-hud-separator);
+    border-radius: var(--ks-radius-md); text-align: left; padding: 0 15px;
+  }
+  & .listing + .listing { margin-top: 8px }
+  & .listing b,& .listing strong,& time,& .journey > div,& .headline b,& .estimate b,& .seller b {
+    display: flex; align-items: center; gap: 6px; color: var(--ks-text-primary)
+  }
+  & .listing strong { gap: 14px; color: inherit }
+  & .row b:first-of-type,& .headline b { color: var(--ks-gold-bright) }
+  & time { font-size: 14px; justify-self: end; color: var(--ks-text-secondary); font-weight: normal }
+  & time .market-icon { color: var(--ks-icon-mist); stroke: currentColor; font-size: 13px }
+  & i {
+    display: grid; place-items: center; width: 44px; height: 44px; border: var(--ks-hud-separator);
+    border-radius: 6px; background: var(--ks-bg-recessed); font-style: normal;
+    & .hud-icon { font-size: 32px }
+  }
+  & [aria-pressed=true] i,& .headline i { border-color: var(--ks-gold-primary) }
+  & aside { min-width: 0; display: flex; flex-direction: column; padding: 16px 20px 13px; gap: 14px;
+    border-radius: var(--ks-radius-md); border: var(--ks-hud-frame); background: color-mix(in srgb,var(--ks-bg-panel),var(--ks-bg-obsidian)) }
+  & .headline { display: flex; align-items: center; gap: 14px; height: 54px; font-size: 20px }
+  & .headline i { width: 54px; height: 54px }
+  & .headline b,.headline small { display: flex; font-size: 14px }
+  & .headline small { font-weight: normal; color: var(--ks-text-secondary) }
+  & .headline time { margin-left: auto; padding: 6px 12px; border-radius: 6px; border: var(--ks-hud-separator); background: var(--ks-bg-recessed) }
+  & .seller,& .estimate {
+    padding: 6px 14px; background: var(--ks-bg-recessed); font-size: 14px; color: var(--ks-text-secondary);
+    border: var(--ks-hud-separator); border-radius: 6px;
+    & > div { display: flex; align-items: center; justify-content: space-between; min-height: 26px }
+  }
+  & .seller { font-size: 13px }
+  & .seller b { max-width: 86% }
+  & .seller b.ks-ellipsis { display: block }
+  & .seller div:last-child b { color: var(--ks-gold-bright) }
+  & h3 { display: flex; justify-content: space-between; color: var(--ks-text-secondary); font-size: 14px; margin: 0 0 6px }
+  & h3 span { font-weight: normal; font-size: 13px }
+  & .estimate { padding-block: 10px }
+  & .estimate .total { border-top: var(--ks-hud-separator); margin-top: 6px; padding-top: 6px; font-weight: bold }
+  & .total b { font-size: 18px; color: var(--ks-gold-bright) }
+  & .estimate .gain,& .journey .gain { color: var(--ks-success-text) }
+  & .estimate .red,& .headline .red { color: var(--ks-danger-text) }
+  & footer { margin-top: auto; display: grid; grid-template-rows: 46px auto; gap: 10px }
+  & footer .confirm { grid-row: 2 }
+  & .retry {
+    display: flex; align-items: center; color: var(--ks-danger-text); background: var(--ks-danger-bg);
+    border: 1px solid var(--ks-danger-border); border-radius: 6px; font-size: 14px; padding-left: 12px;
+    & button { background: transparent; border-color: transparent }
+    & button:first-child { margin-left: auto; border-color: var(--ks-danger-text); color: var(--ks-text-primary); width: 62px }
+  }
+  & footer .confirm { height: 48px; background: var(--ks-primary-bg); border: var(--ks-hud-rim) }
+  & .ks-tabs__panel :is(.confirm,.counter button,input):disabled {
+    background: var(--ks-bg-card); border-color: var(--ks-border); color: var(--ks-text-muted); filter: grayscale(1);
+  }
+  & .sell { grid-template-columns: 440px minmax(0,1fr); gap: 0; padding: 0 }
+  & .inventory { background: var(--ks-bg-recessed); padding: 20px 27px; border-right: var(--ks-hud-separator) }
+  & .inventory .listing { grid-template-columns: 54px 1fr auto; gap: 16px; margin-top: 14px; height: 94px; font-size: 19px }
+  & .inventory i { width: 52px; height: 52px }
+  & .sell aside { padding: 20px 44px 28px; background: none; gap: 0; border: none }
+  & .sell .headline { margin-top: 8px; border: var(--ks-hud-frame); border-radius: 8px; height: 94px; padding: 0 20px; background: var(--ks-bg-card) }
+  & .settings { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 28px; margin: 30px 0 }
+  & .sell .estimate { padding: 12px 22px; font-size: 16px }
+  & .sell .estimate > div { min-height: 48px }
+  & .sell .estimate .total { min-height: 58px }
+  & .sell .confirm { height: 52px }
+  & .queue { padding: 20px 27px; height: 100%; display: flex; flex-direction: column }
+  & .queue h3 { font-size: 16px; margin-bottom: 8px }
+  & .queue h3 b { color: var(--ks-gold-bright) }
+  & .journeys { height: 200px; flex: none; margin-bottom: 18px }
+  & .journey { display: grid; grid-template-columns: 20% 23% 1fr 96px; align-items: center; height: 82px;
+    margin-bottom: 12px; padding: 0 18px; background: var(--ks-bg-card); border-radius: 8px; border: var(--ks-hud-separator) }
+  & .journey > div { gap: 16px }
+  & .journey .gain { display: block; font-size: 14px }
+  & .journey time { color: var(--ks-warning-text); font-size: 16px; font-weight: bold }
+  & progress { width: 100%; height: 12px; appearance: none }
+  & progress::-webkit-progress-bar { background: var(--ks-bg-recessed); border: var(--ks-hud-separator); border-radius: 8px }
+  & progress::-webkit-progress-value { background: var(--ks-gold-bright); border-radius: 8px }
+  & .mine { grid-template-columns: 24% 18% 19% 24% 15% }
+  & .mine.columns { padding-bottom: 6px; margin-bottom: 10px }
+  & .mine time { justify-self: start }
+  & .mine .withdraw { justify-self: end; width: 90px; font-size: 14px; color: var(--ks-danger-text); background: var(--ks-danger-bg); border-color: var(--ks-danger-border) }
+  & .empty { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 18px; color: var(--ks-text-secondary) }
+  & .empty .market-icon { font-size: 68px; stroke: var(--ks-icon-mist) }
+  & .empty button { margin: 0; width: 144px }
+  & .queue .empty { height: 160px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .market-body .trade:not(.sell) { transition: grid-template-columns var(--ks-transition-fast) }
+  .market-body .split aside { animation: reveal-market var(--ks-transition-fast) }
+}
+@keyframes reveal-market { from { opacity: 0; transform: translateX(12px) } }

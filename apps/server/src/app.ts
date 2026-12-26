@@ -4,6 +4,7 @@ import { resetSchedule } from './game-time.ts'
 import { createUuidV7 } from './uuid.ts'
 import type { openConnections } from './connections.ts'
 import { registerGameApi } from './game-api.ts'
+import type { Schedule } from './modules/market/actions.ts'
 import { worldPolicy } from './world-policy.ts'
 import metadata from '../package.json' with { type: 'json' }
 
@@ -24,13 +25,14 @@ export function createApp(
   timezone = DEFAULT_WORLD_TIMEZONE,
   policy = worldPolicy(),
   draw?: (max: number) => number,
+  schedule?: Schedule,
 ) {
   new Intl.DateTimeFormat('en', { timeZone: timezone })
   const app = Fastify({ genReqId: createUuidV7(clock), requestIdHeader: false,
     ajv: { customOptions: { coerceTypes: false, removeAdditional: false } } })
   app.addHook('onClose', connections.close)
   const game = connections.game
-  if (game) app.register(async api => registerGameApi(api, game, clock, policy, draw), { prefix: '/api' })
+  if (game) app.register(async api => registerGameApi(api, game, clock, policy, draw, schedule), { prefix: '/api' })
   app.get<{ Querystring: { since: string } }>('/health/time', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')
     const since = request.query.since

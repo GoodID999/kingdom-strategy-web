@@ -4,6 +4,8 @@ import type { GameClock } from '@kingdom/shared'
 type Pool = ReturnType<typeof openConnections>['game']['pool']
 import { createAdmissions } from '../apps/server/src/admissions.ts'
 import { createApp } from '../apps/server/src/app.ts'
+import { createMarket } from '../apps/server/src/modules/market/actions.ts'
+import { createGuestService } from '../apps/server/src/world-commands.ts'
 import { createMarchService } from '../apps/server/src/marches.ts'
 import { createBattleService } from '../apps/server/src/combat/service.ts'
 import { activeConfig } from '../apps/server/src/balance.ts'
@@ -67,7 +69,7 @@ export async function auditWorld(clock: GameClock, seed = 42, area = false) {
     await pool.query('CREATE SCHEMA '+schema)
     created = true
     const migrations = await migrate(pool,clock)
-    if (migrations.length!==12 || migrations[11]!=='0012_shop_system.sql') throw new Error('Migration mismatch')
+    if (migrations.length!==13 || migrations[12]!=='0013_city_market_system.sql') throw new Error('Migration mismatch')
     const worldId = area ? uuid() : await createTestWorld(pool)
     if (area) {
       const { right, bottom } = activeConfig.areaA!
@@ -119,7 +121,32 @@ export async function auditWorld(clock: GameClock, seed = 42, area = false) {
     }
     const advance = (seed?: () => number) => createMarchService(pool,redis,clock).advanceWorldByClock(worldId,seed)
     const fight = (battleId:string) => createBattleService(pool,redis,clock).advanceBattleSegments({worldId,battleId})
-    return { url, pool, close, versions, uuid, invitations, shopFunds, packets, advance, fight }
+    async function marketSeed() {
+      const guest = createGuestService(pool,redis,clock,{allowIp:async()=>true,verifyTurnstile:async()=>true})
+      const trade = createMarket(connections.game,clock)
+      const grant = createSettlementService(pool,redis,clock,()=>[])
+      const guild = uuid()
+      await pool.query('INSERT INTO guilds(world_id,origin_world_id,guild_id,display_name,updated_at) VALUES($1,$1,$2,$3,$4)',
+        [worldId,guild,'銀翼黎明商貿公會',clock.now()])
+      for (const resourceType of ['wood','stone'] as const) {
+        const sessionId = uuid()
+        const result = await guest({worldId,requestId:uuid(),subjectHash:uuid(),ipHash:uuid(),region:'A',expectedRevision:0},sessionId)
+        const { playerId } = result.guest!
+        await pool.query('UPDATE players SET guild_id=$2 WHERE player_id=$1',[playerId,guild])
+        const assetId = result.opening!.assets.find(a=>a.key===resourceType)!.id
+        await grant({worldId,playerId,sessionId,requestId:uuid(),expectedRevision:1},
+          {kind:'post',reasonCode:'AUDIT_MARKET',changes:[{assetId,delta:30000}]})
+        let expectedRevision = 2
+        for (const unitPrice of (resourceType==='wood' ? [3,5,7,9] : [4,6,8])) {
+          const listing = await trade.act(sessionId,uuid(),{action:'list',resourceType,
+            unitPrice,quantity:unitPrice===3 ? 4500 : 800*unitPrice,expectedRevision})
+          expectedRevision = listing.revision
+        }
+      }
+      await pool.query('UPDATE npc_cities SET owner_guild_id=$1 WHERE world_id=$2',[guild,worldId])
+      return ()=>clock.now().getTime()
+    }
+    return { url, pool, close, versions, uuid, invitations, shopFunds, packets, advance, fight, marketSeed }
   } catch (error) {
     await close()
     throw error

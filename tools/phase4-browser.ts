@@ -243,7 +243,7 @@ export async function journey(s: Session, visuals = false, entry?:'panel'|'quick
   }
   const scene = async (i: number) => {
     await page.locator('.scenes button').nth(i).click()
-    await page.locator(i===2 ? '.npc-plaza' : 'canvas[data-state=ready]').waitFor()
+    await page.locator(i===2 ? '.npc-plaza__stage' : 'canvas[data-state=ready]').waitFor()
     await page.waitForTimeout(550)
   }
   const frames = () => page.evaluate(()=>(window as unknown as {stats: ReturnType<typeof observe>}).stats)
@@ -590,7 +590,7 @@ export async function verifyHud({page,begin,capture,record}: Session) {
     for (const [i,scene] of ['castle','world','npc-city'].entries()) {
       await page.locator('.scenes button').nth(i).click()
       await page.locator('#game-canvas[data-scene="'+scene+'"]').waitFor()
-      await page.locator(i === 2 ? '.npc-plaza' : 'canvas[data-state=ready]').waitFor()
+      await page.locator(i === 2 ? '.npc-plaza__stage' : 'canvas[data-state=ready]').waitFor()
       await page.mouse.move(700,400)
       assert.equal(await page.locator('.construction').isVisible(), i === 0)
       assert.equal(await page.locator('.main-nav .caption').nth(5).innerText(), '公會')
@@ -621,7 +621,7 @@ export async function verifyHud({page,begin,capture,record}: Session) {
           })),
         }
       })
-      assert.equal(data.boxes.length,[10,9,8][i])
+      assert.equal(data.boxes.length,[10,9,7][i])
       const expected = [
         ...'gold wood stone iron food pop'.split(' ').map(n=>'ui.icon.resource.'+n),
         ...'shop bag quest hero barracks guild mail ranking settings'.split(' ').map(n=>'ui.icon.nav.'+n),

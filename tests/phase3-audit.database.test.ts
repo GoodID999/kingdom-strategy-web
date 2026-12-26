@@ -50,6 +50,9 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
   const subjectHash = uuid()
   const city = 'cities/:cityId/'
   const matrix: Record<string, object> = {
+    'market/orders':{ resourceType:'wood',quantity:1,unitPrice:3 },
+    'market/orders/:orderId/buy':{ quantity:1,expectedUnitPrice:3,expectedTaxRatePct:5 },
+    'market/orders/:orderId/cancel':{},
     'shop/purchase': { skuId:'food',quantity:1,expectedCurrency:'gold',expectedUnitPrice:1500,expectedCycleKey:'expired' },
     guests: { region: 'A' }, 'guests/bind': {}, 'internal/cities/hibernate': {}, 'cities/return': { region: 'A' },
     [city+'buildings/construct']: plaza, [city+'buildings/upgrade']: f.upgrade('town-hall'),
@@ -71,27 +74,41 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
     'world/aoi': { x: 0, y: 0, width: 1, height: 1 },
   }
   expect(routes.sort()).toEqual(Object.keys(matrix).map(p => 'POST /api/'+p).sort())
+  expect(routes).toHaveLength(39)
   for (const [route, fields] of Object.entries(matrix)) {
     const guest = route === 'guests', worker = route === 'internal/cities/hibernate', bind = route === 'guests/bind'
     const requestId = uuid(), expectedRevision = guest ? 0 : 1
     const owner = { worldId, playerId, requestId, expectedRevision }
     const shop = route==='shop/purchase'
-    const payload = shop ? fields : { ...owner, ...(guest && { playerId: undefined }), ...fields }
-    const path = route.replace(':cityId',f.cityId).replace(':formationId',uuid()).replace(':questId','B01')
+    const market = route.startsWith('market/')
+    const payload = market ? { ...fields,expectedRevision } : shop ? fields : { ...owner, ...(guest && { playerId: undefined }), ...fields }
+    const path = route.replace(':orderId',uuid()).replace(':cityId',f.cityId).replace(':formationId',uuid()).replace(':questId','B01')
       .replace(':reportId',uuid()).replace(':battleId',uuid()).replace(':heroId',uuid()).replace(':targetId',uuid())
     const ticket = guest ? await admissions.guest({ worldId, requestId, expectedRevision: 0, region: 'A', subjectHash }, '127.0.0.1', true)
       : worker ? await admissions.hibernate(owner)
         : bind ? await admissions.bind({ ...owner, sessionId }, { kind: 'bind', provider: 'email', subjectHash }) : undefined
     async function check(status: number, change = {}, auth = sessionId, grant = ticket, error?: string) {
       const r = await fetch(base+'/api/'+path, { method: 'POST', body: JSON.stringify({ ...payload, ...change }),
-        headers: { 'content-type': 'application/json', ...(shop && grant && { 'x-idempotency-key':grant }), ...(auth && { authorization: 'Bearer '+auth }),
+        headers: { 'content-type': 'application/json', ...((shop || market) && grant && { 'x-idempotency-key':grant }), ...(auth && { authorization: 'Bearer '+auth }),
           ...(grant && { 'x-admission': grant }) } })
       const result = await r.json()
       expect(r.headers.get('cache-control')).toBe('no-store')
       expect(r.status, route+' '+result.error).toBe(status)
-      if (error) expect(result.error,route).toBe(error)
+      if (error) expect(market && result.code ? result.code : result.error,route).toBe(error)
     }
     try {
+      if (market) {
+        await check(400)
+        for (const change of [owner,{expectedRevision:undefined},{expectedRevision:-1},{totalPay:0},{etaSeconds:0},
+          {playerId:other.playerId},{worldId:uuid()},{quantity:'1'},{sellerNet:1}]) await check(400,change,sessionId,requestId)
+        await check(401,{},'',requestId)
+        await check(401,{},uuid(),requestId)
+        if (route==='market/orders') {
+          await check(409,{expectedRevision:0},sessionId,requestId,'STALE_REVISION')
+          await lease('kingdom:market:'+digest([worldId,playerId,requestId]),()=>check(409,{},sessionId,requestId,'IDEMPOTENT_UNKNOWN'))
+        } else await check(409,{},sessionId,requestId)
+        continue
+      }
       if (shop) {
         await check(400)
         for (const change of [owner,{ totalCost:1 },{ discount:100 },{ wallets:{ gold:1 } },{ playerId:other.playerId },

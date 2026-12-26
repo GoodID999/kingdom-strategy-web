@@ -11,7 +11,7 @@ import { runCase, type Session } from './phase3-browser.ts'
 import { economy, prepare, verifyHud } from './phase4-browser.ts'
 import { reconcile } from './phase4-evidence.ts'
 
-const output = '.cache/wo-022/regression-archive/phase5a'
+const output = '.cache/wo-023/regression-archive/phase5a'
 const minute = 60000
 const panel = { entrySource:'quest-panel' }
 const claim = (id:string) => 'quests/'+id+'/claim'

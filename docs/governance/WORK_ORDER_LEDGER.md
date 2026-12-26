@@ -35,6 +35,7 @@
 | WO-021-P1 | COMPLETE（本機全端工程驗收） | 2026-12-25。英雄 v7、戰報 v8、三軌任務、教學與 HUD，實機左右對照看板。 | 417/417、POST 35/35、25 案 347 張，精選 12 張。維持 38 PASS / 3 PENDING。 |
 | WO-021-P2 | COMPLETE（本機工程門禁） | 2026-12-25。英雄與招募精簡、v8 戰報、三軌獎勵及教學導引，更新離線對照看板。 | 419/419、POST 35/35、25 案 353 張、精選 12 張。維持 38 PASS / 3 PENDING，英雄配點與洗點規則待定。 |
 | WO-022 | COMPLETE | 2026-12-26。P5-UI-1 商店與禮包、週期限購、收據與庫存、主城擴充、單窗 HUD、離線看板。442/442，S01 36/36，Chrome 26/26。 | 既有 38/41。新定價、限購與行軍基準待企劃確認。 |
+| WO-023 | COMPLETE | 2026-12-26。P5-UI-2 NPC 公共城市、託管、交易、商隊與退還、單層市場及離線審查。455/455，S01 39/39，Chrome 27/27。 | 交易參數待企劃核定，D6、E1、E4 待發布前驗收。 |
 
 ## WO-001 追溯
 
@@ -905,15 +906,30 @@ audit／test schema 0，保留既有 1 個 kingdom_map_*。public 的 worlds、p
 | `tools/` | `shop-audit.ts` | `audit-dist.ts`、`phase4-audit.ts`、`phase5a-audit.ts`、`visual-review.ts`、`visual-review-page.ts` |
 | `docs/` | [p5-ui-1-shop](../ui-references/p5-ui-1-shop/) 01–08 定案圖及 `UX_CONTRACT.md` | [圖資索引](../ui-references/README.md)、`governance/DECISION_LOG.md`、`governance/WORK_ORDER_LEDGER.md` |
 
+## WO-023 · P5-UI-2 城市廣場與市場（2026-12-26）
+
+基準 `856fcf8`，見 [本單決策](DECISION_LOG.md) 與 [REV-2 視覺契約](../ui-references/p5-ui-2-city-market/UX_CONTRACT.md)。只匯入 8 張定案圖及契約，圖資只供審查。沿用主城 HUD、商店、既有結算與鎖版配置。市場使用三條 POST、兩種廣場查詢與市集總覽。
+
+- **施工邊界**　伺服器新增 0013、city／market 模組與 caravan Worker，串接路由、喚醒讀取和排程生命週期。前端新增公共城市、交易元件與市場狀態管理，串接既有 GameShell、KsModal、工作階段與繁中詞典。驗收異動限測試、正式包掃描、視覺腳本、授權文件和治理帳本。
+- **完工門禁**　`npm run typecheck`、`npm run lint`、`npm run deadcode`、`npm run test`、`npm run build` 實跑完成。tsc 與 vue-tsc 無錯、ESLint 0 錯誤 0 警告、Knip 0 未用，Vitest 45 檔 455/455、跳過 0。市場與稽核兩檔另跑 22/22，含市場 13 項與 [S01](../../tests/phase3-audit.database.test.ts) 枚舉實際註冊 POST 39/39。正式建置無警告，62 個排除標記掃描後端 59 檔及前端 85 檔，命中 0。工作區 25 檔調整、27 檔新增，不含本機快取。
+- **複驗過程**　首輪市場搶買與重送無非預期 409、死鎖或逾時。整體門禁曾有失敗。跨單測試曾因建置共用 dist 造成回歸讀檔中斷，已分離測試建置輸出。舊 early 案重載後改為等工作階段上線才派遣。重試告警預留 56px，避免推動按鈕區。撤單重送測試改分開檢查 HTTP 狀態與掛單狀態。全套與 Chrome 同跑期間，主線、戰鬥補給、地圖預算曾逾時。分開重跑全數通過，保留原逾時門檻。
+- **本機潔淨**　PostgreSQL 16.16 已依序套用 0001–0013。public 保留 13 筆遷移紀錄與 21 筆既有商店目錄。原有 35 表、市場 3 表、NPC 城市 1 表合計 39 表均空。測試 schema 0，Redis 7.4.12 鍵 0。
+- **交易實測**　[市場測試](../../tests/market.database.test.ts) 以 Fastify、PostgreSQL、Redis 及 BullMQ 執行。12 人各買 11 件搶 88 件，8 筆成交、4 筆預期售罄，餘量為零。另案同鍵 16 次僅一張收據、一支商隊。11 × 3 的小計 33，稅 2、扣款 35、手續費 2、賣方實收 31。100 件僅退 89 件。上架與撤單各 12 次同鍵重送均只異動一次。驗證對向成交、買撤競態、跨服、改價、偽造金額、槽位、金額護欄、超倉與強制商隊寫入失敗後整筆回滾。
+- **排程實測**　以注入時鐘推至截止點，真實 BullMQ 延遲任務提前喚起，與廣場、市集讀取競爭。另案省略提交後入隊，並行呼叫兩次補掃且無客戶端讀取。兩案均逐一比對流水、事件與 Outbox，抵達 11、退回 89 各一次。沒有等待自然 24 小時。
+- **視覺實測**　驗收起始由 `tools/visual-review.ts` 核對實體路徑、清空本單快取。Chrome 158.0.8127.108 於 1440 × 810 完成 27 案，市場 13 張、商店 10 張、Phase 5A 六案 34 張、Phase 4 十九案 317 張，合計 374 張。已驗 [離線看板](../../.cache/wo-023/review.html)、[本單 13 張](../../.cache/wo-023/latest-review/)、八組原圖對照、疊圖、放大、Esc。54 次版面檢查位移／重疊／溢出 0／0／0。WebGL HUD 三輪累計建立／釋放 59／59、117／117、175／175，journey 與 panel 終值為 395／395、391／391。待機 60 秒 600 幀，40 張表無變化，HTTP 0。另列六項滿載任務版面模擬三張，不計入實機截圖。
+- **市場實測**　[Chrome 逐步紀錄](../../.cache/wo-023/regression-archive/market/case.json) 使用正式建置，開啟 WO-022 單層商店及市場指定分頁。視窗 1280 × 720、頂欄 60px，選中欄比約 62/38，間隙 16px，四邊 2px 亮金框未裁切。刻意攔住已成交回覆至前端逾時，驗證主鈕灰化、可切頁籤、同鍵重送，扣 3,780 金幣與建一隊各一次。到期只刷新一次，木材入庫 1,200 一次。另驗上架、本人鎖定、下架、清空篩選、讀取失敗與復原。卸載後 interval、timeout、請求及 CLS 皆 0。
+- **鎖版與素材**　與 Git 基準逐位元組相同。P4 SHA-256 `ce1a1cc23e95823c8e01ca82992c428b766edd7bf42d4ca7f686e40adc28b7d6`。P5A SHA-256 `4587cc7a4558bb53b338fc7e597fcdc76a10dc6a916a94256506c6aa79691b3b`。授權圖 136 + 8 + 8 共 152 張。人口使用 `ui.icon.resource.pop`，保留原始契約檔以供對照。
+- **參數待決**　NPC 預設名稱與中央座標、安全區及公告、稅費各 5%、3 隊／5 槽、24 小時、距離係數、四資源單價護欄及分批進位口徑，詳決策紀錄。
+
 ## 41 項自動化防作弊／實機驗收總表
 
-依 [實機清單](../specs/首輪主線實機驗收清單.md) 逐條記錄。A 3、B 15、C 11、D 8、E 4。現況 **38 PASS / 3 PENDING**。WO-021 新案路徑為 `.cache/wo-021/<案例>/<檔名>.png`，既有 WO-020 案例本次同名複驗在 `.cache/wo-021/regression/`，合併見 [SHA-256 索引](PHASE_5A_AUDIT_EVIDENCE.json)。原始範圍見 [WO-020 報告](PHASE_4_AUDIT_REPORT.md)。歷史工單保留當時狀態。
+依 [實機清單](../specs/首輪主線實機驗收清單.md) 逐條記錄。A 3、B 15、C 11、D 8、E 4。現況 **38 PASS / 3 PENDING**。WO-023 同名複驗根目錄為 [regression-archive](../../.cache/wo-023/regression-archive/)，分為 `phase4/`、`phase5a/`、`shop/`、`market/`。各案例 `case.json` 記錄環境、時鐘、步驟及截圖 SHA-256。表內工單為原始驗收來源，本次不將模擬或快轉升格為自然等待或真人實測。過往見 [WO-021 摘要](PHASE_5A_AUDIT_EVIDENCE.json)。原始範圍見 [WO-020 報告](PHASE_4_AUDIT_REPORT.md)。歷史工單保留當時狀態。
 
 | 編號 | 名稱 | 狀態 | 工單／證據 |
 |---|---|---|---|
 | A1 | 首次進城 | PASS | WO-021 · `tutorial/opening`、`relogin`、`reopen`。第一步關閉，重登不彈回，任務窗定位建廣場，快速導引手領 B01 後可重開並完成。 |
 | A2 | 野地資料與占用 | PASS | WO-020 · `journey/opening`。正式主城與五點逐一核守軍。field-spawn 隔離複驗 3 起點各 9 組原狀／單格占用，含備援、補缺及首勝前優先。 |
-| A3 | 入口與任務狀態 | PASS | WO-020 · `journey/gold-unread`。T1/T2 雙入口、施工定位、待領及留場。戰報 0 → 1 → 0，換工作階段仍已讀。 |
+| A3 | 入口與任務狀態 | PASS | WO-020 · `journey/gold-unread`。T1/T2 雙入口、施工定位、待領及留場。戰報 0 → 1 → 0，換工作階段仍已讀。WO-023 加驗 `market/shop-entry`、`market/market-queue` 單窗定位。 |
 | B01 | 建成城市廣場 Lv.1 | PASS | WO-020 · `T1/B01-half`。原槽、扣費、倒數 30 秒與進度 50%，完工釋位，兩入口同步。 |
 | B02 | 建成第二座民房 Lv.1 | PASS | WO-020 · `T1/B02-done`。02 號民房落成，容量 36 → 72。滿人口沿 WO-014 C2。 |
 | B03 | 政務廳升至 Lv.2 | PASS | WO-020 · `T2/B03-locate`。廳 1 → 2，施工中導向同一工程，核前置、扣料及新等級。 |
@@ -949,6 +965,6 @@ audit／test schema 0，保留既有 1 個 kingdom_map_*。public 的 worlds、p
 | D7 | 兵源不足時的恢復支線 | PASS | WO-020 · `recovery/after-reset`。首敗後 1,800 買 8，週五 15:00 重置。supply 滿庫、額滿、紅價及減量恢復。 |
 | D8 | 超過三小時的續接 | PASS | WO-020 · `expiry/redispatch`。4 小時離線與 8 × 30 分鐘在線全額對帳相同，原隊從新點詳情重派。 |
 | E1 | 正常首輪各跑步兵及弓兵一條 | PENDING | WO-020 · `T2/minute-180`。步弓雙線遊戲第 180 分鐘各 5/15，第 730 分鐘各 15/15。缺兩輪自然等待與真人理解耗時觀察。 |
-| E2 | 玩家畫面核對 | PASS | WO-020 · `panel/stopped`。固定槽位、進度、選隊、兵源限制、末撤停產與到期提示。T2 彈窗遮擋已修並重跑。 |
-| E3 | 各例留可重現證據 | PASS | WO-020 · `performance/near`。19 案附步驟、起訖、環境、日誌與截圖摘要。按案例記錄相關事件與差額，背景分頁另用幀與網路計數。 |
+| E2 | 玩家畫面核對 | PASS | WO-020 · `panel/stopped`。固定槽位、進度、選隊、兵源限制、末撤停產與到期提示。T2 彈窗遮擋已修並重跑。WO-023 加驗市場三頁、重試、選中框與收窗清理。 |
+| E3 | 各例留可重現證據 | PASS | WO-020 · `performance/near`。19 案附步驟、起訖、環境、日誌與截圖摘要。按案例記錄相關事件與差額，背景分頁另用幀與網路計數。WO-023 看板逐案核對 27 案合計 374 張實機圖與檔案摘要。 |
 | E4 | 正式驗收前補齊 | PENDING | WO-020 · `performance/zoom-full`。正式 A 區、守軍、增產、PC 三視角已驗。手機 HUD、目標裝置矩陣及延伸系統待驗。 |

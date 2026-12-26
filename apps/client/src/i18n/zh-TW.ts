@@ -1,3 +1,15 @@
+export const marketCopy = {
+  title:'市場交易',shop:'正式商店',notice:'城務公告',safe:'安全區',tax:'稅率',available:'可用商隊',moving:'運輸中',
+  enter:'進入市場',openShop:'開啟商店',trade:'自由交易',official:'官方補給',affairs:'城務',supply:'金幣商店 ・ 寶石禮包',
+  active:'在售掛單',mine:'我的掛單',tabs:{ buy:'市集',list:'上架',cancel:'運輸與掛單' },all:'全部',caravan:'商隊',
+  resource:'資源',price:'單價',buyable:'可購數量',time:'運時',seller:'賣方',guild:'公會',quantity:'數量',limit:'可購',
+  gain:'獲得',taxCost:'稅費',pay:'實付',balance:'餘額',own:'本人掛單',buy:'確認購買',select:'選擇資源',stock:'庫存',
+  options:'掛單設定',sell:'出售數量',max:'上限',deduct:'扣庫存',fee:'手續費',net:'預計入帳',slots:'掛單槽',list:'發布掛單',
+  transit:'進行中運輸',item:'商品',remaining:'剩餘時間',action:'操作',cancel:'下架',noCaravan:'商隊不足',full:'槽位已滿',
+  shortage:'庫存不足',failed:'市集資料載入失敗',empty:'目前沒有可交易的掛單',reset:'檢視全部',unowned:'未佔領',
+  success:{ buy:'購買成功，商隊已出發',list:'掛單已發布',cancel:'已下架，庫存已退還' },
+} as const
+
 export const shopCopy = {
   labels: { gold_shop:'金幣商店', gem_bundles:'寶石禮包', healing_expansion:'治療與擴充' },
   limit: { daily:'今日限購', weekly:'每週限購', permanent:'永久限購', limited:'限時限購', none:'' },
@@ -232,7 +244,6 @@ export const hudCopy = {
   map: '地圖',
   cities: '城市',
   sceneMenu: '場景入口',
-  npcCityPending: '玩家領主相遇與 NPC 互動廣場，後續階段開放',
   switchCity: '切換城池',
   cityNames: ['霜河堡', '東境哨城', '銀松鎮', '曙光港', '北境補給與前線巡守遠征駐地', '紅石關', '暮林城'],
   cityStatus: { on_map: '在地圖上', dormant: '休眠離圖' },

@@ -4,7 +4,7 @@ import { zhTW as t } from '../../i18n/zh-TW'
 import HudIcon from '../hud/HudIcon.vue'
 import KsButton from './KsButton.vue'
 
-defineProps<{ title: string, size?: 'shop' | 'plaza' | 'barracks' | 'command' | 'heroes' | 'quest' | 'report' }>()
+defineProps<{ title: string, size?: 'market' | 'shop' | 'plaza' | 'barracks' | 'command' | 'heroes' | 'quest' | 'report' }>()
 const open = defineModel<boolean>({ required: true })
 const titleId = useId()
 const dialog = useTemplateRef<HTMLElement>('dialog')
@@ -71,7 +71,7 @@ function onKey(event: KeyboardEvent) {
           </div>
           <slot name="header" />
           <KsButton class="ks-modal__close" size="sm" :aria-label="t.ui.close" @click="open = false">
-            <span v-if="size==='shop'">×</span>
+            <span v-if="size==='shop' || size==='market'">×</span>
             <HudIcon v-else name="close" tone="mist" />
           </KsButton>
         </header>
@@ -179,23 +179,29 @@ function onKey(event: KeyboardEvent) {
 .ks-modal:is([data-size=heroes],[data-size=quest]) .ks-modal__title { width: 260px; justify-self: center }
 .ks-modal:is([data-size=heroes],[data-size=quest]) :deep(.ks-tabs button) { height: 36px; padding-inline: 22px }
 .ks-modal:is([data-size=heroes],[data-size=quest]) :deep(.ks-tabs button[aria-selected=true]) { background: transparent }
-.ks-modal[data-size=shop] {
+.ks-modal:is([data-size=shop],[data-size=market]) {
   width: min(1280px,100%); height: 720px; border-color: var(--ks-gold-muted);
   background: var(--ks-bg-obsidian); box-shadow: var(--ks-shadow);
 }
-.ks-modal[data-size=shop] .ks-modal__header {
+.ks-modal:is([data-size=shop],[data-size=market]) .ks-modal__header {
   grid-template-columns: 1fr auto 44px; padding: 0 18px 0 22px; gap: 12px;
   background: linear-gradient(var(--ks-bg-card),var(--ks-bg-panel)); height: 58px; border-bottom: var(--ks-hud-separator);
 }
-.ks-modal[data-size=shop] .ks-modal__title { grid-column: 1; display: flex; gap: 12px; color: var(--ks-text-primary) }
-.ks-modal[data-size=shop] .ks-modal__title h2 { font: bold 23px var(--ks-font-display); letter-spacing: 2px }
-.ks-modal[data-size=shop] .ks-modal__title i { display: none }
-.ks-modal[data-size=shop] .ks-modal__title::before { content: ""; width: 7px; height: 7px; background: var(--ks-gold-primary); rotate: 45deg; margin-left: 2px }
-.ks-modal[data-size=shop] .ks-modal__close { width: 44px; height: 44px; font-size: 22px; font-weight: 400; background: var(--ks-bg-recessed); color: var(--ks-text-secondary) }
-.ks-modal[data-size=shop] .ks-modal__body { padding: 0; overflow: auto }
-.ks-modal[data-size=shop] .ks-framed__corners { z-index: var(--ks-z-toast) }
-.ks-modal[data-size=shop] .ks-framed__corners i { width: 12px; height: 12px; border-width: 2px 0 0 2px; transform: none; background: none }
-.ks-modal[data-size=shop] .ks-framed__corners i:nth-child(even) { left: auto; right: 0; scale: -1 1 }
-.ks-modal[data-size=shop] .ks-framed__corners i:nth-child(n+3) { top: auto; bottom: 0; scale: 1 -1 }
-.ks-modal[data-size=shop] .ks-framed__corners i:last-child { scale: -1 -1 }
+.ks-modal:is([data-size=shop],[data-size=market]) .ks-modal__title { grid-column: 1; display: flex; gap: 12px; color: var(--ks-text-primary) }
+.ks-modal:is([data-size=shop],[data-size=market]) .ks-modal__title h2 { font: bold 23px var(--ks-font-display); letter-spacing: 2px }
+.ks-modal:is([data-size=shop],[data-size=market]) .ks-modal__title i { display: none }
+.ks-modal:is([data-size=shop],[data-size=market]) .ks-modal__title::before { content: ""; width: 7px; height: 7px; background: var(--ks-gold-primary); rotate: 45deg; margin-left: 2px }
+.ks-modal:is([data-size=shop],[data-size=market]) .ks-modal__close { width: 44px; height: 44px; font-size: 22px; font-weight: 400; background: var(--ks-bg-recessed); color: var(--ks-text-secondary) }
+.ks-modal:is([data-size=shop],[data-size=market]) .ks-modal__body { padding: 0; overflow: auto }
+.ks-modal:is([data-size=shop],[data-size=market]) .ks-framed__corners { z-index: var(--ks-z-toast) }
+.ks-modal:is([data-size=shop],[data-size=market]) .ks-framed__corners i { width: 12px; height: 12px; border-width: 2px 0 0 2px; transform: none; background: none }
+.ks-modal:is([data-size=shop],[data-size=market]) .ks-framed__corners i:nth-child(even) { left: auto; right: 0; scale: -1 1 }
+.ks-modal:is([data-size=shop],[data-size=market]) .ks-framed__corners i:nth-child(n+3) { top: auto; bottom: 0; scale: 1 -1 }
+.ks-modal:is([data-size=shop],[data-size=market]) .ks-framed__corners i:last-child { scale: -1 -1 }
+.ks-modal[data-size=market] .ks-modal__header {
+  height: 60px; padding-inline: 24px 12px; background: var(--ks-bg-recessed);
+}
+.ks-modal[data-size=market] .ks-modal__title { justify-self: start }
+.ks-modal[data-size=market] .ks-modal__title h2 { font-size: 20px; letter-spacing: 0 }
+.ks-modal[data-size=market] .ks-modal__body { background: var(--ks-bg-panel) }
 </style>

@@ -601,7 +601,7 @@ it.each([1, 3, 8])('keeps exactly %i owned castles mounted across all three scen
       expect(byClass(root, 'city-shortcuts')).toHaveLength(mode === 'castle' ? 1 : 0)
       expect(byClass(root, 'region-map')).toHaveLength(mode === 'world' ? 1 : 0)
       expect(byClass(teleportBody, 'ks-modal')).toHaveLength(0)
-      if (mode === 'npc-city') expect(content(canvas)).toContain(hudCopy.npcCityPending)
+      if (mode === 'npc-city') expect(content(canvas)).toContain(hudCopy.scenes['npc-city'])
     }
   } finally {
     unmount()

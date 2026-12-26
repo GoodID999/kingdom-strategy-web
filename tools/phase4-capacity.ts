@@ -168,6 +168,7 @@ export async function early(s:Session) {
   await capture('manual-gold')
   await close()
   await page.reload()
+  await page.locator('.shell-status__connection[data-status=online]').waitFor()
   await page.locator('.city canvas[data-state=ready]').waitFor()
   const formationId=state().command.formations[0]!.formationId
   const dispatch=(targetId:string,missionType:string)=>post('marches/dispatch',{formationId,cityId:city().id,targetId,missionType})

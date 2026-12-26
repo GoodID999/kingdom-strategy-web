@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import type { BattleReportPayload } from '@kingdom/shared/combat'
 import type { GrowthAction, FieldAction, FieldDetail, BuildingAction, ShelterAction, QuestAction, MilitaryAction, HeroAction, FormationAction, PlayerSnapshot, WorldCell, WorldConfig } from '@kingdom/shared'
+import type { Intent, Overview, Plaza, Resource, Sort } from '../../../server/src/modules/market/contract'
 import type { Catalog, Purchase, QueueCapacity, ShopReceipt } from '../../../server/src/modules/shop/contract'
 import type { LocalStep } from '../designer-panel'
 import { camera, WorldData } from '../pixi/world-map-model'
@@ -14,6 +15,7 @@ export interface ReportEntry {
   won: boolean, isRead: boolean, perspective: 'attacker' | 'defender'
 }
 type Inbox = { reports: ReportEntry[], nextCursor: string | null }
+export type MarketApi = ReturnType<typeof createGameClient>['market']
 export type ShopApi = ReturnType<typeof createGameClient>['shop']
 export type WorldReader = Pick<ReturnType<typeof createGameClient>, 'field' | 'reports' | 'report' | 'prepareRead'>
 interface Session {
@@ -336,7 +338,46 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
         configVersion:result.snapshot.configVersion }
     },
   }
-  return { sync, prepare, localControl, prepareRead, shop,
+  async function marketRequest<T>(path:string,signal:AbortSignal,order?:{ key:string,fields:object }) {
+    if (!session) throw new GameError('INVALID_SESSION')
+    const response = await send('/api/'+path,{
+      method:order ? 'POST':'GET',cache:'no-store',mode:'same-origin',redirect:'error',signal,
+      headers:{ Authorization:'Bearer '+session.sessionId,...(order && {
+        'Content-Type':'application/json','X-Idempotency-Key':order.key,
+      }) },
+      body:order && JSON.stringify(order.fields),
+    })
+    const value = await response.json()
+    signal.throwIfAborted()
+    if (!response.ok) {
+      const code = value.code ?? value.error
+      if (response.status>=500 || response.status===408 || code==='IDEMPOTENT_UNKNOWN') throw new Error('Unknown outcome')
+      throw new GameError(code,value.revision)
+    }
+    const revision = Number(response.headers.get('X-Player-Revision'))
+    if (!Number.isInteger(revision) || revision<1) throw new Error('Missing revision')
+    accept(revision)
+    return { data:value as T,revision }
+  }
+  const market = {
+    plaza:(signal:AbortSignal)=>marketRequest<Plaza>('cities/plaza',signal),
+    overview:(signal:AbortSignal,sort:Sort,resource?:Resource)=>marketRequest<Overview>(
+      'market/overview?sort='+sort+(resource ? '&resourceType='+resource : ''),signal),
+    submit(intent:Intent,key:string,signal:AbortSignal) {
+      const { action,...fields } = intent
+      if ('orderId' in fields) {
+        const { orderId,...payload } = fields
+        return marketRequest('market/orders/'+orderId+'/'+action,signal,{ key,fields:payload })
+      }
+      return marketRequest('market/orders',signal,{ key,fields })
+    },
+    async sync(signal:AbortSignal) {
+      const result = await post<Check>('session/check',{},signal)
+      return { ...project(result.snapshot,session!.playerId),timestamp:Date.parse(result.serverNow),
+        configVersion:result.snapshot.configVersion }
+    },
+  }
+  return { sync, prepare, localControl, prepareRead, shop, market,
     field: (id: string, signal: AbortSignal) => get<FieldDetail>('world/fields/' + id, signal),
     reports: (cursor: string | null, signal: AbortSignal) => get<Inbox>('reports?limit=20' +
       (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), signal),
