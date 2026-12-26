@@ -1,3 +1,4 @@
+import { grantItems } from './growth.ts'
 import { dailyWindow, resetSchedule } from './game-time.ts'
 import type { ExtraQuest, PlayerSnapshot, QuestAction, QuestState, QuestTarget } from '@kingdom/shared'
 import type { PoolClient } from 'pg'
@@ -94,26 +95,13 @@ export async function claimQuest(db: PoolClient, owner: Owner, origin: string, i
   const reward = extra?.reward ?? { gold: main!.gold, renown: main!.renown, fieldRefresh: main!.fieldRefresh }
   const { gold,renown } = reward
   const itemKeys = extra?.reward.books ?? (main?.fieldRefresh ? ['fieldRefresh'] : [])
-  for (const key of itemKeys) {
-    await db.query(`INSERT INTO assets (world_id,player_id,asset_id,origin_world_id,bucket,asset_key,created_at)
-      VALUES ($1,$2,$3,$4,'item',$5,$6) ON CONFLICT DO NOTHING`, [...params, uuid(), origin,key, now])
-  }
   const { rows } = await db.query<{ asset_id: string, asset_key: string, balance: string }>(
-    `SELECT asset_id,asset_key,balance FROM asset_balances WHERE world_id=$1 AND player_id=$2 AND city_id IS NULL
-     AND ((bucket='currency' AND asset_key='gold') OR bucket='renown' OR (bucket='item' AND asset_key=ANY($3)
-       AND expires_at IS NULL AND spec_id IS NULL AND quality IS NULL AND tradeable IS NULL))`, [...params,itemKeys])
+    `SELECT asset_id,asset_key,balance FROM asset_balances WHERE world_id=$1 AND player_id=$2
+     AND ((bucket='currency' AND asset_key='gold') OR bucket='renown')`,params)
   const wallet = (key: string) => rows.find(r => r.asset_key === key)!
+  const grants = [...itemKeys,...(extra?.reward.equipment ?? [])].map(itemId => ({ itemId,quantity: main?.fieldRefresh ?? 1 }))
   const items = [{ assetId: wallet('gold').asset_id, delta: gold },{ assetId: wallet('renown').asset_id, delta: renown },
-    ...itemKeys.map(key => ({ assetId: wallet(key).asset_id,delta: main?.fieldRefresh ?? 1 }))].filter(i => i.delta > 0)
-  for (const key of extra?.reward.equipment ?? []) {
-    const gear = growth.heroEquipments.find(g => g.templateId === key)!
-    const assetId = uuid()
-    await db.query(`INSERT INTO assets (world_id,player_id,asset_id,origin_world_id,bucket,asset_key,spec_id,quality,created_at)
-      VALUES ($1,$2,$3,$4,'item',$5,$8,$6,$7)`,[...params,assetId,origin,key,gear.rarity,now,assetId])
-    await db.query(`INSERT INTO hero_equipment(world_id,player_id,equipment_instance_id,origin_world_id,template_id,slot_type)
-      VALUES ($1,$2,$3,$4,$5,$6)`,[...params,assetId,origin,key,gear.slotType])
-    items.push({ assetId, delta: 1 })
-  }
+    ...await grantItems(db,owner,origin,grants,now,uuid)].filter(i => i.delta > 0)
   const { lines } = await prepareLines(db, owner, items, uuid, now)
   const total = BigInt(wallet('renown').balance) + BigInt(renown)
   const level = rules.lordLevels.findLast(row => total >= BigInt(row.renown))!.level

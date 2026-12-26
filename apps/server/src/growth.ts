@@ -8,6 +8,35 @@ type Owner = Pick<PlayerRequest,'worldId'|'playerId'>
 const pack = activeConfig.growth
 const slots = pack.heroEquipments.map(g => g.slotType)
 
+// Quest and shop grants share the same stack identity and one asset per piece of equipment.
+export async function grantItems(db: PoolClient, owner: Owner, origin: string,
+  grants: { itemId: string, quantity: number, expiresAt?: Date }[], now: Date, uuid: () => string) {
+  const items: { assetId: string, delta: number }[] = []
+  for (const { itemId,quantity,expiresAt } of grants) {
+    const gear = pack.heroEquipments.find(g => g.templateId === itemId)
+    const params = [owner.worldId,owner.playerId,itemId]
+    if (!gear) {
+      await db.query(`INSERT INTO assets (world_id,player_id,asset_key,asset_id,origin_world_id,bucket,created_at,expires_at)
+        VALUES ($1,$2,$3,$4,$5,'item',$6,$7) ON CONFLICT DO NOTHING`,[...params,uuid(),origin,now,expiresAt])
+      const { rows: [asset] } = await db.query<{ id: string }>(`SELECT asset_id AS id FROM assets
+        WHERE world_id=$1 AND player_id=$2 AND asset_key=$3 AND bucket='item'
+        AND expires_at IS NOT DISTINCT FROM $4 AND spec_id IS NULL AND quality IS NULL AND tradeable IS NULL`,
+      [...params,expiresAt])
+      items.push({ assetId: asset!.id, delta: quantity })
+      continue
+    }
+    for (let n=0; n<quantity; n++) {
+      const assetId = uuid()
+      await db.query(`INSERT INTO assets (world_id,player_id,asset_key,asset_id,origin_world_id,bucket,spec_id,quality,created_at)
+        VALUES ($1,$2,$3,$4,$5,'item',($4::uuid_v7)::text,$6,$7)`,[...params,assetId,origin,gear.rarity,now])
+      await db.query(`INSERT INTO hero_equipment(world_id,player_id,template_id,equipment_instance_id,origin_world_id,slot_type)
+        VALUES ($1,$2,$3,$4,$5,$6)`,[...params,assetId,origin,gear.slotType])
+      items.push({ assetId, delta: 1 })
+    }
+  }
+  return items
+}
+
 async function inventory(db: PoolClient, owner: Owner) {
   const { rows } = await db.query<Equipment>(`SELECT e.equipment_instance_id AS "equipmentInstanceId",
     e.template_id AS "templateId",e.equipped_hero_id AS "equippedHeroId",e.slot_type AS "slotType"

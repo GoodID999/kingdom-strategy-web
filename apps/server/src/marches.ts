@@ -8,7 +8,7 @@ import { refreshFoodConsumption } from './economy.ts'
 import { areaDistance, refreshField } from './fields.ts'
 import { changeBeneficiary, checkCity, releaseField, type March } from './garrisons.ts'
 import { lockSession, StaleRevision } from './identity.ts'
-import { fieldAt, missionAllowed } from './march-target.ts'
+import { fieldAt, marchAvailability, missionAllowed } from './march-target.ts'
 import { digest, guarded, readReceipt } from './request-lock.ts'
 import { prepareLines } from './settlement.ts'
 import { readSnapshot } from './snapshot.ts'
@@ -40,6 +40,9 @@ async function dispatch(tx: Transaction, playerId: string, intent: Dispatch, at:
   if (units.every(u => u!.unitCategory === 'scout')) throw new CityActionError('SCOUT_ONLY')
   if (rows.reduce((n,t,i) => n+t.count*units[i]!.populationCost,0) > team.capacity) {
     throw new CityActionError('FORMATION_CAPACITY')
+  }
+  if (!(await marchAvailability(db,owner)).some(c => c.cityId === cityId && c.available)) {
+    throw new CityActionError('MARCH_FULL')
   }
   const field = await fieldAt(db,owner,targetId,at,true)
   if (!field) throw new CityActionError('FIELD_UNAVAILABLE')

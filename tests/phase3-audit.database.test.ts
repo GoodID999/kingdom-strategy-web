@@ -50,6 +50,7 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
   const subjectHash = uuid()
   const city = 'cities/:cityId/'
   const matrix: Record<string, object> = {
+    'shop/purchase': { skuId:'food',quantity:1,expectedCurrency:'gold',expectedUnitPrice:1500,expectedCycleKey:'expired' },
     guests: { region: 'A' }, 'guests/bind': {}, 'internal/cities/hibernate': {}, 'cities/return': { region: 'A' },
     [city+'buildings/construct']: plaza, [city+'buildings/upgrade']: f.upgrade('town-hall'),
     [city+'buildings/cancel']: { jobId: uuid() }, [city+'plaza/purchase-manpower']: { quantity: 1 },
@@ -74,7 +75,8 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
     const guest = route === 'guests', worker = route === 'internal/cities/hibernate', bind = route === 'guests/bind'
     const requestId = uuid(), expectedRevision = guest ? 0 : 1
     const owner = { worldId, playerId, requestId, expectedRevision }
-    const payload = { ...owner, ...(guest && { playerId: undefined }), ...fields }
+    const shop = route==='shop/purchase'
+    const payload = shop ? fields : { ...owner, ...(guest && { playerId: undefined }), ...fields }
     const path = route.replace(':cityId',f.cityId).replace(':formationId',uuid()).replace(':questId','B01')
       .replace(':reportId',uuid()).replace(':battleId',uuid()).replace(':heroId',uuid()).replace(':targetId',uuid())
     const ticket = guest ? await admissions.guest({ worldId, requestId, expectedRevision: 0, region: 'A', subjectHash }, '127.0.0.1', true)
@@ -82,7 +84,7 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
         : bind ? await admissions.bind({ ...owner, sessionId }, { kind: 'bind', provider: 'email', subjectHash }) : undefined
     async function check(status: number, change = {}, auth = sessionId, grant = ticket, error?: string) {
       const r = await fetch(base+'/api/'+path, { method: 'POST', body: JSON.stringify({ ...payload, ...change }),
-        headers: { 'content-type': 'application/json', ...(auth && { authorization: 'Bearer '+auth }),
+        headers: { 'content-type': 'application/json', ...(shop && grant && { 'x-idempotency-key':grant }), ...(auth && { authorization: 'Bearer '+auth }),
           ...(grant && { 'x-admission': grant }) } })
       const result = await r.json()
       expect(r.headers.get('cache-control')).toBe('no-store')
@@ -90,6 +92,15 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
       if (error) expect(result.error,route).toBe(error)
     }
     try {
+      if (shop) {
+        await check(400)
+        for (const change of [owner,{ totalCost:1 },{ discount:100 },{ wallets:{ gold:1 } },{ playerId:other.playerId },
+          { worldId:uuid() },{ expectedCycleKey:undefined },{ quantity:'1' }]) await check(400,change,sessionId,requestId)
+        await check(401,{},'',requestId)
+        await check(401,{},uuid(),requestId)
+        await lease('kingdom:shop:'+digest([worldId,playerId]),() => check(409,{},sessionId,requestId))
+        continue
+      }
       for (const change of [{ requestId: undefined }, { expectedRevision: undefined }, { gold: 1 }, { expectedRevision: -1 }]) {
         await check(400,change)
       }

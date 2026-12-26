@@ -1,3 +1,13 @@
+export const shopCopy = {
+  labels: { gold_shop:'金幣商店', gem_bundles:'寶石禮包', healing_expansion:'治療與擴充' },
+  limit: { daily:'今日限購', weekly:'每週限購', permanent:'永久限購', limited:'限時限購', none:'' },
+  permanent:'永久限定', left:'剩 {days}日 {hours}時', tenThousand:'萬', hundredMillion:'億',
+  hot:'熱銷', fresh:'NEW', discount:'% OFF', sold:'已售罄', collapse:'收合', max:'最大', buy:'購買', buying:'購買中…',
+  insufficient:'餘額不足', gold:'金幣不足', gem:'寶石不足', success:'購買成功，已發放至背包',
+  uncertain:'連線異常，重試不會重複扣款', retry:'重試', failed:'商店載入失敗，請重試', reload:'重新載入',
+  empty:'目前無可購買商品', back:'返回金幣商店', previous:'上一頁', next:'下一頁', minus:'減少數量', plus:'增加數量',
+} as const
+
 export const zhTW = {
   game: '王國戰略',
   city: '晨星城',
@@ -419,7 +429,7 @@ export const fieldCopy = {
     NO_FIELD_AVAILABLE: '目前無法刷新野地，道具已保留。', FIELD_BOOST_FULL: '受益城已滿額，請選擇要替換的來源。',
     INVALID_REPLACEMENT: '增產來源已有變更，請重新選取。', MISSION_UNAVAILABLE: '目標狀態已變更，請重新確認。',
     GARRISON_NOT_FOUND: '駐軍狀態已變更，請重新確認。', RETREAT_FORBIDDEN_IN_COMBAT: '交戰中，無法撤退。',
-    ROUTE_UNAVAILABLE: '目前沒有可用路線。', BENEFICIARY_UNCHANGED: '請選擇其他受益城。', SCOUT_ONLY: '請選擇主戰部隊。',
+    MARCH_FULL: '本城出征隊伍已滿。', ROUTE_UNAVAILABLE: '目前沒有可用路線。', BENEFICIARY_UNCHANGED: '請選擇其他受益城。', SCOUT_ONLY: '請選擇主戰部隊。',
   },
 }
 export const reportCopy = {

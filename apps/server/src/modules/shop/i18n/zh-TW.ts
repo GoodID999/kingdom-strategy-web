@@ -1,0 +1,16 @@
+export const details = new Map<string, [string,string,string]>([
+  ['wood',['木材','resource.wood','直接存入主城，供建設與訓練使用。']],
+  ['stone',['石材','resource.stone','直接存入主城，供建設與訓練使用。']],
+  ['iron',['鐵礦','resource.iron','直接存入主城，供建設與訓練使用。']],
+  ['food',['糧食','resource.food','直接存入主城，優先償還欠糧，供養部隊。']],
+  ['fieldRefresh',['野地刷新令','nav.quest','在世界地圖使用，刷新個人野地。']],
+  ['treatmentOrder',['避難所治療令','resource.pop','在避難所使用，治療槽提升至 3 格，持續 72 小時。']],
+  ['constructionOrder',['建設令','hud.queue-build','立即開啟主城 5 格施工，持續 72 小時，可累計至 720 小時。']],
+  ['marchExpansion',['行軍編隊擴充','nav.barracks','主城出征上限永久增加 1 隊。']],
+  ['book.attack.1',['初級攻擊術','hud.research','在英雄技能頁使用，提升英雄攻擊。']],
+  ['book.guard.1',['初級防守術','hud.research','在英雄技能頁使用，提升英雄防禦。']],
+  ['book.command.1',['初級指揮術','hud.research','在英雄技能頁使用，提升所率全軍戰力。']],
+  ['book.command.2',['中級指揮術','hud.research','供已習得初級指揮術的英雄提升技能。']],
+  ['gear.armor',['城防護甲','nav.barracks','由英雄穿戴，提升防禦。']],
+  ['gear.weapon',['英雄武器','nav.hero','由英雄裝備，提升攻擊。']],
+])

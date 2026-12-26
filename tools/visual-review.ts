@@ -9,7 +9,7 @@ assert.equal(process.argv.length,2,'Full visual review requires all cases')
 const cache = resolve(project,'.cache')
 mkdirSync(cache,{recursive:true})
 assert(!lstatSync(cache).isSymbolicLink() && realpathSync(cache) === cache)
-for (const order of ['wo-021-p4','wo-021-p5']) {
+for (const order of ['wo-022']) {
   const target = resolve(cache,order)
   assert.equal(dirname(target),cache)
   if (!existsSync(target)) continue
@@ -17,6 +17,7 @@ for (const order of ['wo-021-p4','wo-021-p5']) {
   assert(info.isDirectory() && !info.isSymbolicLink() && realpathSync(target) === target)
   rmSync(target,{recursive:true,maxRetries:3})
 }
+await import('./shop-audit.ts')
 await import('./phase5a-audit.ts')
 await import('./phase4-audit.ts')
 await import('./visual-review-page.ts')

@@ -67,7 +67,7 @@ export async function auditWorld(clock: GameClock, seed = 42, area = false) {
     await pool.query('CREATE SCHEMA '+schema)
     created = true
     const migrations = await migrate(pool,clock)
-    if (migrations.length!==11 || migrations[10]!=='0011_tutorial_quests_and_hero_growth.sql') throw new Error('Migration mismatch')
+    if (migrations.length!==12 || migrations[11]!=='0012_shop_system.sql') throw new Error('Migration mismatch')
     const worldId = area ? uuid() : await createTestWorld(pool)
     if (area) {
       const { right, bottom } = activeConfig.areaA!
@@ -109,9 +109,17 @@ export async function auditWorld(clock: GameClock, seed = 42, area = false) {
       await createSettlementService(pool,redis,clock,()=>[])({...owner,requestId:uuid()},
         {kind:'post',reasonCode:'AUDIT_INVITATIONS',changes:[{assetId,delta:2}]})
     }
+    async function shopFunds() {
+      const { rows:[owner] } = await pool.query(`SELECT p.world_id AS "worldId",p.player_id AS "playerId",
+        s.session_id AS "sessionId",p.revision AS "expectedRevision",asset_id AS "assetId" FROM players p
+        JOIN player_sessions s USING(world_id,player_id) JOIN assets USING(world_id,player_id)
+        WHERE s.revoked_at IS NULL AND bucket='currency' AND asset_key='premium'`)
+      await createSettlementService(pool,redis,clock,()=>[])({...owner,requestId:uuid()},
+        {kind:'post',reasonCode:'AUDIT_SHOP',changes:[{assetId:owner.assetId,delta:420}]})
+    }
     const advance = (seed?: () => number) => createMarchService(pool,redis,clock).advanceWorldByClock(worldId,seed)
     const fight = (battleId:string) => createBattleService(pool,redis,clock).advanceBattleSegments({worldId,battleId})
-    return { url, pool, close, versions, uuid, invitations, packets, advance, fight }
+    return { url, pool, close, versions, uuid, invitations, shopFunds, packets, advance, fight }
   } catch (error) {
     await close()
     throw error

@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import type { BattleReportPayload } from '@kingdom/shared/combat'
 import type { GrowthAction, FieldAction, FieldDetail, BuildingAction, ShelterAction, QuestAction, MilitaryAction, HeroAction, FormationAction, PlayerSnapshot, WorldCell, WorldConfig } from '@kingdom/shared'
+import type { Catalog, Purchase, QueueCapacity, ShopReceipt } from '../../../server/src/modules/shop/contract'
 import type { LocalStep } from '../designer-panel'
 import { camera, WorldData } from '../pixi/world-map-model'
 import { buildingCopy, militaryCopy, hudCopy, mapCopy, zhTW } from '../i18n/zh-TW'
@@ -13,6 +14,7 @@ export interface ReportEntry {
   won: boolean, isRead: boolean, perspective: 'attacker' | 'defender'
 }
 type Inbox = { reports: ReportEntry[], nextCursor: string | null }
+export type ShopApi = ReturnType<typeof createGameClient>['shop']
 export type WorldReader = Pick<ReturnType<typeof createGameClient>, 'field' | 'reports' | 'report' | 'prepareRead'>
 interface Session {
   worldId: string
@@ -58,6 +60,7 @@ function project(snapshot: PlayerSnapshot, playerId: string) {
     nextPrestige: snapshot.nextRenown,
   }
   const cities = snapshot.cities.map((city): HudCity => {
+    const capacity: Partial<QueueCapacity> = city as typeof city & Partial<QueueCapacity>
     const resource = (key: string) => {
       const row = balances.find(b => b.city === city.id && b.key === key)
       return { value: Number(row?.balance ?? 0), capacity: Number(row?.capacity ?? 0), hourly: Number(row?.hourly ?? 0) }
@@ -81,7 +84,8 @@ function project(snapshot: PlayerSnapshot, playerId: string) {
       isCapital: city.capital, slot: city.slot, status: city.status, x: city.x ?? NaN, y: city.y ?? NaN,
       population: { value: city.population, capacity: city.capacity },
       resources: { wood: resource('wood'), stone: resource('stone'), iron: resource('iron'), food: resource('food') },
-      constructionCapacity: snapshot.constructionSlots, badge: city.badge, foodDebt: Number(city.foodDebt),
+      constructionCapacity: capacity.constructionSlots ?? snapshot.constructionSlots,
+      constructionUntil:capacity.constructionUntil,marchSlots:capacity.marchSlots,badge: city.badge, foodDebt: Number(city.foodDebt),
       consumptionPerMinute: Number(city.consumptionPerMinute), queues, effects: [],
     }
   })
@@ -285,7 +289,54 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
     return { ...project(current.snapshot, session.playerId), data, mapChanged, feedback, configVersion: current.snapshot.configVersion,
       timestamp: Date.parse(time), timezone: world.world_timezone }
   }
-  return { sync, prepare, localControl, prepareRead,
+  type Pending = { key: string, intent: Purchase, revision: number }
+  const pendingKey = () => 'kingdom.shop.'+session?.worldId+'.'+session?.playerId
+  function pending(): Record<string,Pending> {
+    return JSON.parse(storage.getItem(pendingKey()) ?? '{}')
+  }
+  function remember(sku: string, value?: Pending) {
+    storage.setItem(pendingKey(),JSON.stringify({ ...pending(),[sku]:value }))
+  }
+  async function shopRequest<T>(signal: AbortSignal, order?: Pending): Promise<T> {
+    if (!session) throw new GameError('INVALID_SESSION')
+    const response = await send('/api/shop/'+(order ? 'purchase' : 'catalog'), {
+      method: order ? 'POST' : 'GET', cache:'no-store',mode:'same-origin',redirect:'error',signal,
+      headers:{ Authorization:'Bearer '+session.sessionId,...(order && {
+        'Content-Type':'application/json','X-Idempotency-Key':order.key,'X-Expected-Revision':String(order.revision),
+      }) },
+      body:order && JSON.stringify(order.intent),
+    })
+    const value = await response.json()
+    signal.throwIfAborted()
+    if (!response.ok) {
+      if (response.status>=500 || response.status===408 || value.code==='IDEMPOTENT_UNKNOWN') throw new Error('Unknown purchase')
+      if (order) remember(order.intent.skuId)
+      throw new GameError(value.code ?? value.error,value.revision)
+    }
+    const revision = Number(response.headers.get('X-Player-Revision'))
+    if (!Number.isInteger(revision) || revision<1) throw new Error('Missing revision')
+    accept(revision)
+    return value
+  }
+  const shop = {
+    pending,
+    catalog:(signal: AbortSignal) => shopRequest<Catalog>(signal),
+    async purchase(intent: Purchase,signal: AbortSignal) {
+      if (!session) throw new GameError('INVALID_SESSION')
+      const order = pending()[intent.skuId] ?? { intent,key:crypto.randomUUID(),revision:session.expectedRevision }
+      remember(intent.skuId,order)
+      const receipt = await shopRequest<ShopReceipt>(signal,order)
+      if (receipt.skuId!==intent.skuId || !receipt.receiptId) throw new Error('Invalid receipt')
+      return receipt
+    },
+    async sync(signal: AbortSignal,skuId:string) {
+      const result = await post<Check>('session/check',{},signal)
+      remember(skuId)
+      return { ...project(result.snapshot,session!.playerId), timestamp:Date.parse(result.serverNow),
+        configVersion:result.snapshot.configVersion }
+    },
+  }
+  return { sync, prepare, localControl, prepareRead, shop,
     field: (id: string, signal: AbortSignal) => get<FieldDetail>('world/fields/' + id, signal),
     reports: (cursor: string | null, signal: AbortSignal) => get<Inbox>('reports?limit=20' +
       (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), signal),

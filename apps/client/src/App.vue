@@ -78,6 +78,7 @@ function updateTime() {
     return due && Date.parse(due) <= now.value
   }) || targets.value.some(f => Date.parse(f.expiresAt) <= now.value)) return void sync('boundary')
   if (cities.value.some(c =>
+    (c.constructionUntil && Date.parse(c.constructionUntil)<=now.value) ||
     c.queues.healing.some(j => j.endsAt <= now.value) ||
     c.queues.construction.some(j => j.slotId && j.endsAt <= now.value) || c.queues.training.some(j => j.endsAt <= now.value) ||
     (c.military && Date.parse(c.military.nextReset) <= now.value))) void sync()
@@ -213,7 +214,7 @@ onUnmounted(() => {
   <template v-else>
     <GameShell :cities="cities" :city="city" :ruler="hud.ruler" :wallet="hud.wallet" :now="now"
       :snapshot-at="status === 'online' ? snapshotAt : undefined" :config-version="configVersion"
-      :marches="marches" :clock="clock.now" :reader="client" :timezone="timezone" :feedback="feedback"
+      :marches="marches" :clock="clock.now" :reader="client" :shop="client?.shop" @purchased="apply" :timezone="timezone" :feedback="feedback"
       :unread-report-count="unreadReportCount" :field-refresh="fieldRefresh" @unread="unreadReportCount = $event"
       :tutorial="tutorial" :extra-quests="extraQuests" :reset-at-ms="resetAtMs"
       :quests="quests" :targets="targets" :command="command" :prepare-building="live ? prepareBuilding : undefined"

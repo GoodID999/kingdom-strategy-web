@@ -17,6 +17,10 @@ export type BuildingJob = Terms & {
 }
 export type BuildingIntent = BuildingAction & { cityId: string }
 
+export function constructionCapacity(config: Config, until: Date | null, now: Date) {
+  return until && until > now ? 5 : config.rules.opening.constructionSlots
+}
+
 export function cancellationRefund(paid: number) {
   return Math.floor(paid / 2)
 }
@@ -74,8 +78,8 @@ export async function changeBuilding(db: PoolClient, owner: Owner, origin: strin
   intent: BuildingIntent, now: Date, uuid: () => string) {
   const { cityId } = intent
   const args = [owner.worldId, owner.playerId, cityId]
-  const { rows: [city] } = await db.query<{ status: string, population: number, capacity: number }>(
-    `SELECT city_map_status AS status, population, population_capacity AS capacity FROM cities
+  const { rows: [city] } = await db.query<{ status: string, population: number, capacity: number, construction_until: Date | null }>(
+    `SELECT city_map_status AS status, construction_until, population, population_capacity AS capacity FROM cities
       WHERE world_id=$1 AND player_id=$2 AND city_id=$3`, args)
   if (!city) throw new Error('City ownership mismatch')
   if (city.status !== 'on_map') throw new CityActionError('CITY_HIBERNATED')
@@ -93,7 +97,7 @@ export async function changeBuilding(db: PoolClient, owner: Owner, origin: strin
       !config.rules.slots.some(slot => slot.slotId === s.slotId))
     if (!site) throw new CityActionError('INVALID_SITE')
     if (active.some(j => j.slotId === site.slotId)) throw new CityActionError('SITE_BUSY')
-    if (active.length >= config.rules.opening.constructionSlots) throw new CityActionError('QUEUE_FULL')
+    if (active.length >= constructionCapacity(config,city.construction_until,now)) throw new CityActionError('QUEUE_FULL')
     const row = site.target
     if (!row) throw new CityActionError('MAX_LEVEL')
     const level = (type: BuildingType) => sites.find(s => s.type === type)?.current?.level ?? 0

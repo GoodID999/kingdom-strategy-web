@@ -80,6 +80,10 @@
   --ks-font-lg: 20px;
   --ks-font-xl: clamp(28px, 3.1vw, 44px);
 
+  --ks-shop-layer: 45;
+  --ks-shop-focus: 3;
+  --ks-shop-glow: 0 0 16px rgba(240, 212, 151, 0.35);
+  --ks-shop-shadow: -14px 0 36px rgba(0, 0, 0, 0.72);
   --ks-z-canvas: 0;
   --ks-z-hud: 10;
   --ks-z-drawer: 20;

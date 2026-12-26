@@ -8,7 +8,9 @@ import type { PlayerSnapshot } from '@kingdom/shared'
 import { resources } from '@kingdom/shared/config'
 import type { PoolClient } from 'pg'
 import { configFor } from './balance.ts'
-import { readSites } from './buildings.ts'
+import { baseMarchSlots } from './march-target.ts'
+import type { QueueCapacity } from './modules/shop/contract.ts'
+import { constructionCapacity, readSites } from './buildings.ts'
 import { readEconomies } from './economy.ts'
 import { emptyFieldBoosts } from './field-boosts.ts'
 import { unreadReportCount } from './combat/reports.ts'
@@ -34,10 +36,10 @@ export async function readSnapshot(db: PoolClient, owner: { worldId: string, pla
   const wounded = (await db.query<{ city_id: string, unit_id: string, balance: string }>(
     'SELECT city_id,unit_id,balance FROM city_wounded WHERE world_id=$1 AND player_id=$2', params)).rows
   const nextReset = resetSchedule(now, player.world_timezone).nextWeeklyReset
-  const { rows: records } = await db.query<City & { purchased: number, expanded: Date | null }>(
+  const { rows: records } = await db.query<City & { purchased: number, expanded: Date | null, until: Date | null, bonus: number }>(
     `SELECT t.city_id AS id, t.account_slot AS slot, t.city_id = p.main_city_id AS capital,
             t.city_map_status AS status, c.x, c.y, t.population, t.population_capacity AS capacity,
-            t.expanded_until AS expanded,t.weekly_manpower_purchased AS purchased, t.food_debt AS "foodDebt", t.food_consumption_per_minute AS "consumptionPerMinute"
+            t.construction_until AS until,t.march_bonus AS bonus,t.expanded_until AS expanded,t.weekly_manpower_purchased AS purchased, t.food_debt AS "foodDebt", t.food_consumption_per_minute AS "consumptionPerMinute"
        FROM cities t JOIN players p USING (world_id,player_id)
        LEFT JOIN map_cells c ON c.world_id = t.world_id AND c.cell_id = t.cell_id
       WHERE t.world_id = $1 AND t.player_id = $2 ORDER BY capital DESC, slot`, params)
@@ -55,7 +57,7 @@ export async function readSnapshot(db: PoolClient, owner: { worldId: string, pla
             (cost_snapshot->>'targetLevel')::int AS "targetLevel"
        FROM city_jobs WHERE world_id = $1 AND player_id = $2 AND completed_at IS NULL AND cancelled_at IS NULL
         AND started_at IS NOT NULL ORDER BY queued_at, job_id`, params)
-  const cities = records.map(({ purchased, expanded, ...city }) => {
+  const cities = records.map(({ purchased, expanded, until, bonus, ...city }) => {
     city.sites = sites(city.id)
     const level = city.sites.find(s => s.type === 'plaza')?.current?.level
     const plaza = config.rules.plaza.find(p => p.level === level)
@@ -93,7 +95,9 @@ export async function readSnapshot(db: PoolClient, owner: { worldId: string, pla
         row.hourly = formatHundredths(net)
       }
     }
-    return city
+    const capacity: QueueCapacity = { constructionSlots:constructionCapacity(config,until,now),
+      constructionUntil:until && until>now ? until.toISOString() : null,marchSlots:baseMarchSlots+bonus }
+    return { ...city,...capacity }
   })
   return { ...await questSnapshot(db, owner, config, now, player.world_timezone), configVersion: config.configVersion, level: player.level,
     marches: await readMarches(db, owner),

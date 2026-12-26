@@ -1,3 +1,5 @@
+import { createShop, ShopError } from './modules/shop/purchase.ts'
+import type { Purchase } from './modules/shop/contract.ts'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { activeConfig } from './balance.ts'
 import type { GameClock, Troops, UnitId } from '@kingdom/shared'
@@ -68,6 +70,9 @@ export function registerGameApi(
   const commands = createWorldCommands(pool, redis, clock, { connectRedis, landing: policy.landing, draw })
   api.addHook('onRequest', async (_req, reply) => { reply.header('Cache-Control', 'no-store') })
   api.setErrorHandler((error, _request, reply) => {
+    if (error instanceof ShopError) {
+      return reply.code(error.message==='INVALID_QUANTITY' ? 400 : 409).send({ code:error.message })
+    }
     if (error instanceof CityActionError) return reply.code(409).send({ error: error.message })
     if (error instanceof StaleRevision) {
       return reply.code(409).send({ error: 'STALE_REVISION', revision: error.revision })
@@ -132,6 +137,26 @@ export function registerGameApi(
   api.post<Route<{ jobId: string }>>(buildings + 'cancel', citySchema({ jobId: id }),
     async req => commands.submit({ request: player(req),
       intent: { kind: 'cancel', cityId: req.params.cityId, jobId: req.body.jobId } }))
+
+  const shop = createShop(game,clock)
+  api.get('/shop/catalog',{ schema:{ querystring:{ type:'object',properties:{},additionalProperties:false } } },
+    async (req,reply) => {
+      const { revision,body } = await shop.list(bearer(req))
+      return reply.header('X-Player-Revision',revision).send(body)
+    })
+  const positive = { type:'integer',minimum:1,maximum:Number.MAX_SAFE_INTEGER }
+  api.post<{ Body:Purchase }>('/shop/purchase',schema({ skuId:plot,quantity:positive,expectedUnitPrice:positive,
+    expectedCurrency:{ enum:['gold','gem'] },expectedCycleKey:{ type:'string',minLength:1,maxLength:160 } }),
+  async (req,reply) => {
+    const key = req.headers['x-idempotency-key']
+    const expected = req.headers['x-expected-revision']
+    if (typeof key!=='string' || !key.trim() || key.length>128 || key.includes(',') ||
+        (expected!==undefined && (typeof expected!=='string' || !/^[0-9]{1,10}$/.test(expected)))) {
+      return reply.code(400).send({ code:'INVALID_REQUEST' })
+    }
+    const { revision,body } = await shop.purchase(bearer(req),key,req.body,expected===undefined ? undefined : Number(expected))
+    return reply.header('X-Player-Revision',revision).send(body)
+  })
 
   const quantity = { type: 'integer', minimum: 1, maximum: 2147483647 }
   api.post<Route<{ quantity: number }>>('/cities/:cityId/plaza/purchase-manpower', citySchema({ quantity }),

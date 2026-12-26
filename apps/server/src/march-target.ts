@@ -40,6 +40,17 @@ export function missionAllowed(field: Target, playerId: string, mission: March['
   }
 }
 
+export const baseMarchSlots = 51
+
+export async function marchAvailability(db: PoolClient, owner: Owner) {
+  const { rows } = await db.query<{ cityId: string, onMap: boolean, available: boolean }>(
+    `SELECT c.city_id AS "cityId",city_map_status='on_map' AS "onMap", $3+c.march_bonus >
+      (SELECT count(*) FROM marches m WHERE m.world_id=c.world_id AND m.player_id=c.player_id
+        AND m.city_id=c.city_id AND m.status<>'completed') AS available FROM cities c
+      WHERE c.world_id=$1 AND c.player_id=$2 ORDER BY c.city_id`,[owner.worldId,owner.playerId,baseMarchSlots])
+  return rows
+}
+
 export async function fieldDetails(db: PoolClient, owner: Owner, targetId: string, now: Date) {
   const field = await fieldAt(db,owner,targetId,now)
   if (!field) throw new CityActionError('FIELD_UNAVAILABLE')
@@ -50,15 +61,14 @@ export async function fieldDetails(db: PoolClient, owner: Owner, targetId: strin
     g.garrisoned_at AS "garrisonedAt",g.boost_active AS "boostActive",t.hero_id AS "heroId"
     FROM field_garrisons g JOIN teams t ON t.team_id=g.formation_id WHERE g.world_id=$1 AND g.player_id=$2
     AND g.target_id=$3 AND g.status='active' ORDER BY g.garrisoned_at,g.garrison_id`,[worldId,playerId,targetId])
-  const { rows: cities } = await db.query<{ cityId: string, onMap: boolean }>(
-    `SELECT city_id AS "cityId",city_map_status='on_map' AS "onMap" FROM cities
-      WHERE world_id=$1 AND player_id=$2 ORDER BY city_id`,[worldId,playerId])
+  const cities = await marchAvailability(db,owner)
   const boosts = await readFieldBoosts(db,owner)
   const { formations } = await readFormations(db,owner)
   const available = formations.map(team => {
     const troops = Object.entries(team.troops).filter(([,count]) => count > 0)
     const reason = team.status !== 'idle' ? 'FORMATION_READ_ONLY'
       : !cities.some(c => c.cityId === team.cityId && c.onMap) ? 'CITY_HIBERNATED'
+      : !cities.some(c => c.cityId === team.cityId && c.available) ? 'MARCH_FULL'
       : !troops.length ? 'FORMATION_EMPTY' : troops.every(([id]) =>
         activeConfig.combat!.units.find(u => u.id === id)?.unitCategory === 'scout') ? 'SCOUT_ONLY' : null
     return { ...team, eligible: !reason, reason, hasHero: !!team.heroId }

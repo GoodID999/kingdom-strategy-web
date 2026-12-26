@@ -67,10 +67,19 @@ it('binds both daily quest grades to Version C rarity tokens and uses tabular re
   expect(await readFile('apps/client/src/i18n/zh-TW.ts','utf8')).not.toMatch(/台北時間|UTC\+8|台灣時間|有效(?:攻擊|防禦|內政)/)
 })
 
-it('locks the WO-019 reference directory to the 136 approved PNG and SVG files and their recorded digests', async () => {
+it('locks the WO-019 reference directory to 136 original images plus the eight approved shop screenshots and their recorded digests', async () => {
   const root = 'docs/ui-references'
   const expected = [
     'README.md',
+    'p5-ui-1-shop/01-p5-ui-1-rev3-gold-swipe.png',
+    'p5-ui-1-shop/02-p5-ui-1-rev3-gold-overlay.png',
+    'p5-ui-1-shop/03-p5-ui-1-rev3-gem-unified.png',
+    'p5-ui-1-shop/04-p5-ui-1-rev3-gem-popover.png',
+    'p5-ui-1-shop/05-p5-ui-1-rev3-treatment-disabled.png',
+    'p5-ui-1-shop/06-p5-ui-1-rev3-retryable.png',
+    'p5-ui-1-shop/07-p5-ui-1-rev3-empty.png',
+    'p5-ui-1-shop/08-p5-ui-1-rev3-tier1-error.png',
+    'p5-ui-1-shop/UX_CONTRACT.md',
     'scenes/castle-layout-three-stages.png',
     'scenes/castle-stage3-warehouse.png',
     'scenes/castle-stage3-military-map.png',
@@ -200,7 +209,7 @@ it('locks the WO-019 reference directory to the 136 approved PNG and SVG files a
     'scenes/field-stages.png', 'scenes/gold-stages.png',
   ]
   const entries = await readdir(root, { recursive: true, withFileTypes: true })
-  expect(entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort()).toEqual(['hud', 'modals', 'scenes'])
+  expect(entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort()).toEqual(['hud', 'modals', 'p5-ui-1-shop', 'scenes'])
   const files = entries.filter(entry => !entry.isDirectory())
   expect(files.every(file => file.isFile())).toBe(true)
   expect(files.map(file => [file.parentPath.replaceAll('\\', '/').slice(root.length + 1), file.name].filter(Boolean).join('/')).sort())
@@ -208,7 +217,7 @@ it('locks the WO-019 reference directory to the 136 approved PNG and SVG files a
   const readme = await readFile(join(root, 'README.md'), 'utf8')
   expect(readme).toContain('WO-006B')
   const rows = readme.split('\n').filter(line => line.startsWith('| ['))
-  expect(rows).toHaveLength(136)
+  expect(rows).toHaveLength(144)
   expect(readme).not.toContain('08-pc-wood-battle-inbox.png')
   expect(readme).toContain('WO-013')
   expect(readme).not.toContain('frames/')
@@ -219,10 +228,15 @@ it('locks the WO-019 reference directory to the 136 approved PNG and SVG files a
   expect(readme).toContain('WO-010')
   expect(readme).not.toContain('15-plaza-upgrade-unavailable')
   // Pin destination, approved source and digest independently of the descriptive text.
-  const approved = rows.map(line => line.split(' | ').slice(0, 3).join(' | ')).sort().join('\n')
+  const approved = rows.filter(line=>!line.includes('WO-022')).map(line => line.split(' | ').slice(0, 3).join(' | ')).sort().join('\n')
   expect(createHash('sha256').update(approved).digest('hex'))
     .toBe('c63a95dd242245a1a351f7853cc73a6aff974e94a6c1ed9cc62fb2a313aadc8f')
-  for (const file of expected.filter(path => path !== 'README.md')) {
+  const shop = rows.filter(line=>line.includes('WO-022')).map(line=>line.split(' | ').slice(0,3).join(' | ')).sort()
+  expect(shop).toHaveLength(8)
+  expect(createHash('sha256').update(shop.join('\n')).digest('hex')).toBe('a7c80e686a43472d170d0640abb12a100ee830f706f54fe52b9b69f7b687c42b')
+  const contract = await readFile(join(root,'p5-ui-1-shop/UX_CONTRACT.md'),'utf8')
+  expect(createHash('sha256').update(contract.replaceAll('\r\n','\n')).digest('hex')).toBe('17caedda6fdf4632e33d78211403685e92e6eb3e7fb13d2163f74da70be8df15')
+  for (const file of expected.filter(path => !path.endsWith('.md'))) {
     const bytes = await readFile(join(root, file))
     if (file.endsWith('.svg')) expect(bytes.toString('utf8')).toContain('<svg')
     else expect(bytes.subarray(0, 8).toString('hex'), file).toBe('89504e470d0a1a0a')

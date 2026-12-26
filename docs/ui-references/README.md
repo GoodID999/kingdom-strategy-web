@@ -142,3 +142,18 @@
 | [scenes/world-near-castle-junction.png](scenes/world-near-castle-junction.png) | `city-world-map-style-review-v4/01-pc-near-castle-junction.png` | `ad84b311e1813f6129933f042154f7fe2eaf3535ede0412fe4f6d58b2469f4a5` | WO-019 · 近景 |
 | [scenes/world-regional-map.png](scenes/world-regional-map.png) | `city-world-map-style-review-v4/02-pc-regional-map.png` | `1c9d9122a2ed442e4cf156a1f5a822ec9fa02d0296fc64ec80ef17b17e52d805` | WO-019 · 區域 |
 | [scenes/world-overview-map.png](scenes/world-overview-map.png) | `city-world-map-style-review-v4/03-pc-world-overview.png` | `8aa4a1f12238b184a8d60a0b3cd3498b58a89d99f1b779ac4ae9aa4025309e6a` | WO-019 · 全圖 |
+
+## WO-022 · P5-UI-1
+
+[商店定案規格](p5-ui-1-shop/UX_CONTRACT.md) 與 8 張參考圖僅供比對。含原清單共 144 份圖資。
+
+| 01 檔案 | 核准來源相對路徑 | SHA-256 | 用途 |
+| --- | --- | --- | --- |
+| [p5-ui-1-shop/01-p5-ui-1-rev3-gold-swipe.png](p5-ui-1-shop/01-p5-ui-1-rev3-gold-swipe.png) | `p5-ui-1-shop/01-p5-ui-1-rev3-gold-swipe.png` | `96b5e47ea6873fd5ddf45158de00139c6d8671c6137df57dcc0d91dfb21ca63f` | WO-022 REV-3 |
+| [p5-ui-1-shop/02-p5-ui-1-rev3-gold-overlay.png](p5-ui-1-shop/02-p5-ui-1-rev3-gold-overlay.png) | `p5-ui-1-shop/02-p5-ui-1-rev3-gold-overlay.png` | `817647f82a966c647a4bac6202cb63862d2e6dd675cf2d4fc9712d804fad6421` | WO-022 REV-3 |
+| [p5-ui-1-shop/03-p5-ui-1-rev3-gem-unified.png](p5-ui-1-shop/03-p5-ui-1-rev3-gem-unified.png) | `p5-ui-1-shop/03-p5-ui-1-rev3-gem-unified.png` | `7a2970389875f311cd844d6d740c5f3dfe37ae789b8a6ffe66dfc36964a3f2b8` | WO-022 REV-3 |
+| [p5-ui-1-shop/04-p5-ui-1-rev3-gem-popover.png](p5-ui-1-shop/04-p5-ui-1-rev3-gem-popover.png) | `p5-ui-1-shop/04-p5-ui-1-rev3-gem-popover.png` | `386b73f2abd05256f8029d96e0e043ec9c5c1b853465667643be5d69ce77b9e1` | WO-022 REV-3 |
+| [p5-ui-1-shop/05-p5-ui-1-rev3-treatment-disabled.png](p5-ui-1-shop/05-p5-ui-1-rev3-treatment-disabled.png) | `p5-ui-1-shop/05-p5-ui-1-rev3-treatment-disabled.png` | `f0ecfd19a9b64e650a2a431e098c906917082556deeecdbbe60994584d6f7ed9` | WO-022 REV-3 |
+| [p5-ui-1-shop/06-p5-ui-1-rev3-retryable.png](p5-ui-1-shop/06-p5-ui-1-rev3-retryable.png) | `p5-ui-1-shop/06-p5-ui-1-rev3-retryable.png` | `9c6b604052832f36e19e96af9171e1398edcfc73d368204f530995b6271f3e1c` | WO-022 REV-3 |
+| [p5-ui-1-shop/07-p5-ui-1-rev3-empty.png](p5-ui-1-shop/07-p5-ui-1-rev3-empty.png) | `p5-ui-1-shop/07-p5-ui-1-rev3-empty.png` | `c560f7ac8ba5e9de4b791d1eca786338d6abc0b21aa72ca0cb8dececd050773d` | WO-022 REV-3 |
+| [p5-ui-1-shop/08-p5-ui-1-rev3-tier1-error.png](p5-ui-1-shop/08-p5-ui-1-rev3-tier1-error.png) | `p5-ui-1-shop/08-p5-ui-1-rev3-tier1-error.png` | `f7589703b72ee70e7754bea75fe6c6d31f4993dddb91ac81c6d6c8fccc383953` | WO-022 REV-3 |

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { WorldReader } from '../../api/game-client'
+import KsShopModal from '../modals/KsShopModal.vue'
+import type { ShopApi, WorldReader } from '../../api/game-client'
 import BattleReportModal from '../modals/BattleReportModal.vue'
 import TutorialOverlay from '../modals/TutorialOverlay.vue'
 import type { PlayerSnapshot, ExtraQuest, MarchState, HeroState, QuestState, QuestTarget, Treatment, UnitId } from '@kingdom/shared'
@@ -24,7 +25,6 @@ import MorningstarCityCanvas from '../MorningstarCityCanvas.vue'
 import KsButton from '../ui/KsButton.vue'
 import KsModal from '../ui/KsModal.vue'
 import KsPanel from '../ui/KsPanel.vue'
-import KsResourceBadge from '../ui/KsResourceBadge.vue'
 import KsToastStack from '../ui/KsToastStack.vue'
 import BottomNavBar from './BottomNavBar.vue'
 import CastleStrip from './CastleStrip.vue'
@@ -57,6 +57,7 @@ const props = defineProps<{
   targets?: QuestTarget[]
   command?: HeroState
   reader?: WorldReader
+  shop?: ShopApi
   marches?: MarchState[]
   feedback?: string[]
   timezone?: string
@@ -65,7 +66,7 @@ const props = defineProps<{
   fieldRefresh?: number
   prepareBuilding?: PrepareCityAction
 }>()
-const emit = defineEmits<{ unread: [count: number], select: [cityId: string], land: [], refreshStock: [], error: [reason: unknown] }>()
+const emit = defineEmits<{ purchased: [state: Awaited<ReturnType<ShopApi['sync']>>], unread: [count: number], select: [cityId: string], land: [], refreshStock: [], error: [reason: unknown] }>()
 
 const scene = ref<Scene>('castle')
 const scenes = [
@@ -374,7 +375,9 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
     <BuildingActionModal v-else-if="site && prepareBuilding" :site="site" :city="city" :now="now"
       :completed="recent.some(row => row.id === site?.slotId)" :prepare="prepareBuilding" :pending="pending"
       @close="slot = undefined" @select="slot = $event" @cancelled="cancelled" />
-    <QuestModal v-if="modalOpen && destination === 'quests' && quests" :quests="quests" :busy="busy" :locked="locked"
+    <KsShopModal v-if="modalOpen && destination === 'shop'" :api="shop" :wallet="wallet"
+      @purchased="emit('purchased',$event)" @close="modalOpen=false" @error="emit('error',$event)" />
+    <QuestModal v-else-if="modalOpen && destination === 'quests' && quests" :quests="quests" :busy="busy" :locked="locked"
       :extra="extraQuests" :server-time-ms="now" :reset-at-ms="resetAtMs"
       @claim="send({ kind: 'claim', questId: $event.id, resetWindow: $event.resetWindow, entrySource: 'quest-panel' })"
       :countdown="countdown" :retry="!!retry" :error="error" @activate="guide(true)" @resend="resend" @close="modalOpen = false" />
@@ -388,14 +391,6 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
       :cities="cities" :timezone="timezone" :gear="command?.equipment" @close="modalOpen = false" @error="emit('error', $event)"
       @shelter="recover" @unread="emit('unread', $event)" />
     <KsModal v-else-if="modalOpen" v-model="modalOpen" :title="t.destinations[destination]">
-      <div v-if="destination === 'shop'" class="wallet">
-        <KsResourceBadge resource="gold" :value="wallet.gold">
-          <template #icon><HudIcon name="gold" asset-id="ui.resource.gold" /></template>
-        </KsResourceBadge>
-        <KsResourceBadge resource="gem" :value="wallet.gem">
-          <template #icon><HudIcon name="gem" asset-id="ui.resource.gem" /></template>
-        </KsResourceBadge>
-      </div>
       <p v-if="destination === 'army' || destination === 'inventory' || destination === 'reports'">
         {{ t.previews[destination] }}
       </p>
@@ -523,7 +518,6 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
 .messages p { display: flex; gap: var(--ks-space-4); padding-block: var(--ks-space-2) }
 .messages p[role=alert] { padding-block: 2px; line-height: 16px; color: var(--ks-warning-text) }
 .messages p span { color: var(--ks-gold-primary) }
-.wallet { display: flex; flex-wrap: wrap; gap: var(--ks-space-2); margin-bottom: var(--ks-space-3) }
 @media (hover: none) {
   .game-shell :deep(.hud-frame) {
     background: var(--ks-bg-hud-mobile);

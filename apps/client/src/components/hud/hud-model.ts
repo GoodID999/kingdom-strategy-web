@@ -44,6 +44,8 @@ export interface HudCity {
   shelter?: ShelterState
   military?: MilitaryState
   constructionCapacity: number
+  constructionUntil?: string | null
+  marchSlots?: number
   badge?: CityStatusBadge
   foodDebt?: number
   consumptionPerMinute?: number
