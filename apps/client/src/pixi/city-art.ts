@@ -1,4 +1,5 @@
-import { Graphics, Sprite, type Texture } from 'pixi.js'
+import { ColorMatrixFilter, Graphics, Sprite, type Texture } from 'pixi.js'
+import 'pixi.js/filters'
 import { cityFrame, resolveBuildingStageAsset } from '../assets'
 import { cityPlot, wallPlot } from './city-layout'
 import { paintSite } from './site-art'
@@ -129,9 +130,15 @@ export function buildCitySprites(layers: Layers, textures: SceneTextures,
       const art = resolveBuildingStageAsset(type, built ?? 1).art
       let body: Sprite
       let shadow: Sprite | undefined
-      if (art && (part || built) && cityFrame(art.id)) {
+      if (art && cityFrame(art.id)) {
         body = atGround(images.get(art.id)!, art.id, plot)
         shadow = atGround(images.get(art.id + '.shadow')!, art.id + '.shadow', plot)
+        if (vacant) {
+          const gray = new ColorMatrixFilter()
+          gray.desaturate()
+          body.filters = [gray]
+          body.once('destroyed', () => gray.destroy())
+        }
       } else if (part) {
         shadow = sprite(images.get(part.id + '.shadow')!, part.shadow.rect)
         body = sprite(images.get(part.id)!, part.body.rect)
@@ -177,11 +184,17 @@ export function buildCitySprites(layers: Layers, textures: SceneTextures,
       body.alpha = vacant && !ready ? .55 : 1
       layers.buildings.addChild(body)
       if (shadow) {
+        shadow.alpha = body.alpha
         shadow.zIndex = 1
         shadow.label = slotId + '.shadow'
         layers.roads.addChild(shadow)
         silhouettes.set(slotId, body)
-        if (working && art && cityFrame(art.id)) {
+        if (vacant && ready) {
+          const arrow = layers.buildings.addChild(new Graphics({ x: plot.x, y: plot.body.y + 1,
+            zIndex: plot.y, eventMode: 'none', label: slotId + '.arrow' }))
+          arrow.poly([-6, 0, 6, 0, 6, 9, 12, 9, 0, 21, -12, 9, -6, 9])
+            .fill(token('success-text')).stroke({ color: token('bg-obsidian'), width: 1 })
+        } else if (working && art && cityFrame(art.id)) {
           const scaffold = layers.buildings.addChild(new Graphics({ zIndex: plot.y, eventMode: 'none' }))
           const left = plot.x - 20, top = plot.y - 39
           for (const dx of [3, 34]) scaffold.rect(left + dx, top, 3, 34)

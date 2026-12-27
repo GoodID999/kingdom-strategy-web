@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef, watch, watchEffect } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { manpowerPrice, type BuildingSite } from '@kingdom/shared'
 import { buildingCopy as b, militaryCopy as t, zhTW } from '../../i18n/zh-TW'
 import { interpolate } from '../../i18n/interpolate'
 import { formatFullNumber } from '../../display-format'
-import { paintSite } from '../../pixi/site-art'
+import { resolveBuildingStageAsset } from '../../assets'
+import BuildingPreview from '../BuildingPreview.vue'
 import { remainingSeconds, type HudCity, type PrepareCityAction } from '../hud/hud-model'
 import HudIcon from '../hud/HudIcon.vue'
 import KsModal from '../ui/KsModal.vue'
@@ -38,11 +39,7 @@ const { busy, locked, retry, error, send, resend } = useMilitaryOrder(props, () 
   emit('purchased')
 })
 watch(quantity, () => { error.value = '' })
-const art = useTemplateRef<HTMLCanvasElement>('art')
-watchEffect(() => {
-  const ctx = art.value?.getContext('2d')
-  if (ctx) paintSite(ctx, 'plaza', 320, 224)
-})
+const preview = computed(() => resolveBuildingStageAsset('plaza', props.site.current!.level).art!.id)
 const working = computed(() => props.city.queues.construction.some(j => j.slotId === props.site.slotId))
 const name = computed(() => interpolate(b.job, { name: b.names.plaza, level: props.site.current!.level }))
 </script>
@@ -56,7 +53,7 @@ const name = computed(() => interpolate(b.job, { name: b.names.plaza, level: pro
       <template v-if="panel === 'overview'">
         <div class="overview">
           <div class="art tile">
-            <canvas ref="art" width="320" height="224" :aria-label="name" />
+            <BuildingPreview :asset-id="preview" :alt="name" />
             <span>{{ completed ? interpolate(b.done, { name: b.names.plaza, level: site.current!.level }) : name }}</span>
             <KsButton class="upgrade" size="sm" :disabled="locked" @click="panel = 'upgrade'">
               {{ working ? b.working : b.upgrade }}
@@ -117,7 +114,7 @@ const name = computed(() => interpolate(b.job, { name: b.names.plaza, level: pro
   display: grid; place-items: center; grid-row: span 2; gap: var(--ks-space-2); padding: var(--ks-space-2);
   background: radial-gradient(ellipse at 50% 30%, var(--ks-bg-floating), var(--ks-bg-recessed)); border: var(--ks-hud-frame);
 }
-canvas { width: 136px }
+.building-preview { width: 136px; height: 95px }
 .upgrade { width: 86%; border-color: var(--ks-gold-muted) }
 .row, .split { display: flex; justify-content: space-between; align-items: center; gap: var(--ks-space-3) }
 .split > span { flex: 1; color: var(--ks-text-secondary) }

@@ -93,7 +93,7 @@ async function readCityAtlas(atlas: string, page: CityPage, signal: AbortSignal)
   const data: SpritesheetData = await response.json()
   const { meta, frames } = data
   const expected = Object.entries(manifest.innerCity.frames).filter(([, frame]) => frame.atlas === atlas)
-  if (meta.image !== page.path.split('/').at(-1) || meta.format !== 'RGBA8888' || Number(meta.scale) !== page.scale ||
+  if (meta.image !== page.path.split('/').at(-1) || meta.format !== 'RGBA8888' || Number(meta.scale) !== page.json.scale ||
       meta.size?.w !== page.width || meta.size.h !== page.height || Object.keys(frames).length !== expected.length) {
     throw new Error('City atlas mismatch: ' + atlas)
   }
@@ -105,7 +105,8 @@ async function readCityAtlas(atlas: string, page: CityPage, signal: AbortSignal)
       throw new Error('City frame mismatch: ' + id)
     }
   }
-  return data
+  // Validate the packer's scale first. Pixi applies the city's resolution once to every source rectangle.
+  return { ...data, meta: { ...meta, scale: String(page.scale) } }
 }
 
 const { atlases, frames } = manifest.worldMap

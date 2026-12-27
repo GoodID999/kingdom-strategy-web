@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
-import { Assets, Graphics, Sprite } from 'pixi.js'
+import { Assets, ColorMatrixFilter, Graphics, Sprite } from 'pixi.js'
 import { expect, it, vi } from 'vitest'
 import type { BuildingSite, MarchState, WorldCell } from '@kingdom/shared'
 import manifest from '@kingdom/shared/asset-manifest.json'
@@ -52,8 +52,8 @@ it('pins C1b bytes and all six untrimmed source rectangles and anchors to the de
   expect(dimensions(image)).toEqual([1024,512])
   const data = JSON.parse(json.toString())
   expect(data.meta).toMatchObject({ image: page.path.split('/').at(-1), scale: '2', format: 'RGBA8888' })
-  expect(Object.keys(data.frames)).toEqual(Object.keys(frames))
-  expect(Object.keys(frames)).toHaveLength(6)
+  expect(Object.keys(data.frames)).toEqual(Object.entries(frames).filter(([,f])=>f.atlas==='morningstar-c1b').map(([id])=>id))
+  expect(Object.keys(data.frames)).toHaveLength(6)
   for (const [key, width, height, x] of [
     ['lv1',260,238,.5], ['lv1.shadow',302,86,.437086], ['lv2',260,286,.5],
     ['lv2.shadow',302,88,.437086], ['lv3',270,286,.5], ['lv3.shadow',318,94,.418239],
@@ -64,6 +64,35 @@ it('pins C1b bytes and all six untrimmed source rectangles and anchors to the de
     expect(data.frames[id]).toMatchObject({ frame: { x: part.x, y: part.y, w: width, h: height },
       anchor: part.anchor, rotated: false, trimmed: false })
     expect(buildingArt(id)).toBe(page.path + '?hash=' + page.sha256.slice(0,12))
+  }
+})
+
+it('pins C2a delivery bytes, source scale and all twelve anchored rectangles', async () => {
+  const { atlases, frames } = manifest.innerCity
+  const page = atlases['morningstar-c2a']
+  const image = await readFile(root + page.path), json = await readFile(root + page.json.path)
+  expect(sha(image)).toBe('ccb077505b6d0e697fe7c55af54edaa3dddc257553fdeb604389f212d6f17d7f')
+  expect(sha(json)).toBe('d1e2d3961b0f9786e55863d4e1b6ce01644c086d3f22cf2dae451ed63fc4df0d')
+  expect(page).toMatchObject({ width: 1024, height: 512, bytes: 396286, mipmap: false, vramMiB: 2,
+    scale: 2, json: { bytes: 5400, scale: 1 } })
+  expect(dimensions(image)).toEqual([1024,512])
+  const data = JSON.parse(json.toString())
+  expect(data.meta).toMatchObject({ image: 'morningstar-c2a-atlas.png', scale: '1', format: 'RGBA8888' })
+  expect(Object.keys(data.frames)).toEqual(Object.entries(frames).filter(([,f])=>f.atlas==='morningstar-c2a').map(([id])=>id))
+  expect(Object.keys(data.frames)).toHaveLength(12)
+  for (const [key, width, height, x] of [
+    ['seminary.lv1',170,116,.5], ['seminary.lv1.shadow',182,80,.472527],
+    ['seminary.lv2',170,136,.5], ['seminary.lv2.shadow',184,79,.467391],
+    ['seminary.lv3',170,134,.5], ['seminary.lv3.shadow',184,79,.467391],
+    ['plaza.lv1',258,142,.5], ['plaza.lv1.shadow',273,98,.479853],
+    ['plaza.lv2',258,164,.5], ['plaza.lv2.shadow',273,97,.479853],
+    ['plaza.lv3',258,164,.5], ['plaza.lv3.shadow',273,97,.479853],
+  ] as const) {
+    const id = ('morningstar.building.' + key) as keyof typeof frames
+    const part = frames[id]
+    expect(part).toMatchObject({ atlas: 'morningstar-c2a', width, height, anchor: { x, y: 1 } })
+    expect(data.frames[id]).toMatchObject({ frame: { x: part.x, y: part.y, w: width, h: height },
+      anchor: part.anchor, rotated: false, trimmed: false })
   }
 })
 
@@ -349,3 +378,68 @@ it('grounds both live frames once, keeps completed art under construction and cr
     host.dispose()
   }
 })
+
+it.each([['seminary',521,159],['plaza',496,381]] as const)(
+  'renders %s from locked land through construction and every completed tier', async (type,x,y) => {
+    const host = installCityHost(), layers = createCityStage(), textures = new SceneTextures()
+    try {
+      const { buildings } = await loadScene(textures.signal)
+      const images = await textures.buildingTextures(buildings)
+      const art = buildCitySprites(layers,textures,buildings,images)
+      const city = createHudPreview(0).cities[0]!
+      const slotId = 'morningstar.'+type+'.01', prefix = 'morningstar.building.'+type+'.lv'
+      const site: BuildingSite = { slotId, type, assetId:prefix+'1', target:activeConfig.building(type,1) }
+      city.sites = [site]
+      city.queues.construction = []
+      const body = () => layers.buildings.getChildByLabel(slotId) as Sprite
+      const shadow = () => layers.roads.getChildByLabel(slotId+'.shadow') as Sprite
+      const arrow = () => layers.buildings.getChildByLabel(slotId+'.arrow')
+      art.sync(city)
+      expect(body().texture).toBe(images.get(prefix+'1'))
+      expect(shadow().texture).toBe(images.get(prefix+'1.shadow'))
+      expect([body().alpha,shadow().alpha]).toEqual([.55,.55])
+      const gray = body().filters[0] as ColorMatrixFilter
+      expect(gray).toBeInstanceOf(ColorMatrixFilter)
+      const release = vi.spyOn(gray,'destroy')
+      for (const offset of [0,5,10]) {
+        for (const weight of gray.matrix.slice(offset,offset+3)) expect(weight).toBeCloseTo(1/3,12)
+        expect(gray.matrix.slice(offset+3,offset+5)).toEqual([0,0])
+      }
+      expect(arrow()).toBeNull()
+      city.sites.push({ slotId:'town-hall',type:'town-hall',assetId:'morningstar.building.town-hall.lv1',
+        current:activeConfig.building('town-hall',site.target!.hallRequired) })
+      art.sync(city)
+      expect(release).toHaveBeenCalledOnce()
+      expect(body().alpha).toBe(1)
+      expect(body().filters[0]).toBeInstanceOf(ColorMatrixFilter)
+      expect(arrow()).toBeInstanceOf(Graphics)
+      for (const [level,stage] of [[0,1],[1,1],[9,1],[10,2],[19,2],[20,3]] as const) {
+        const working = level===0 || level===9 || level===19
+        site.current = level ? activeConfig.building(type,level) : undefined
+        city.queues.construction = working ? [{ slotId,name:type,id:'job',startedAt:0,endsAt:60000 }] : []
+        art.sync(city)
+        art.animate(0,1440,810,30000)
+        expect(arrow()).toBeNull()
+        expect(body().filters).toBeUndefined()
+        expect(layers.buildings.children.some(c=>c instanceof Graphics && c.zIndex===y)).toBe(working)
+        expect(layers.labels.children[0]!.y).toBe(y+2)
+        for (const [sprite,suffix,z] of [[body(),'',y],[shadow(),'.shadow',1]] as const) {
+          const id = (prefix+stage+suffix) as keyof typeof manifest.innerCity.frames
+          const f = manifest.innerCity.frames[id]
+          expect(sprite.texture).toBe(images.get(id))
+          expect([sprite.x,sprite.y,sprite.zIndex,sprite.alpha]).toEqual([x,y,z,1])
+          expect([sprite.width,sprite.height,sprite.anchor.x,sprite.anchor.y]).toEqual([f.width/2,f.height/2,f.anchor.x,1])
+        }
+        host.drawImage.mockClear()
+        art.hover(art.targets[0]!.building)
+        const f = manifest.innerCity.frames[(prefix+stage) as keyof typeof manifest.innerCity.frames]
+        const crops = host.drawImage.mock.calls.filter(call=>call[0]===body().texture.source.resource)
+        expect(crops).toHaveLength(13)
+        for (const call of crops) expect(call.slice(1,5)).toEqual([f.x,f.y,f.width,f.height])
+      }
+    } finally {
+      layers.stage.destroy({ children:true })
+      textures.destroy()
+      host.dispose()
+    }
+  })

@@ -549,7 +549,26 @@
         "json": {
           "path": "/assets/production/morningstar-castle/morningstar-c1b-atlas.json",
           "bytes": 2853,
-          "sha256": "9a3037812f3f203cea260892c182ccc306297395e22499f31d44ff262b17aca7"
+          "sha256": "9a3037812f3f203cea260892c182ccc306297395e22499f31d44ff262b17aca7",
+          "scale": 2
+        }
+      },
+      "morningstar-c2a": {
+        "scene": "morningstar-city",
+        "artTier": "production",
+        "mipmap": false,
+        "width": 1024,
+        "height": 512,
+        "scale": 2,
+        "vramMiB": 2,
+        "path": "/assets/production/morningstar-castle/morningstar-c2a-atlas.png",
+        "bytes": 396286,
+        "sha256": "ccb077505b6d0e697fe7c55af54edaa3dddc257553fdeb604389f212d6f17d7f",
+        "json": {
+          "path": "/assets/production/morningstar-castle/morningstar-c2a-atlas.json",
+          "bytes": 5400,
+          "sha256": "d1e2d3961b0f9786e55863d4e1b6ce01644c086d3f22cf2dae451ed63fc4df0d",
+          "scale": 1
         }
       }
     },
@@ -617,6 +636,138 @@
         "height": 94,
         "anchor": {
           "x": 0.418239,
+          "y": 1
+        }
+      },
+      "morningstar.building.seminary.lv1": {
+        "atlas": "morningstar-c2a",
+        "x": 545,
+        "y": 161,
+        "width": 170,
+        "height": 116,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.seminary.lv1.shadow": {
+        "atlas": "morningstar-c2a",
+        "x": 292,
+        "y": 183,
+        "width": 182,
+        "height": 80,
+        "anchor": {
+          "x": 0.472527,
+          "y": 1
+        }
+      },
+      "morningstar.building.seminary.lv2": {
+        "atlas": "morningstar-c2a",
+        "x": 813,
+        "y": 9,
+        "width": 170,
+        "height": 136,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.seminary.lv2.shadow": {
+        "atlas": "morningstar-c2a",
+        "x": 575,
+        "y": 287,
+        "width": 184,
+        "height": 79,
+        "anchor": {
+          "x": 0.467391,
+          "y": 1
+        }
+      },
+      "morningstar.building.seminary.lv3": {
+        "atlas": "morningstar-c2a",
+        "x": 813,
+        "y": 155,
+        "width": 170,
+        "height": 134,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.seminary.lv3.shadow": {
+        "atlas": "morningstar-c2a",
+        "x": 769,
+        "y": 299,
+        "width": 184,
+        "height": 79,
+        "anchor": {
+          "x": 0.467391,
+          "y": 1
+        }
+      },
+      "morningstar.building.plaza.lv1": {
+        "atlas": "morningstar-c2a",
+        "x": 545,
+        "y": 9,
+        "width": 258,
+        "height": 142,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.plaza.lv1.shadow": {
+        "atlas": "morningstar-c2a",
+        "x": 9,
+        "y": 183,
+        "width": 273,
+        "height": 98,
+        "anchor": {
+          "x": 0.479853,
+          "y": 1
+        }
+      },
+      "morningstar.building.plaza.lv2": {
+        "atlas": "morningstar-c2a",
+        "x": 9,
+        "y": 9,
+        "width": 258,
+        "height": 164,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.plaza.lv2.shadow": {
+        "atlas": "morningstar-c2a",
+        "x": 292,
+        "y": 287,
+        "width": 273,
+        "height": 97,
+        "anchor": {
+          "x": 0.479853,
+          "y": 1
+        }
+      },
+      "morningstar.building.plaza.lv3": {
+        "atlas": "morningstar-c2a",
+        "x": 277,
+        "y": 9,
+        "width": 258,
+        "height": 164,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.plaza.lv3.shadow": {
+        "atlas": "morningstar-c2a",
+        "x": 9,
+        "y": 291,
+        "width": 273,
+        "height": 97,
+        "anchor": {
+          "x": 0.479853,
           "y": 1
         }
       }

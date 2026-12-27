@@ -13,9 +13,9 @@ const root = 'apps/client/public'
 
 it('covers all 23 prototype files, production terrain and city pages once and verifies every digest', async () => {
   const pages = Object.values(manifest.innerCity.atlases).flatMap(page => [page, page.json])
-  expect(validateManifest(manifest).size).toBe(manifest.assets.length + 6)
+  expect(validateManifest(manifest).size).toBe(manifest.assets.length + 18)
   const files: string[] = []
-  for (const [tier, count] of [['prototype', 23], ['production', 3]] as const) {
+  for (const [tier, count] of [['prototype', 23], ['production', 5]] as const) {
     const folder = '/assets/' + tier + '/morningstar-castle/'
     const entries = await readdir(root + folder)
     expect(entries).toHaveLength(count)
@@ -35,7 +35,7 @@ it('rejects invalid city pages, missing pairs, out-of-bounds frames and non-norm
   const page = 'morningstar-c1b', id = 'morningstar.building.town-hall.lv1'
   for (const change of [{ path: '../outside.png' }, { json: { ...atlases[page].json, sha256: '' } },
     { height: 2049 }, { mipmap: true }, { scale: 1 }, { scene: 'world-map' }, { artTier: 'prototype' }]) {
-    expect(() => validateManifest({ ...manifest, innerCity: { frames, atlases: { [page]: { ...atlases[page], ...change } } } })).toThrow()
+    expect(() => validateManifest({ ...manifest, innerCity: { frames, atlases: { ...atlases, [page]: { ...atlases[page], ...change } } } })).toThrow()
   }
   for (const change of [{ x: -1 }, { y: 275 }, { width: 1016 }, { height: 0 }, { atlas: 'absent' },
     { anchor: { x: 1.1, y: 1 } }, { anchor: { x: 0, y: NaN } }]) {
@@ -45,6 +45,17 @@ it('rejects invalid city pages, missing pairs, out-of-bounds frames and non-norm
   Reflect.deleteProperty(incomplete.innerCity.frames, id + '.shadow')
   expect(() => validateManifest(incomplete)).toThrow()
   expect(() => assetUrl(id + '.master')).toThrow()
+})
+
+it('resolves all C2a pairs through one hashed page and rejects invalid source scales', () => {
+  const { atlases, frames } = manifest.innerCity
+  const page = atlases['morningstar-c2a']
+  const ids = Object.keys(frames).filter(id => /\.(seminary|plaza)\./.test(id))
+  expect(ids).toHaveLength(12)
+  for (const id of ids) expect(assetUrl(id)).toBe('/assets/production/morningstar-castle/morningstar-c2a-atlas.png?hash=ccb077505b6d')
+  const invalid = { ...page, json: { ...page.json, scale: 0 } }
+  expect(() => validateManifest({ ...manifest, innerCity: { frames, atlases: { ...atlases, 'morningstar-c2a': invalid } } }))
+    .toThrow('Invalid city atlas')
 })
 
 it('restricts production terrain to the approved path, tier and full-resolution 16:9 textures', () => {

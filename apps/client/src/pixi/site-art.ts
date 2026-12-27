@@ -31,23 +31,14 @@ export function paintSite(ctx: CanvasRenderingContext2D, type: BuildingSite['typ
     oval(x, y, radius, light)
     oval(x, y, radius - 2, top)
   }
-  const arena = type === 'arena'
-  if (type === 'plaza' || arena) {
+  if (type === 'arena') {
     steps(80, 77, 74, stone)
     for (let i = 0; i < 24; i++) {
       const a = i * Math.PI / 12
       const x = Math.cos(a), y = Math.sin(a) * .38
       polygon(shade, 80 + 72 * x, 77 + 72 * y, 80 + 58 * x, 77 + 58 * y)
     }
-    steps(80, 73, 58, arena ? shade : stone)
-    if (!arena) {
-      steps(80, 69, 33, water)
-      oval(80, 68, 26, blue)
-      steps(80, 65, 14, stone)
-      polygon(stone, 75, 64, 77, 37, 83, 37, 85, 64)
-      steps(80, 36, 19, water)
-      polygon(light, 80, 34, 73, 24, 80, 10, 87, 24)
-    }
+    steps(80, 73, 58, shade)
     for (const x of [28, 132]) {
       polygon(stone, x - 4, 65, x - 3, 41, x + 3, 41, x + 4, 65)
       steps(x, 39, 7, stone)
@@ -80,7 +71,7 @@ export function paintSite(ctx: CanvasRenderingContext2D, type: BuildingSite['typ
     ctx.fillRect(53, 34, 3, 13)
     ctx.fillRect(49, 39, 11, 3)
   } else {
-    const tower = type === 'tower' || type === 'seminary'
+    const tower = type === 'tower'
     const top = tower ? 33 : 53
     const left = tower ? 49 : 24, right = 160 - left
     oval(80, 87, 64, shade)

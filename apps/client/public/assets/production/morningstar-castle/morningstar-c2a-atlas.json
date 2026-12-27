@@ -1,0 +1,303 @@
+{
+  "frames": {
+    "morningstar.building.seminary.lv1": {
+      "frame": {
+        "x": 545,
+        "y": 161,
+        "w": 170,
+        "h": 116
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 170,
+        "h": 116
+      },
+      "sourceSize": {
+        "w": 170,
+        "h": 116
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.seminary.lv1.shadow": {
+      "frame": {
+        "x": 292,
+        "y": 183,
+        "w": 182,
+        "h": 80
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 182,
+        "h": 80
+      },
+      "sourceSize": {
+        "w": 182,
+        "h": 80
+      },
+      "anchor": {
+        "x": 0.472527,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.seminary.lv2": {
+      "frame": {
+        "x": 813,
+        "y": 9,
+        "w": 170,
+        "h": 136
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 170,
+        "h": 136
+      },
+      "sourceSize": {
+        "w": 170,
+        "h": 136
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.seminary.lv2.shadow": {
+      "frame": {
+        "x": 575,
+        "y": 287,
+        "w": 184,
+        "h": 79
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 184,
+        "h": 79
+      },
+      "sourceSize": {
+        "w": 184,
+        "h": 79
+      },
+      "anchor": {
+        "x": 0.467391,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.seminary.lv3": {
+      "frame": {
+        "x": 813,
+        "y": 155,
+        "w": 170,
+        "h": 134
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 170,
+        "h": 134
+      },
+      "sourceSize": {
+        "w": 170,
+        "h": 134
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.seminary.lv3.shadow": {
+      "frame": {
+        "x": 769,
+        "y": 299,
+        "w": 184,
+        "h": 79
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 184,
+        "h": 79
+      },
+      "sourceSize": {
+        "w": 184,
+        "h": 79
+      },
+      "anchor": {
+        "x": 0.467391,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.plaza.lv1": {
+      "frame": {
+        "x": 545,
+        "y": 9,
+        "w": 258,
+        "h": 142
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 258,
+        "h": 142
+      },
+      "sourceSize": {
+        "w": 258,
+        "h": 142
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.plaza.lv1.shadow": {
+      "frame": {
+        "x": 9,
+        "y": 183,
+        "w": 273,
+        "h": 98
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 273,
+        "h": 98
+      },
+      "sourceSize": {
+        "w": 273,
+        "h": 98
+      },
+      "anchor": {
+        "x": 0.479853,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.plaza.lv2": {
+      "frame": {
+        "x": 9,
+        "y": 9,
+        "w": 258,
+        "h": 164
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 258,
+        "h": 164
+      },
+      "sourceSize": {
+        "w": 258,
+        "h": 164
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.plaza.lv2.shadow": {
+      "frame": {
+        "x": 292,
+        "y": 287,
+        "w": 273,
+        "h": 97
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 273,
+        "h": 97
+      },
+      "sourceSize": {
+        "w": 273,
+        "h": 97
+      },
+      "anchor": {
+        "x": 0.479853,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.plaza.lv3": {
+      "frame": {
+        "x": 277,
+        "y": 9,
+        "w": 258,
+        "h": 164
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 258,
+        "h": 164
+      },
+      "sourceSize": {
+        "w": 258,
+        "h": 164
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.plaza.lv3.shadow": {
+      "frame": {
+        "x": 9,
+        "y": 291,
+        "w": 273,
+        "h": 97
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 273,
+        "h": 97
+      },
+      "sourceSize": {
+        "w": 273,
+        "h": 97
+      },
+      "anchor": {
+        "x": 0.479853,
+        "y": 1.0
+      }
+    }
+  },
+  "meta": {
+    "app": "Kingdom Strategy Web — Forge Workshop Python Packer",
+    "version": "1.0",
+    "image": "morningstar-c2a-atlas.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 1024,
+      "h": 512
+    },
+    "scale": "1"
+  }
+}

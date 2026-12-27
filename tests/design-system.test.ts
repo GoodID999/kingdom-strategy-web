@@ -764,7 +764,7 @@ it('opens one read-only KsModal for each building, blocks drag clicks and releas
   const host = installCityHost()
   const { root, unmount, preview } = mountHud()
   try {
-    await vi.waitFor(() => expect(activeCityTextures()).toBe(24))
+    await vi.waitFor(() => expect(activeCityTextures()).toBe(25))
     const canvas = elements(root).find(n => n.tag === 'canvas')! as unknown as EventTarget
     const move = (type: string, x: number, y: number) => canvas.dispatchEvent(
       Object.assign(new Event(type), { clientX: x, clientY: y, pointerId: 1, button: 0 }),
@@ -782,7 +782,7 @@ it('opens one read-only KsModal for each building, blocks drag clicks and releas
       const x = rect.x + rect.width / 2
       const y = rect.y + rect.height / 2
       move('pointermove', x, y)
-      expect(([0, 1, 2, 3] as const).map(tier => activeCityTextures(tier))).toEqual([1, 23, 1, 1])
+      expect(([0, 1, 2, 3] as const).map(tier => activeCityTextures(tier))).toEqual([1, 24, 1, 1])
       move('pointerdown', x, y)
       move('pointerup', x, y)
       await nextTick()
@@ -813,7 +813,7 @@ it('opens one read-only KsModal for each building, blocks drag clicks and releas
     unmount()
     host.dispose()
   }
-  expect(host.close).toHaveBeenCalledTimes(16)
+  expect(host.close).toHaveBeenCalledTimes(17)
   expect(activeCityTextures()).toBe(0)
 })
 
@@ -875,8 +875,8 @@ it('releases all scene textures on repeated castle, world and NPC visits and pau
   const { root, unmount } = mountHud()
   const scenes = byClass(root, 'scenes')[0]!
   try {
-    for (let pass = 0; pass < 2; pass++) {
-      await vi.waitFor(() => expect(activeCityTextures()).toBe(24))
+    for (let pass = 0; pass < 3; pass++) {
+      await vi.waitFor(() => expect(activeCityTextures()).toBe(25))
       press(buttonWith(scenes, hudCopy.map))
       await vi.waitFor(() => expect(activeWorldTextures()).toBeGreaterThan(2))
       expect(activeCityTextures()).toBe(0)
@@ -904,23 +904,23 @@ it.each(['world', 'npc-city'] as const)('releases Pixi on %s and rebuilds once v
   const host = installCityHost()
   const { root, unmount } = mountHud()
   try {
-    await vi.waitFor(() => expect(activeCityTextures()).toBe(24))
+    await vi.waitFor(() => expect(activeCityTextures()).toBe(25))
     const initial = elements(root).find(n => n.tag === 'canvas')
     press(buttonWith(byClass(root, 'scenes')[0]!, mode === 'world' ? hudCopy.map : hudCopy.cities))
     await nextTick()
     expect(byId(root, 'game-canvas').props['data-scene']).toBe(mode)
     expect(activeCityTextures()).toBe(0)
     expect(host.destroy).toHaveBeenCalledOnce()
-    expect(host.close).toHaveBeenCalledTimes(16)
+    expect(host.close).toHaveBeenCalledTimes(17)
     press(byClass(root, 'castle-button')[1]!)
-    await vi.waitFor(() => expect(activeCityTextures()).toBe(24))
+    await vi.waitFor(() => expect(activeCityTextures()).toBe(25))
     expect(elements(root).find(n => n.tag === 'canvas')).not.toBe(initial)
     expect(content(byClass(root, 'city-view')[0]!)).toContain(hudCopy.cityNames[0])
     press(byClass(root, 'castle-button')[7]!)
     await nextTick()
     expect(activeCityTextures()).toBe(0)
     expect(host.destroy).toHaveBeenCalledTimes(2)
-    expect(host.close).toHaveBeenCalledTimes(32)
+    expect(host.close).toHaveBeenCalledTimes(34)
   } finally {
     unmount()
     host.dispose()
@@ -947,6 +947,32 @@ it('clips the building modal to the completed town hall frame across upgrades', 
       expect(crop.props).toMatchObject({ overflow: 'hidden', width, height })
       expect(crop.children[0]!.props).toMatchObject({ x: -x, y: -9, width: 1024, height: 512 })
       expect(crop.children[0]!.props.href).toContain('morningstar-c1b-atlas.png?hash=457f6528aeac')
+    }
+  } finally {
+    app.unmount()
+    host.dispose()
+  }
+})
+
+it.each(['seminary','plaza'] as const)('clips %s details from the vacant plot to the last stage', async type => {
+  const host = installCityHost(), city = createHudPreview(0).cities[0]!
+  const level = ref(0)
+  const app = renderer.createApp({ render: () => h(BuildingActionModal, { city, now: 0, prepare: vi.fn(),
+    site: { slotId: 'morningstar.'+type+'.01', type, assetId: 'morningstar.building.'+type+'.lv1',
+      current: level.value ? activeConfig.building(type,level.value) : undefined,
+      target: level.value < 20 ? activeConfig.building(type,level.value+1) : undefined } }) })
+  try {
+    app.mount(node('root'))
+    const rects = type === 'seminary' ? [[545,161,170,116],[813,9,170,136],[813,155,170,134]]
+      : [[545,9,258,142],[9,9,258,164],[277,9,258,164]]
+    for (const [current,stage] of [[0,0],[9,0],[10,1],[19,1],[20,2]] as const) {
+      level.value = current
+      await nextTick()
+      const [x,y,width,height] = rects[stage]!
+      const crop = byClass(teleportBody, 'building-preview')[0]!.children[0]!
+      expect(crop.props).toMatchObject({ overflow: 'hidden', width, height })
+      expect(crop.children[0]!.props).toMatchObject({ x: -x!, y: -y!, width: 1024, height: 512 })
+      expect(crop.children[0]!.props.href).toContain('morningstar-c2a-atlas.png?hash=ccb077505b6d')
     }
   } finally {
     app.unmount()

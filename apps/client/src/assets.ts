@@ -75,7 +75,8 @@ function addCityFrames({ atlases, frames }: CityCatalog, paths: Map<string, Asse
   for (const [key, page] of pages) {
     const base = '/assets/production/morningstar-castle/' + key + '-atlas'
     if (!/^morningstar-[a-z0-9-]+$/.test(key) || page.scene !== 'morningstar-city' || page.artTier !== 'production' ||
-        page.mipmap !== false || page.scale !== 2 || page.path !== base + '.png' || page.json.path !== base + '.json' ||
+        page.mipmap !== false || page.scale !== 2 || ![1, 2].includes(page.json.scale) ||
+        page.path !== base + '.png' || page.json.path !== base + '.json' ||
         !validFile(page) || !validFile(page.json) || page.width * page.height * 4 !== page.vramMiB * 1024 ** 2 ||
         ![page.width, page.height].every(n => Number.isSafeInteger(n) && n > 0 && n <= 2048)) {
       throw new Error('Invalid city atlas: ' + key)
