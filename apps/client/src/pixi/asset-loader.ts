@@ -1,7 +1,7 @@
-import { Assets, CanvasSource, ImageSource, Texture, type Spritesheet } from 'pixi.js'
+import { Assets, CanvasSource, ImageSource, Spritesheet, Texture, type SpritesheetData } from 'pixi.js'
 import manifest from '@kingdom/shared/asset-manifest.json'
 import { cityPlot } from './city-layout'
-import { assetUrl } from '../assets'
+import { assetUrl, cityFrame, fileUrl } from '../assets'
 import { zhTW } from '../i18n/zh-TW'
 
 type Pair = [number, number]
@@ -9,7 +9,7 @@ type Tier = 0 | 1 | 2 | 3
 type BuildingId = keyof typeof zhTW.buildings
 export interface Rect { x: number, y: number, width: number, height: number }
 interface ImageEntry { file: string, texturePx: Pair, sha256: string, bytes: number }
-interface Part extends ImageEntry { displayRectPx: Rect, anchorPx: Pair }
+type Part = (ImageEntry & { displayRectPx: Rect, anchorPx: Pair }) | { frame: string }
 interface Opening {
   schemaVersion: number
   camera: { sizePx: Pair, originPx: Pair, zoom: number }
@@ -60,6 +60,15 @@ export async function loadScene(signal: AbortSignal) {
       }
       const plot = cityPlot(slotId)
       function part(key: string, item: Part) {
+        if ('frame' in item) {
+          const frame = cityFrame(key)
+          if (!frame || item.frame !== key || textureScale !== frame.page.scale || x !== plot.x || y !== plot.y) {
+            throw new Error('Invalid frame placement: ' + key)
+          }
+          const w = frame.width / textureScale, h = frame.height / textureScale
+          const rect = { x: x - w * frame.anchor.x, y: y - h * frame.anchor.y, width: w, height: h }
+          return { url: assetUrl(key), size: [frame.page.width, frame.page.height] as Pair, rect }
+        }
         const rect = item.displayRectPx
         const [w, h] = item.texturePx
         if (rect.x < 0 || rect.y < 0 || rect.x + rect.width > width || rect.y + rect.height > height ||
@@ -75,6 +84,29 @@ export async function loadScene(signal: AbortSignal) {
 }
 
 export type Building = Awaited<ReturnType<typeof loadScene>>['buildings'][number]
+
+type CityPage = NonNullable<ReturnType<typeof cityFrame>>['page']
+
+async function readCityAtlas(atlas: string, page: CityPage, signal: AbortSignal) {
+  const response = await fetch(fileUrl(page.json), { signal })
+  if (!response.ok) throw new Error('City atlas unavailable: ' + atlas)
+  const data: SpritesheetData = await response.json()
+  const { meta, frames } = data
+  const expected = Object.entries(manifest.innerCity.frames).filter(([, frame]) => frame.atlas === atlas)
+  if (meta.image !== page.path.split('/').at(-1) || meta.format !== 'RGBA8888' || Number(meta.scale) !== page.scale ||
+      meta.size?.w !== page.width || meta.size.h !== page.height || Object.keys(frames).length !== expected.length) {
+    throw new Error('City atlas mismatch: ' + atlas)
+  }
+  for (const [id, entry] of expected) {
+    const part = frames[id]
+    if (!part || part.trimmed !== false || part.rotated !== false ||
+        part.frame.x !== entry.x || part.frame.y !== entry.y || part.frame.w !== entry.width || part.frame.h !== entry.height ||
+        part.anchor?.x !== entry.anchor.x || part.anchor.y !== entry.anchor.y) {
+      throw new Error('City frame mismatch: ' + id)
+    }
+  }
+  return data
+}
 
 const { atlases, frames } = manifest.worldMap
 type FrameId = keyof typeof frames
@@ -156,6 +188,7 @@ export class SceneTextures {
   }
   private readonly owned = new Set<Texture>()
   private readonly requests = new AbortController()
+  private buildings?: Promise<ReadonlyMap<string, Texture>>
 
   get signal() { return this.requests.signal }
 
@@ -177,13 +210,40 @@ export class SceneTextures {
       this.signal.throwIfAborted()
       checkSize(bitmap.width, bitmap.height)
       if (size && (bitmap.width !== size[0] || bitmap.height !== size[1])) throw new Error('City image size mismatch')
-      const source = new ImageSource({ resource: bitmap, alphaMode: 'premultiplied-alpha' })
+      const source = new ImageSource({ resource: bitmap, alphaMode: 'premultiplied-alpha', autoGenerateMipmaps: false })
       source.once('destroy', () => bitmap.close())
       return this.track(tier, new Texture({ source }))
     } catch (error) {
       bitmap.close()
       throw error
     }
+  }
+
+  // One Tier 1 source per page. All completed stages are ready for synchronous pair swaps.
+  buildingTextures(opening: Building[]) {
+    this.signal.throwIfAborted()
+    return this.buildings ??= this.loadBuildings(opening)
+  }
+
+  private async loadBuildings(opening: Building[]) {
+    const index = new Map<string, Texture>()
+    const pages = Object.entries(manifest.innerCity.atlases).map(async ([atlas, page]) => {
+      const data = await readCityAtlas(atlas, page, this.signal)
+      this.signal.throwIfAborted()
+      const texture = await this.image(1, { url: fileUrl(page), size: [page.width, page.height] })
+      this.signal.throwIfAborted()
+      const sheet = new Spritesheet({ texture, data })
+      this.signal.addEventListener('abort', () => sheet.destroy(true), { once: true })
+      for (const [id, frame] of Object.entries(sheet.parseSync())) index.set(id, frame)
+    })
+    const singles = opening.flatMap(({ id, body, shadow }) => [
+      [id, body] as const, [id + '.shadow', shadow] as const,
+    ]).map(async ([id, entry]) => {
+      if (!cityFrame(id)) index.set(id, await this.image(1, entry))
+    })
+    await Promise.all([...pages, ...singles])
+    this.signal.throwIfAborted()
+    return index
   }
 
   paint(tier: 1 | 2 | 3, width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void) {
@@ -200,6 +260,7 @@ export class SceneTextures {
 
   destroy() {
     this.requests.abort()
+    this.buildings = undefined
     for (const texture of this.owned) texture.destroy(true)
   }
 }

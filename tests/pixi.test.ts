@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { Container, ImageSource, Sprite } from 'pixi.js'
+import { Container, ImageSource, Sprite, Spritesheet, Texture } from 'pixi.js'
 import manifest from '@kingdom/shared/asset-manifest.json'
 import { assetUrl } from '../apps/client/src/assets.ts'
 import { activeCityTextures, checkSize, SceneTextures, loadScene } from '../apps/client/src/pixi/asset-loader.ts'
@@ -22,14 +22,15 @@ it('matches the camera, ordered anchors and actual image headers against both as
   expect(city.terrain.url).toBe(assetUrl('morningstar.terrain.opening'))
   expect(city.terrain.size).toEqual([1920, 1080])
   const images = [city.terrain, ...city.buildings.flatMap(b => [b.body, b.shadow])]
-  expect(new Set(images.map(entry => entry.url)).size).toBe(17)
+  expect(images).toHaveLength(17)
+  expect(new Set(images.map(entry => entry.url)).size).toBe(16)
   for (const entry of images) expect(dimensions(cityFile(entry.url))).toEqual(entry.size)
   expect(city.buildings.map(b => [b.x, b.y])).toEqual([
     [843, 206], [601, 255], [704, 271], [326, 278], [843, 292], [205, 420], [1081, 429], [747, 674],
   ])
   const files = manifest.assets.filter(file => file.id.startsWith('morningstar.') && !file.path.endsWith('.json'))
-  expect(files).toHaveLength(25)
-  for (const file of files) checkSize(...dimensions(cityFile(file.path)))
+  expect(files).toHaveLength(22)
+  for (const file of [...files, ...Object.values(manifest.innerCity.atlases)]) checkSize(...dimensions(cityFile(file.path)))
   checkSize(2048, 2048)
   for (const [w, h] of [[2049, 1], [1, 2049], [1, 0], [NaN, 1]] as const) expect(() => checkSize(w, h)).toThrow()
 })
@@ -56,14 +57,74 @@ it('scales only the terrain sprite and releases its texture, source and decoded 
     expect(activeCityTextures(0)).toBe(1)
     city.destroy()
     expect(texture.destroyed && source.destroyed).toBe(true)
-    expect(host.close).toHaveBeenCalledTimes(17)
+    expect(host.close).toHaveBeenCalledTimes(16)
     expect(host.close.mock.contexts.filter(context => context === bitmap)).toHaveLength(1)
-    expect(new Set(host.close.mock.contexts).size).toBe(17)
+    expect(new Set(host.close.mock.contexts).size).toBe(16)
     expect(activeCityTextures()).toBe(0)
   } finally {
     city.destroy()
     host.dispose()
   }
+})
+
+it('shares one premultiplied city page, then releases the sheet, all frames, base, source and bitmap once', async () => {
+  const host = installCityHost(), textures = new SceneTextures()
+  const dispose = vi.spyOn(Spritesheet.prototype, 'destroy')
+  const freed = vi.spyOn(Texture.prototype, 'destroy')
+  try {
+    const { buildings } = await loadScene(textures.signal)
+    const pending = textures.buildingTextures(buildings)
+    expect(textures.buildingTextures(buildings)).toBe(pending)
+    const images = await pending
+    const ids = Object.keys(manifest.innerCity.frames)
+    const frames = ids.map(id => images.get(id)!)
+    expect(images.size).toBe(20)
+    expect(new Set(frames.map(t => t.source)).size).toBe(1)
+    const source = frames[0]!.source, bitmap = source.resource
+    expect(source).toBeInstanceOf(ImageSource)
+    expect(source).toMatchObject({ resolution: 2, pixelWidth: 1024, pixelHeight: 512,
+      autoGenerateMipmaps: false, alphaMode: 'premultiplied-alpha' })
+    expect(activeCityTextures(1)).toBe(15)
+    const requests = host.request.mock.calls.map(([url]) => url.split('/').at(-1)).filter(s => s?.includes('c1b'))
+    expect(requests).toEqual(['morningstar-c1b-atlas.json?hash=9a3037812f3f', 'morningstar-c1b-atlas.png?hash=457f6528aeac'])
+    textures.destroy()
+    textures.destroy()
+    expect(dispose).toHaveBeenCalledExactlyOnceWith(true)
+    expect(freed.mock.contexts).toHaveLength(21)
+    expect(frames.every(t => t.destroyed)).toBe(true)
+    expect(source.destroyed).toBe(true)
+    expect(host.close.mock.contexts.filter(value => value === bitmap)).toHaveLength(1)
+    expect(activeCityTextures()).toBe(0)
+  } finally { textures.destroy(); host.dispose() }
+})
+
+it('rejects stale city page metadata or frames and closes a decode completed after leaving the city', async () => {
+  const host = installCityHost()
+  const page = manifest.innerCity.atlases['morningstar-c1b']
+  const id = 'morningstar.building.town-hall.lv1'
+  const data = JSON.parse(cityFile(page.json.path).toString())
+  try {
+    for (const bad of [
+      { ...data, meta: { ...data.meta, image: '../wrong.png' } },
+      { ...data, meta: { ...data.meta, scale: '1' } },
+      { ...data, frames: { ...data.frames, [id]: data.frames[id + '.shadow'] } },
+      { ...data, frames: { ...data.frames, [id]: { ...data.frames[id], anchor: { x: 0, y: 1 } } } },
+    ]) {
+      const textures = new SceneTextures()
+      host.request.mockResolvedValueOnce(Response.json(bad))
+      await expect(textures.buildingTextures([])).rejects.toThrow()
+      textures.destroy()
+    }
+    const textures = new SceneTextures()
+    const close = vi.fn()
+    vi.stubGlobal('createImageBitmap', async () => {
+      textures.destroy()
+      return { width: page.width, height: page.height, close }
+    })
+    await expect(textures.buildingTextures([])).rejects.toThrow()
+    expect(close).toHaveBeenCalledOnce()
+    expect(activeCityTextures()).toBe(0)
+  } finally { host.dispose() }
 })
 
 it('rejects duplicate buildings, stale hashes, shifted anchors and oversized declarations before upload', async () => {

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import manifest from '@kingdom/shared/asset-manifest.json'
+import { cityFrame, resolveBuildingStageAsset } from '../assets'
+import BuildingPreview from './BuildingPreview.vue'
 import { interpolate } from '../i18n/interpolate'
 import { hudCopy, mapCopy, zhTW } from '../i18n/zh-TW'
 import type { Building } from '../pixi/asset-loader'
@@ -18,6 +20,13 @@ const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
 const state = ref<'loading' | 'ready' | 'assets' | 'webgl'>('loading')
 const wall = ref(false)
 const selection = shallowRef<Building>()
+const preview = computed(() => {
+  const building = selection.value
+  if (!building) return
+  const type = building.id.split('.')[2]!
+  const id = resolveBuildingStageAsset(type, building.level).art?.id ?? building.id
+  return { id, tier: cityFrame(id)?.page.artTier ?? manifest.artTier }
+})
 const covered = computed(() => props.covered || wall.value || Boolean(selection.value))
 let scene: ReturnType<typeof mountCity> | undefined
 
@@ -95,15 +104,15 @@ onBeforeUnmount(() => scene?.destroy())
       {{ t.wallInfo }}
       <template #actions><KsButton @click="wall = false">{{ t.back }}</KsButton></template>
     </KsModal>
-    <KsModal v-if="selection" :model-value="true" :title="zhTW.buildings[selection.id]"
+    <KsModal v-if="selection && preview" :model-value="true" :title="zhTW.buildings[selection.id]"
       @update:model-value="selection = undefined">
       <div class="building">
-        <div class="illustration"><img :src="selection.body.url" alt=""></div>
+        <div class="illustration"><BuildingPreview :asset-id="preview.id" :alt="zhTW.buildings[selection.id]" /></div>
         <dl>
           <dt>{{ t.city }}</dt><dd>{{ city.name }}</dd>
           <dt>{{ t.type }}</dt><dd>{{ t.types[selection.id] }}</dd>
           <dt>{{ t.level }}</dt><dd>{{ interpolate(hudCopy.level, { level: selection.level }) }}</dd>
-          <dt>{{ t.art }}</dt><dd>{{ interpolate(t.tier, { tier: manifest.artTier }) }}</dd>
+          <dt>{{ t.art }}</dt><dd>{{ interpolate(t.tier, { tier: preview.tier }) }}</dd>
         </dl>
       </div>
       <template #actions>
@@ -148,7 +157,7 @@ canvas { display: block; touch-action: none }
   border: var(--ks-hud-frame);
   background: radial-gradient(var(--ks-bg-floating), var(--ks-bg-recessed));
 }
-.illustration img { max-width: 92%; max-height: 140px }
+.illustration .building-preview { max-width: 92%; max-height: 140px }
 dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: var(--ks-space-3); font-size: var(--ks-font-sm) }
 dt { color: var(--ks-text-secondary) }
 dd { margin: 0; text-align: right }

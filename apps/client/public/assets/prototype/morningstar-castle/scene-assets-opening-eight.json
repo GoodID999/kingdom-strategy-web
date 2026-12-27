@@ -223,60 +223,14 @@
       "name": "政務廳",
       "level": 1,
       "sceneAnchorPx": [
-        282,
-        292
+        326,
+        278
       ],
-      "artDisplayRectPx": {
-        "x": 220,
-        "y": 168,
-        "width": 124,
-        "height": 124
-      },
       "body": {
-        "file": "town-hall-lv1.png",
-        "bytes": 97928,
-        "sha256": "a8341c08e807793b308eec202a071b519d199df468098d4a9e190ef994cb1548",
-        "displayRectPx": {
-          "x": 218,
-          "y": 166,
-          "width": 128,
-          "height": 128
-        },
-        "texturePx": [
-          256,
-          256
-        ],
-        "anchorPx": [
-          128,
-          252
-        ]
+        "frame": "morningstar.building.town-hall.lv1"
       },
       "groundShadow": {
-        "file": "town-hall-lv1-shadow.png",
-        "bytes": 1550,
-        "sha256": "b3d06d657de4efe9bdb61e291b008905a20c768dc6c8550504eb15d5fde8a474",
-        "displayRectPx": {
-          "x": 217,
-          "y": 273,
-          "width": 136,
-          "height": 30
-        },
-        "texturePx": [
-          272,
-          60
-        ],
-        "anchorPx": [
-          130,
-          38
-        ]
-      },
-      "source": {
-        "file": "town-hall-lv1-master.png",
-        "bytes": 948874,
-        "sha256": "952919bd1b92995ec913a2ac606bd459f8dae09ee710f1c2b25ff46ff3ff0ba6",
-        "art_source": "existing",
-        "origin": "art-0-1.png",
-        "reference": "05-morningstar-confirmed-layout-three-stages.png"
+        "frame": "morningstar.building.town-hall.lv1.shadow"
       }
     },
     {

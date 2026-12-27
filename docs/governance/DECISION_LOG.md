@@ -532,3 +532,10 @@
 |---|---|
 | `p4-release-9de92cd902be212c.json` | `b5f3bfa2f436e98ca0b7771a47528e5fd21dcf1efd7c666e8a29632cc35d35ab` |
 | `p5a-growth-pack.json` · `p5a-c11edf45f6ac7df3` | `c11edf45f6ac7df3c73d30a7185bc2c20c3e7b728793b242df0dec5057310bce` |
+
+## WO-027 · Batch C1b 政務廳與內城建築圖集（2026-12-27）
+
+- **索引與校驗**　`asset-manifest.json` 的 `innerCity.atlases` 逐頁記錄 PNG 與 JSON 的路徑、大小、SHA-256、像素尺寸、倍率和顯存。兩檔各用自己的雜湊組成執行期 URL。JSON 保留交付原始位元組，`meta.image` 須與清單檔名一致。`innerCity.frames` 以穩定 ID 登錄原始像素矩形與正規化錨點。本體與陰影成對，兩份場景索引只引用政務廳第一階影格，其他七棟沿用單圖契約。
+- **場景生命週期**　內城由 `SceneTextures` 持有 Tier 1 載入結果。每頁只解碼一次，ImageBitmap 預乘透明度，ImageSource 使用相同透明度模式並停用 mipmap。驗證圖集尺寸、格式、倍率、未旋轉未裁邊的影格及錨點後，以 PixiJS 8 Spritesheet 共用基底紋理。離場取消請求，銷毀子紋理、基底和來源並關閉 Bitmap。解碼晚於取消時直接關閉。
+- **接地與換階**　Pixi 依 `meta.scale = 2` 將影格寬高各除以二。Sprite 直接採清單錨點並置於槽位地面，無額外位移。政務廳為 (326, 278)，本體在 buildings 層依地面 y 排序，陰影在 roads 層 Z-Index 1，熱區維持 186×170。以伺服器已完工等級 1～9、10～19、20～30 同步選取一至三階本體與陰影。施工倒數、進度條及鷹架不改變選取範圍。
+- **輪廓與預覽**　懸停時將當前 Texture 的 frame 乘回來源解析倍率，以單一影格的透明度描邊。原型單圖沿用同一取樣方式。詳情與唯讀預覽共用 `BuildingPreview`，用內層 SVG 視窗裁切指定像素矩形，外層等比縮放，單張原型仍使用 img。

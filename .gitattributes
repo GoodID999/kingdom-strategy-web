@@ -1,4 +1,5 @@
 docs/ui-references/modals/reward-*.svg -text
 apps/client/public/assets/world-map/*.json -text
+apps/client/public/assets/production/morningstar-castle/*-atlas.json -text
 apps/client/public/assets/prototype/morningstar-castle/scene-assets*.json -text
 packages/shared/src/config/generated/release/p5a-growth-pack.json -text

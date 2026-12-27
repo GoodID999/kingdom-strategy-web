@@ -17,14 +17,14 @@
     {
       "id": "morningstar.scene.opening",
       "path": "/assets/prototype/morningstar-castle/scene-assets-opening-eight.json",
-      "bytes": 12754,
-      "sha256": "f73de608b1e9a462ee47bca156ead0d4f5fae844f9d84497427b4260b27a099c"
+      "bytes": 11634,
+      "sha256": "06b289e06ad830d7dad5619362ca918983381741cb3690cc5c4fdcfe6a3afd24"
     },
     {
       "id": "morningstar.scene.batch-one",
       "path": "/assets/prototype/morningstar-castle/scene-assets.json",
-      "bytes": 5174,
-      "sha256": "384217150e169da551d2715c53f2f36725f9c6d640c8585794fc0aef598a5b9d"
+      "bytes": 4054,
+      "sha256": "07d814363ac520bcd8a8419814ded95f241a46006ca4f12a9ff1ba5896a80b71"
     },
     {
       "id": "morningstar.building.quarry.lv1",
@@ -79,24 +79,6 @@
       "path": "/assets/prototype/morningstar-castle/granary-lv1-master.png",
       "bytes": 458189,
       "sha256": "e2c4794f51339e9d270374b71223b33e73330bf45a3e0f7dde0580689ea6058a"
-    },
-    {
-      "id": "morningstar.building.town-hall.lv1",
-      "path": "/assets/prototype/morningstar-castle/town-hall-lv1.png",
-      "bytes": 97928,
-      "sha256": "a8341c08e807793b308eec202a071b519d199df468098d4a9e190ef994cb1548"
-    },
-    {
-      "id": "morningstar.building.town-hall.lv1.shadow",
-      "path": "/assets/prototype/morningstar-castle/town-hall-lv1-shadow.png",
-      "bytes": 1550,
-      "sha256": "b3d06d657de4efe9bdb61e291b008905a20c768dc6c8550504eb15d5fde8a474"
-    },
-    {
-      "id": "morningstar.building.town-hall.lv1.master",
-      "path": "/assets/prototype/morningstar-castle/town-hall-lv1-master.png",
-      "bytes": 948874,
-      "sha256": "952919bd1b92995ec913a2ac606bd459f8dae09ee710f1c2b25ff46ff3ff0ba6"
     },
     {
       "id": "morningstar.building.forge.lv1",
@@ -551,6 +533,95 @@
       ]
     }
   ],
+  "innerCity": {
+    "atlases": {
+      "morningstar-c1b": {
+        "scene": "morningstar-city",
+        "artTier": "production",
+        "mipmap": false,
+        "width": 1024,
+        "height": 512,
+        "scale": 2,
+        "vramMiB": 2,
+        "path": "/assets/production/morningstar-castle/morningstar-c1b-atlas.png",
+        "bytes": 367988,
+        "sha256": "457f6528aeac8086097942e4c7ca270352d360041a2e3224aa1502f12a426073",
+        "json": {
+          "path": "/assets/production/morningstar-castle/morningstar-c1b-atlas.json",
+          "bytes": 2853,
+          "sha256": "9a3037812f3f203cea260892c182ccc306297395e22499f31d44ff262b17aca7"
+        }
+      }
+    },
+    "frames": {
+      "morningstar.building.town-hall.lv1": {
+        "atlas": "morningstar-c1b",
+        "x": 9,
+        "y": 9,
+        "width": 260,
+        "height": 238,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.town-hall.lv1.shadow": {
+        "atlas": "morningstar-c1b",
+        "x": 9,
+        "y": 305,
+        "width": 302,
+        "height": 86,
+        "anchor": {
+          "x": 0.437086,
+          "y": 1
+        }
+      },
+      "morningstar.building.town-hall.lv2": {
+        "atlas": "morningstar-c1b",
+        "x": 279,
+        "y": 9,
+        "width": 260,
+        "height": 286,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.town-hall.lv2.shadow": {
+        "atlas": "morningstar-c1b",
+        "x": 321,
+        "y": 305,
+        "width": 302,
+        "height": 88,
+        "anchor": {
+          "x": 0.437086,
+          "y": 1
+        }
+      },
+      "morningstar.building.town-hall.lv3": {
+        "atlas": "morningstar-c1b",
+        "x": 549,
+        "y": 9,
+        "width": 270,
+        "height": 286,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.town-hall.lv3.shadow": {
+        "atlas": "morningstar-c1b",
+        "x": 633,
+        "y": 305,
+        "width": 318,
+        "height": 94,
+        "anchor": {
+          "x": 0.418239,
+          "y": 1
+        }
+      }
+    }
+  },
   "worldMap": {
     "atlases": {
       "world-w1": {

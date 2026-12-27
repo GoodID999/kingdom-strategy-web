@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { vi } from 'vitest'
 import { Assets, ImageSource, Spritesheet, WebGLRenderer } from 'pixi.js'
-import { assetUrl } from '../apps/client/src/assets.ts'
 
 export function cityFile(url: string) {
   return readFileSync('apps/client/public' + url.split('?')[0])
@@ -25,11 +24,12 @@ export function mockCityCanvas() {
 
 // The Vue test host has no GPU. Use real Pixi display objects, texture sources and teardown.
 export function installCityHost() {
-  const sceneUrl = assetUrl('morningstar.scene.opening')
   const close = vi.fn()
-  vi.stubGlobal('fetch', async (url: string) => new Response(
-    url === sceneUrl ? cityFile(url).toString() : JSON.stringify(dimensions(cityFile(url))),
+  const drawImage = vi.fn()
+  const request = vi.fn(async (url: string) => new Response(
+    url.split('?')[0]!.endsWith('.json') ? cityFile(url).toString() : JSON.stringify(dimensions(cityFile(url))),
   ))
+  vi.stubGlobal('fetch', request)
   vi.stubGlobal('createImageBitmap', async (blob: Blob) => {
     const [width, height] = JSON.parse(await blob.text())
     return { width, height, close }
@@ -45,7 +45,7 @@ export function installCityHost() {
       getContext() {
         return {
           canvas: this, save() {}, restore() {}, scale() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {},
-          fill() {}, stroke() {}, fillText() {}, fillRect() {}, drawImage() {}, ellipse() {}, clearRect() {},
+          fill() {}, stroke() {}, fillText() {}, fillRect() {}, drawImage, ellipse() {}, clearRect() {},
           strokeRect() {}, roundRect() {}, measureText: (value: string) => ({ width: value.length * 12 }),
           createRadialGradient: () => ({ addColorStop() {} }),
         }
@@ -75,7 +75,7 @@ export function installCityHost() {
   const render = vi.spyOn(WebGLRenderer.prototype, 'render').mockImplementation(() => {})
   const destroy = vi.spyOn(WebGLRenderer.prototype, 'destroy').mockImplementation(() => {})
   return {
-    render, destroy, close,
+    render, destroy, close, drawImage, request,
     tick(time: number) { next?.(time) },
     dispose() {
       vi.restoreAllMocks()

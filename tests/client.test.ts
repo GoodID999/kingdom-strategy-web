@@ -11,22 +11,40 @@ import { zhTW } from '../apps/client/src/i18n/zh-TW.ts'
 
 const root = 'apps/client/public'
 
-it('covers all 26 prototype files and the production terrain once and verifies every digest', async () => {
-  expect(validateManifest(manifest).size).toBe(manifest.assets.length)
+it('covers all 23 prototype files, production terrain and city pages once and verifies every digest', async () => {
+  const pages = Object.values(manifest.innerCity.atlases).flatMap(page => [page, page.json])
+  expect(validateManifest(manifest).size).toBe(manifest.assets.length + 6)
   const files: string[] = []
-  for (const [tier, count] of [['prototype', 26], ['production', 1]] as const) {
+  for (const [tier, count] of [['prototype', 23], ['production', 3]] as const) {
     const folder = '/assets/' + tier + '/morningstar-castle/'
     const entries = await readdir(root + folder)
     expect(entries).toHaveLength(count)
     files.push(...entries.map(name => folder + name))
   }
-  expect(manifest.assets.filter(a => a.id.startsWith('morningstar.')).map(a => a.path).sort())
+  expect([...manifest.assets.filter(a => a.id.startsWith('morningstar.')), ...pages].map(a => a.path).sort())
     .toEqual(files.sort())
-  for (const asset of manifest.assets) {
+  for (const asset of [...manifest.assets, ...pages]) {
     const bytes = await readFile(root + asset.path)
     expect(bytes.length).toBe(asset.bytes)
     expect(createHash('sha256').update(bytes).digest('hex')).toBe(asset.sha256)
   }
+})
+
+it('rejects invalid city pages, missing pairs, out-of-bounds frames and non-normalized anchors', () => {
+  const { atlases, frames } = manifest.innerCity
+  const page = 'morningstar-c1b', id = 'morningstar.building.town-hall.lv1'
+  for (const change of [{ path: '../outside.png' }, { json: { ...atlases[page].json, sha256: '' } },
+    { height: 2049 }, { mipmap: true }, { scale: 1 }, { scene: 'world-map' }, { artTier: 'prototype' }]) {
+    expect(() => validateManifest({ ...manifest, innerCity: { frames, atlases: { [page]: { ...atlases[page], ...change } } } })).toThrow()
+  }
+  for (const change of [{ x: -1 }, { y: 275 }, { width: 1016 }, { height: 0 }, { atlas: 'absent' },
+    { anchor: { x: 1.1, y: 1 } }, { anchor: { x: 0, y: NaN } }]) {
+    expect(() => validateManifest({ ...manifest, innerCity: { atlases, frames: { ...frames, [id]: { ...frames[id], ...change } } } })).toThrow()
+  }
+  const incomplete = structuredClone(manifest)
+  Reflect.deleteProperty(incomplete.innerCity.frames, id + '.shadow')
+  expect(() => validateManifest(incomplete)).toThrow()
+  expect(() => assetUrl(id + '.master')).toThrow()
 })
 
 it('restricts production terrain to the approved path, tier and full-resolution 16:9 textures', () => {
@@ -128,7 +146,11 @@ it('loads the eight localized buildings and shadows by stable ID', async () => {
     expect(city).toHaveLength(8)
     expect(city.map(b => b.id).sort()).toEqual(Object.keys(zhTW.buildings).sort())
     for (const b of city) {
-      expect(b.shadow.url).toContain('-shadow.png')
+      if (b.slotId === 'town-hall') {
+        expect(b.shadow.url).toBe(b.body.url)
+        expect(b.body.url).toContain('morningstar-c1b-atlas.png?hash=457f6528aeac')
+        expect(b.body.rect).toEqual({ x: 261, y: 159, width: 130, height: 119 })
+      } else expect(b.shadow.url).toContain('-shadow.png')
       expect(b.body.url).toContain('.png?hash=')
     }
   } finally {

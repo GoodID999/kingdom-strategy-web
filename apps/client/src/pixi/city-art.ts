@@ -1,5 +1,5 @@
 import { Graphics, Sprite, type Texture } from 'pixi.js'
-import { resolveBuildingStageAsset } from '../assets'
+import { cityFrame, resolveBuildingStageAsset } from '../assets'
 import { cityPlot, wallPlot } from './city-layout'
 import { paintSite } from './site-art'
 import { interpolate } from '../i18n/interpolate'
@@ -13,10 +13,22 @@ import type { createCityStage } from './render-lifecycle'
 type Layers = ReturnType<typeof createCityStage>
 
 function sprite(texture: Texture, rect: Rect) {
-  const item = new Sprite(texture)
+  const item = new Sprite({ texture, anchor: 0 })
   item.position.set(rect.x, rect.y)
   item.setSize(rect.width, rect.height)
   return item
+}
+
+function atGround(texture: Texture, id: string, plot: ReturnType<typeof cityPlot>) {
+  // Spritesheet already divided the frame by meta.scale. Override defaultAnchor once at the plot.
+  const { anchor } = cityFrame(id)!
+  return new Sprite({ texture, anchor, x: plot.x, y: plot.y })
+}
+
+function drawFrame(ctx: CanvasRenderingContext2D, texture: Texture, x: number, y: number, w: number, h: number) {
+  const { frame, source } = texture
+  const r = source.resolution
+  ctx.drawImage(source.resource, frame.x * r, frame.y * r, frame.width * r, frame.height * r, x, y, w, h)
 }
 
 function wallPlan(layer: Layers['roads'], color: string) {
@@ -37,18 +49,14 @@ function wallPlan(layer: Layers['roads'], color: string) {
 }
 
 export function buildCitySprites(layers: Layers, textures: SceneTextures,
-  parts: { building: Building, body: Texture, shadow: Texture }[]) {
+  buildings: Building[], images: ReadonlyMap<string, Texture>) {
   const styles = getComputedStyle(document.documentElement)
   const token = (name: string) => styles.getPropertyValue('--ks-' + name).trim()
   const gold = token('gold-bright'), font = token('font-body')
   const targets: { building: Plot, bounds: Rect }[] = []
   const countdowns: ((at: number) => void)[] = []
   const temporary: Texture[] = []
-  const decoded = new Map<string, Promise<Texture>>()
-  function image(url: string) {
-    if (!decoded.has(url)) decoded.set(url, textures.image(1, { url }))
-    return decoded.get(url)!
-  }
+  const silhouettes = new Map<string, Sprite>()
 
   function label(plot: ReturnType<typeof cityPlot>, text: string, color: string, job?: HudCity['queues']['construction'][number]) {
     const w = Math.min(plot.label.width, Math.max(78, text.length * 12 + 16))
@@ -88,7 +96,7 @@ export function buildCitySprites(layers: Layers, textures: SceneTextures,
     layers.labels.addChild(sprite(plate, { ...plot.label, x: plot.x - w / 2, width: w }))
   }
 
-  const opening = parts.map(({ building }) => ({
+  const opening = buildings.map(building => ({
     slotId: building.slotId, type: building.id.split('.')[2] as keyof typeof buildingCopy.names,
     current: { level: building.level }, target: undefined,
   }))
@@ -99,6 +107,8 @@ export function buildCitySprites(layers: Layers, textures: SceneTextures,
     const key = sites.map(s => [s.slotId, s.current?.level, busy.get(s.slotId)?.id].join(':')).join()
     if (signature === key) return
     signature = key
+    hover()
+    silhouettes.clear()
     countdowns.length = 0
     targets.length = 0
     for (const layer of [layers.buildings, layers.roads, layers.labels]) {
@@ -114,21 +124,32 @@ export function buildCitySprites(layers: Layers, textures: SceneTextures,
       const vacant = !built && !working
       const ready = (site.target?.hallRequired ?? 0) <= level('town-hall') &&
         (site.target?.plazaRequired ?? 0) <= level('plaza')
-      const part = parts.find(p => p.building.slotId === slotId)
+      const part = buildings.find(b => b.slotId === slotId)
       const { width, height } = plot.body
       const art = resolveBuildingStageAsset(type, built ?? 1).art
       let body: Sprite
       let shadow: Sprite | undefined
-      if (part) {
-        shadow = layers.roads.addChild(sprite(part.shadow, part.building.shadow.rect))
-        body = sprite(part.body, part.building.body.rect)
+      if (art && (part || built) && cityFrame(art.id)) {
+        body = atGround(images.get(art.id)!, art.id, plot)
+        shadow = atGround(images.get(art.id + '.shadow')!, art.id + '.shadow', plot)
+      } else if (part) {
+        shadow = sprite(images.get(part.id + '.shadow')!, part.shadow.rect)
+        body = sprite(images.get(part.id)!, part.body.rect)
+      } else if (built && art && images.has(art.id)) {
+        const front = images.get(art.id)!, ground = images.get(art.id + '.shadow')!
+        const ratio = Math.min(.5, width / front.width, height / front.height, width / ground.width)
+        body = new Sprite(front)
+        body.scale.set(ratio)
+        body.position.set(plot.x - body.width / 2, plot.y - body.height)
+        shadow = new Sprite(ground)
+        shadow.scale.set(ratio)
+        shadow.position.set(plot.x - shadow.width / 2, plot.y - shadow.height / 2)
       } else {
         const fallback = textures.paint(1, width * 2, height * 2, ctx => {
           ctx.scale(2, 2)
           if (vacant) ctx.filter = 'grayscale(1)'
           if (type === 'house') {
-            const house = parts.find(p => p.building.id === 'morningstar.building.house.lv1')!
-            ctx.drawImage(house.body.source.resource, (width - 53) / 2, height - 44, 53, 44)
+            drawFrame(ctx, images.get('morningstar.building.house.lv1')!, (width - 53) / 2, height - 44, 53, 44)
           } else paintSite(ctx, type, width, height)
           ctx.filter = 'none'
           const cx = width / 2
@@ -155,21 +176,20 @@ export function buildCitySprites(layers: Layers, textures: SceneTextures,
       body.zIndex = plot.y
       body.alpha = vacant && !ready ? .55 : 1
       layers.buildings.addChild(body)
-      // Swap the pair together. Late responses cannot change a different city or stage.
-      if (built && art && art.id !== part?.building.id) {
-        void Promise.all([image(art.body), image(art.shadow)]).then(([front, ground]) => {
-          if (body.destroyed || textures.signal.aborted) return
-          const ratio = Math.min(.5, width / front.width, height / front.height, width / ground.width)
-          body.texture = front
-          body.scale.set(ratio)
-          body.position.set(plot.x - body.width / 2, plot.y - body.height)
-          shadow?.destroy()
-          const shade = layers.roads.addChild(new Sprite(ground))
-          shade.scale.set(ratio)
-          shade.position.set(plot.x - shade.width / 2, plot.y - shade.height / 2)
-        }).catch(() => { decoded.delete(art.body); decoded.delete(art.shadow) })
+      if (shadow) {
+        shadow.zIndex = 1
+        shadow.label = slotId + '.shadow'
+        layers.roads.addChild(shadow)
+        silhouettes.set(slotId, body)
+        if (working && art && cityFrame(art.id)) {
+          const scaffold = layers.buildings.addChild(new Graphics({ zIndex: plot.y, eventMode: 'none' }))
+          const left = plot.x - 20, top = plot.y - 39
+          for (const dx of [3, 34]) scaffold.rect(left + dx, top, 3, 34)
+          for (const dy of [4, 21]) scaffold.rect(left, top + dy, 40, 3)
+          scaffold.fill(token('gold-primary'))
+        }
       }
-      targets.push({ building: part?.building ?? { slotId, body: { rect: plot.body } }, bounds: plot.bounds })
+      targets.push({ building: part ?? { slotId, body: { rect: plot.body } }, bounds: plot.bounds })
       const text = buildingCopy.names[type] + ' ' + (working ? buildingCopy.working :
         built ? interpolate(hudCopy.level, { level: built }) : type === 'house' ? slotId.slice(-2) : buildingCopy.site)
       label(plot, text, working ? gold : token(vacant && ready ? 'success-text' : 'text-primary'), working)
@@ -192,9 +212,9 @@ export function buildCitySprites(layers: Layers, textures: SceneTextures,
     outline?.destroy({ texture: true, textureSource: true })
     outline = undefined
     if (!building) return
-    const { x, y, width, height } = building.body.rect
-    const part = parts.find(p => p.building === building)
-    if (!part) {
+    const body = silhouettes.get(building.slotId)
+    if (!body) {
+      const { width, height } = building.body.rect
       const halo = textures.paint(2, width, height, ctx => {
         ctx.strokeStyle = gold
         ctx.strokeRect(1, 1, width - 2, height - 2)
@@ -202,17 +222,19 @@ export function buildCitySprites(layers: Layers, textures: SceneTextures,
       outline = layers.selection.addChild(sprite(halo, building.body.rect))
       return
     }
-    const image: ImageBitmap = part.body.source.resource
-    const halo = textures.paint(2, width * 2 + 32, height * 2 + 32, ctx => {
+    const { texture, width, height } = body
+    const x = body.x - width * body.anchor.x, y = body.y - height * body.anchor.y
+    const w = Math.round(width * 2), h = Math.round(height * 2)
+    const halo = textures.paint(2, w + 32, h + 32, ctx => {
       for (let i = 0; i < 12; i++) {
         const angle = i * Math.PI / 6
-        ctx.drawImage(image, 16 + 4 * Math.cos(angle), 16 + 4 * Math.sin(angle), width * 2, height * 2)
+        drawFrame(ctx, texture, 16 + 4 * Math.cos(angle), 16 + 4 * Math.sin(angle), w, h)
       }
       ctx.globalCompositeOperation = 'source-in'
       ctx.fillStyle = gold
       ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
       ctx.globalCompositeOperation = 'destination-out'
-      ctx.drawImage(image, 16, 16, width * 2, height * 2)
+      drawFrame(ctx, texture, 16, 16, w, h)
       ctx.globalCompositeOperation = 'destination-over'
       ctx.shadowBlur = 10
       ctx.shadowColor = gold
@@ -221,7 +243,7 @@ export function buildCitySprites(layers: Layers, textures: SceneTextures,
     outline = layers.selection.addChild(sprite(halo, { x: x - 8, y: y - 8, width: width + 16, height: height + 16 }))
   }
 
-  const forge = parts.find(part => part.building.id === 'morningstar.building.forge.lv1')!.building
+  const forge = buildings.find(b => b.id === 'morningstar.building.forge.lv1')!
   const flame = forge.body.rect
   const x = forge.x - flame.width * 0.06
   const y = forge.y - flame.height * 0.28

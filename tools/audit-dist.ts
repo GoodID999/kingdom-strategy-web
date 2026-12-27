@@ -10,11 +10,13 @@ const hud = manifest.assets.filter(asset=>asset.scene==='ui-hud').flatMap(icon=>
 assert.equal(hud.length,38)
 const city = manifest.assets.filter(asset=>asset.id.startsWith('morningstar.'))
 const production = city.filter(asset=>asset.artTier==='production')
+const pages = Object.values(manifest.innerCity.atlases).flatMap(page=>[page,page.json])
 const prototype = city.filter(asset=>asset.path.startsWith('/assets/prototype/'))
 assert.deepEqual(production.map(asset=>asset.id),['morningstar.terrain.opening'])
-assert.equal(prototype.length,26)
+assert.equal(pages.length,2)
+assert.equal(prototype.length,23)
 for (const [scene,files] of [['world-map',world],['ui-hud',hud],
-  ['production/morningstar-castle',production],['prototype/morningstar-castle',prototype]] as const) {
+  ['production/morningstar-castle',[...production,...pages]],['prototype/morningstar-castle',prototype]] as const) {
   const paths = await readdir('apps/client/dist/assets/'+scene)
   assert.deepEqual(paths.sort(),files.map(f=>f.path.split('/').at(-1)!).sort())
   for (const file of files) {
@@ -26,6 +28,7 @@ for (const [scene,files] of [['world-map',world],['ui-hud',hud],
 }
 
 const excluded = ['morningstar-terrain.webp','morningstar-terrain-master.png','morningstar.terrain.master','wo-026',
+  'town-hall-lv1.png','town-hall-lv1-shadow.png','town-hall-lv1-master.png','morningstar.building.town-hall.lv1.master','wo-027',
   'kingdom-designer-debug-panel','DesignerDebugDrawer','designer-controls','designer--hud',
   'designer-panel','DesignSystemShowcase','showcase__','RightQueueDrawer','queue-drawer','local-world/control',
   'sim-baseline','combat:sim','combat-sim','runSimulation','LOCAL_GRANT','LOCAL_WOUNDED','LOCAL_MARCH','simulateMarch','testInfantry','testArcher','finishHealing',

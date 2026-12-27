@@ -9,6 +9,7 @@ import { interpolate } from '../../i18n/interpolate'
 import { buildingCopy as t, militaryCopy, hudCopy as hud, zhTW } from '../../i18n/zh-TW'
 import { remainingSeconds, resourceKinds, type HudCity, type PrepareCityAction } from '../hud/hud-model'
 import HudIcon from '../hud/HudIcon.vue'
+import BuildingPreview from '../BuildingPreview.vue'
 import KsActionFeedback from '../ui/KsActionFeedback.vue'
 import KsButton from '../ui/KsButton.vue'
 import KsModal from '../ui/KsModal.vue'
@@ -24,7 +25,7 @@ const job = computed(() => props.city.queues.construction.find(j => j.slotId ===
 const empty = computed(() => !props.site.current && !job.value)
 const target = computed(() => props.site.target)
 const level = (n: number) => interpolate(t.level, { level: n })
-const preview = computed(() => resolveBuildingStageAsset(props.site.type, props.site.current?.level ?? 1).art?.body)
+const preview = computed(() => resolveBuildingStageAsset(props.site.type, props.site.current?.level ?? 1).art?.id)
 const miniature = useTemplateRef<HTMLCanvasElement>('miniature')
 watchEffect(() => {
   const element = miniature.value
@@ -135,7 +136,7 @@ function submit() {
       </div>
       <div class="overview">
         <div class="art">
-          <img v-if="preview" :src="preview" :alt="name">
+          <BuildingPreview v-if="preview" :asset-id="preview" :alt="name" />
           <canvas v-else ref="miniature" width="320" height="224" :aria-label="name" />
           <strong>{{ name }} · {{ site.current ? level(site.current.level) : interpolate(t.target, { level: 1 }) }}</strong>
         </div>
@@ -208,7 +209,7 @@ function submit() {
   border: var(--ks-hud-frame);
   color: var(--ks-gold-bright);
 }
-.art img, .art canvas { width: 94%; height: 112px; object-fit: contain }
+.art .building-preview, .art canvas { width: 94%; height: 112px; object-fit: contain }
 .art strong { width: 100%; border-top: var(--ks-hud-frame); padding-top: var(--ks-space-2); text-align: center }
 .details { align-content: center; gap: var(--ks-space-2); color: var(--ks-text-secondary) }
 .details p, h3 { color: var(--ks-gold-bright); font-size: var(--ks-font-sm) }

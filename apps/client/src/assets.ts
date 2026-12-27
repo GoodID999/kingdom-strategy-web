@@ -37,7 +37,7 @@ function validTerrain({ path, scene, artTier, width, height }: ManifestAsset) {
     width >= 1440 && width <= 2048 && width * 9 === height * 16
 }
 
-function fileUrl(file: AssetFile) {
+export function fileUrl(file: AssetFile) {
   return file.path + '?hash=' + file.sha256.slice(0, 12)
 }
 
@@ -58,12 +58,51 @@ function validIconFrame({ x, y, size, width, height }: IconFrame) {
     x + size <= width && y + size <= height
 }
 
+type CityCatalog = typeof manifest.innerCity
+type CityPage = CityCatalog['atlases'][keyof CityCatalog['atlases']]
+type CityFrame = CityCatalog['frames'][keyof CityCatalog['frames']]
+interface AssetPath {
+  url: string
+  small?: string
+  painted: boolean
+  frame?: IconFrame
+  cityFrame?: CityFrame & { page: CityPage }
+}
+
+function addCityFrames({ atlases, frames }: CityCatalog, paths: Map<string, AssetPath>) {
+  const pages = new Map<string, CityPage>(Object.entries(atlases))
+  const unused = new Set(pages.keys())
+  for (const [key, page] of pages) {
+    const base = '/assets/production/morningstar-castle/' + key + '-atlas'
+    if (!/^morningstar-[a-z0-9-]+$/.test(key) || page.scene !== 'morningstar-city' || page.artTier !== 'production' ||
+        page.mipmap !== false || page.scale !== 2 || page.path !== base + '.png' || page.json.path !== base + '.json' ||
+        !validFile(page) || !validFile(page.json) || page.width * page.height * 4 !== page.vramMiB * 1024 ** 2 ||
+        ![page.width, page.height].every(n => Number.isSafeInteger(n) && n > 0 && n <= 2048)) {
+      throw new Error('Invalid city atlas: ' + key)
+    }
+  }
+  for (const [id, entry] of Object.entries(frames)) {
+    const { atlas, x, y, width, height, anchor } = entry
+    const page = pages.get(atlas)
+    const pair = id.endsWith('.shadow') ? id.slice(0, -7) : id + '.shadow'
+    if (!page || paths.has(id) || !/^morningstar\.building\.[a-z0-9-]+\.lv[123](?:\.shadow)?$/.test(id) ||
+        !Object.hasOwn(frames, pair) || ![x, y, width, height].every(Number.isSafeInteger) ||
+        x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > page.width || y + height > page.height ||
+        ![anchor.x, anchor.y].every(n => Number.isFinite(n) && n >= 0 && n <= 1)) {
+      throw new Error('Invalid city frame: ' + id)
+    }
+    unused.delete(atlas)
+    paths.set(id, { url: fileUrl(page), painted: false, cityFrame: { ...entry, page } })
+  }
+  if (!pages.size || unused.size) throw new Error('Missing city atlas frames')
+}
+
 export function validateManifest(data: Omit<typeof manifest, 'assets' | 'worldMap'> & { assets: readonly ManifestAsset[] }) {
   if (data.schemaVersion !== 1 || data.collection !== 'morningstar-castle' ||
       data.artTier !== 'prototype' || !/^\d{4}-\d{2}-\d{2}$/.test(data.version) ||
       !Array.isArray(data.assets)) throw new Error('Invalid prototype manifest')
 
-  const paths = new Map<string, { url: string, small?: string, painted: boolean, frame?: IconFrame }>()
+  const paths = new Map<string, AssetPath>()
   const files = new Map<string, ManifestAsset>()
   for (const asset of data.assets) {
     const { id, path, bytes, sha256, frame } = asset
@@ -82,6 +121,7 @@ export function validateManifest(data: Omit<typeof manifest, 'assets' | 'worldMa
     paths.set(id, { url: fileUrl(asset), small, painted, frame })
     files.set(path, asset)
   }
+  addCityFrames(data.innerCity, paths)
   for (const required of ['morningstar.scene.opening', 'morningstar.terrain.opening']) {
     if (!paths.has(required)) throw new Error('Missing asset: ' + required)
   }
@@ -89,6 +129,10 @@ export function validateManifest(data: Omit<typeof manifest, 'assets' | 'worldMa
 }
 
 const paths = validateManifest(manifest)
+
+export function cityFrame(id: string) {
+  return paths.get(id)?.cityFrame
+}
 
 export function buildingArt(id: string) {
   return paths.get(id)?.url

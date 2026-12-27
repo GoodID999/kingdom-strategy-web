@@ -1,4 +1,5 @@
 import { loadConfig } from '@kingdom/shared/config'
+import manifest from '@kingdom/shared/asset-manifest.json'
 import { spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -21,6 +22,11 @@ it('checks the immutable delivery, queries only the registered version and match
   expect(config.rules.opening.gold).toBe(9000)
   const { buildings } = JSON.parse(readFileSync(
     'apps/client/public/assets/prototype/morningstar-castle/scene-assets-opening-eight.json', 'utf8'))
+  expect(buildings).toHaveLength(8)
+  const hall = 'morningstar.building.town-hall.lv1'
+  expect(buildings).toContainEqual(expect.objectContaining({ slotId: 'town-hall', assetId: hall, level: 1,
+    body: { frame: hall }, groundShadow: { frame: hall + '.shadow' } }))
+  expect(manifest.innerCity.frames[hall].atlas).toBe('morningstar-c1b')
   for (const { slotId, assetId, level } of buildings) {
     expect(config.rules.slots).toContainEqual(expect.objectContaining({ slotId, assetId, level }))
   }

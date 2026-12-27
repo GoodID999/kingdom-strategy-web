@@ -71,14 +71,9 @@ export function mountCity(canvas: HTMLCanvasElement, events: CityEvents, covered
         }
       }, covered)
 
-      const parts = await Promise.all(buildings.map(async building => {
-        const [body, shadow] = await Promise.all([
-          textures.image(1, building.body), textures.image(1, building.shadow),
-        ])
-        return { building, body, shadow }
-      }))
+      const images = await textures.buildingTextures(buildings)
       signal.throwIfAborted()
-      art = buildCitySprites(layers, textures, parts)
+      art = buildCitySprites(layers, textures, buildings, images)
       camera = bindCamera(canvas, layers.stage, art.targets, loop.interact, art.hover,
         plot => events.select(plot.slotId, buildings.find(b => b.slotId === plot.slotId)), signal)
       art.sync(city)
