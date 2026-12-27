@@ -1,4 +1,4 @@
-import type { BuildingAction, BuildingSite } from '@kingdom/shared'
+import { cancellationRefund, type BuildingAction, type BuildingSite } from '@kingdom/shared'
 import { resources, type BuildingType } from '@kingdom/shared/config'
 import type { PoolClient } from 'pg'
 import { configFor } from './balance.ts'
@@ -19,10 +19,6 @@ export type BuildingIntent = BuildingAction & { cityId: string }
 
 export function constructionCapacity(config: Config, until: Date | null, now: Date) {
   return until && until > now ? 5 : config.rules.opening.constructionSlots
-}
-
-export function cancellationRefund(paid: number) {
-  return Math.floor(paid / 2)
 }
 
 // Fixed plots. The eight opening plots are never empty-site candidates.
@@ -120,12 +116,16 @@ export async function changeBuilding(db: PoolClient, owner: Owner, origin: strin
   const changes = rows.map(({ id, key }) => ({
     assetId: id, delta: cancel ? cancellationRefund(job.cost[key]) : -job.cost[key],
   })).filter(c => c.delta !== 0)
-  const { lines, debtPayments } = await prepareLines(db, owner, changes, uuid, now)
   if (cancel) {
-    const closed = await db.query(`UPDATE city_jobs SET cancelled_at=$2, updated_at=$2, revision=revision+1
-      WHERE job_id=$1 AND completed_at IS NULL AND cancelled_at IS NULL AND ends_at > $2`, [job.jobId, now])
-    if (closed.rowCount !== 1) throw new Error('Job changed under city lock')
-  } else {
+    // Closing the scheduled row removes it from both the deadline and slot indexes.
+    const closed = await db.query(`UPDATE city_jobs SET cancelled_at=$5, updated_at=$5, revision=revision+1
+      WHERE world_id=$1 AND player_id=$2 AND city_id=$3 AND job_id=$4 AND kind='construction'
+        AND completed_at IS NULL AND cancelled_at IS NULL AND started_at <= $5 AND ends_at > $5`,
+    [...args, job.jobId, now])
+    if (closed.rowCount !== 1) throw new CityActionError('JOB_NOT_ACTIVE')
+  }
+  const { lines, debtPayments } = await prepareLines(db, owner, changes, uuid, now)
+  if (!cancel) {
     const { jobId, buildingId, configVersion, finishesAt, cityId: targetCity, ...terms } = job
     await db.query(`INSERT INTO city_jobs (world_id,player_id,city_id,origin_world_id,job_id,kind,facility_id,
         config_version,cost_snapshot,queued_at,started_at,ends_at,updated_at)

@@ -160,7 +160,7 @@ export async function route(s: Session,resource: 'lumberyard'|'quarry'|'forge'|'
     if (row.hallRequired) assert(required.includes(buildingCopy.names['town-hall']+' Lv.'+row.hallRequired))
     if (row.plazaRequired) assert(required.includes(buildingCopy.names.plaza+' Lv.'+row.plazaRequired))
     if (type==='house') {
-      assert(!required.includes(buildingCopy.threshold) && !required.includes(buildingCopy.free))
+      assert(!required.includes(buildingCopy.threshold) && !required.includes(buildingCopy.populationNeeded))
       assert.match(await details.locator('[aria-pressed=true]').innerText(),/02/)
     }
     if (type==='plaza') {
@@ -499,7 +499,7 @@ if (selected('C2')) await runCase('C2',async s=>{
   await close()
   await wake(180*minute)
   // Deliberately isolated population boundaries, never used to fund progression.
-  for (const [population,reason] of [[23,buildingCopy.threshold],[72,buildingCopy.free]] as const) {
+  for (const [population,reason] of [[23,buildingCopy.threshold],[72,buildingCopy.populationNeeded]] as const) {
     await world.pool.query('UPDATE cities SET population=$1',[population])
     await wake(0)
     await page.mouse.click(282,230)

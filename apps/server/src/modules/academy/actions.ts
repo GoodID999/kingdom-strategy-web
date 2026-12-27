@@ -1,6 +1,5 @@
-import type { GameClock } from '@kingdom/shared'
+import { cancellationRefund, type GameClock } from '@kingdom/shared'
 import type { PoolClient } from 'pg'
-import { cancellationRefund } from '../../buildings.ts'
 import { settleCityEvents } from '../../building-settlement.ts'
 import type { openConnections } from '../../connections.ts'
 import { digest, researchLease, researchTransaction, saveReceipt } from '../../request-lock.ts'

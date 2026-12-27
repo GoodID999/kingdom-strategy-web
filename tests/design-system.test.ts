@@ -980,11 +980,11 @@ it.each(['seminary','plaza'] as const)('clips %s details from the vacant plot to
   }
 })
 
-it('lists specific hall, population and material gaps and keeps the upgrade locked until ready', async () => {
+it('shows required amounts without differences and keeps the upgrade locked until ready', async () => {
   const host = installCityHost()
   const root = node('root')
   const city = reactive(createHudPreview(0).cities[0]!)
-  const row = { ...activeConfig.building('lumberyard', 2), hallRequired: 2 }
+  const row = { ...activeConfig.building('lumberyard', 2), hallRequired: 2, populationRequired: 22 }
   const site = { slotId: 'morningstar.lumberyard.01', type: row.type, assetId: 'morningstar.building.lumberyard.lv1',
     buildingId: 'mill', current: activeConfig.building('lumberyard', 1), target: row }
   city.sites = [site, { slotId: 'town-hall', type: 'town-hall', assetId: 'morningstar.building.town-hall.lv1',
@@ -998,8 +998,18 @@ it('lists specific hall, population and material gaps and keeps the upgrade lock
     await nextTick()
     const modal = byClass(teleportBody, 'ks-modal')[0]!
     expect(content(modal)).toContain('需要政務廳 Lv.2（目前 Lv.1）')
-    expect(content(modal)).toContain('缺 10')
-    expect(content(modal)).toContain('剩餘容量 0（需要 1）')
+    const costs = byClass(modal, 'costs')[0]!
+    const requirements = byClass(modal, 'requirements')[0]!
+    expect(elements(costs).filter(el => el.tag === 'li')).toHaveLength(4)
+    expect(byClass(costs, 'hud-icon--painted').map(el => el.props['data-asset-id']))
+      .toEqual(['wood', 'stone', 'iron', 'food'].map(key => 'ui.icon.resource.' + key))
+    expect(byClass(costs, 'missing').map(el => content(el).trim())).toEqual(['木材 15'])
+    expect(elements(costs).some(el => el.tag === 'small')).toBe(false)
+    expect(content(modal)).not.toMatch(/缺|剩餘容量/)
+    expect(elements(requirements).filter(el => el.tag === 'p').map(content)).toEqual([
+      '! 需要政務廳 Lv.2（目前 Lv.1）', '✓ 人口門檻：需要 22', '! 需要城市人口 1',
+    ])
+    expect(byClass(requirements, 'missing').map(content)).toContain('! 需要城市人口 1')
     expect(content(modal)).not.toContain('升級未開放')
     const button = byClass(modal, 'confirm-work')[0]!
     press(button)
@@ -1007,10 +1017,72 @@ it('lists specific hall, population and material gaps and keeps the upgrade lock
     expect(button.props.disabled).toBe(true)
     city.sites[1]!.current = activeConfig.building('town-hall', 2)
     city.resources.wood.value = 200
+    city.population.value = 21
+    await nextTick()
+    expect(byClass(requirements, 'missing').map(content)).toEqual(['! 人口門檻：需要 22'])
+    expect(content(requirements)).toContain('✓ 需要城市人口 1')
+    expect(content(modal)).not.toMatch(/缺|剩餘容量/)
+    expect(button.props.disabled).toBe(true)
     city.population.value = 22
     await nextTick()
     expect(button.props.disabled).toBe(false)
     expect(content(modal)).toContain('400')
+  } finally {
+    app.unmount()
+    host.dispose()
+  }
+})
+
+it('confirms the paid snapshot separately, allows keeping the job and sends only one cancellation', async () => {
+  const host = installCityHost()
+  const city = reactive(createHudPreview(0).cities[0]!)
+  const site = { slotId: 'morningstar.plaza.01', type: 'plaza' as const, assetId: 'morningstar.building.plaza.lv1',
+    target: activeConfig.building('plaza', 1) }
+  const work = { id: 'paid', slotId: site.slotId, startedAt: 0, endsAt: 60000, name: '城市廣場 Lv.1',
+    cost: { wood: 38401, stone: 95, iron: 51, food: 1 } }
+  city.queues.construction = [work]
+  let resolve!: () => void
+  const pending = new Promise<void>(done => { resolve = done })
+  const operation = vi.fn(() => pending)
+  const prepare = vi.fn(() => operation)
+  const onCancelled = vi.fn(), onClose = vi.fn()
+  const app = renderer.createApp({ render: () => h(BuildingActionModal, { city, site, now: 0, prepare, onCancelled, onClose }) })
+  try {
+    app.mount(node('root'))
+    await nextTick()
+    const open = async () => {
+      press(buttonWith(teleportBody, '取消施工'))
+      await nextTick()
+      expect(byClass(teleportBody, 'ks-modal')).toHaveLength(1)
+      expect(content(byClass(teleportBody, 'ks-modal__title')[0]!)).toBe('確認取消施工')
+      expect(content(teleportBody)).toContain('取消施工僅會退還 50% 資源，且已耗費的施工時間不會保留。')
+      const costs = byClass(teleportBody, 'costs')[0]!
+      expect(elements(costs).filter(el => el.tag === 'li').map(el => content(el).trim()))
+        .toEqual(['木材 19,200', '石材 47', '鐵礦 25', '糧食 0'])
+      expect(prepare).not.toHaveBeenCalled()
+    }
+    await open()
+    press(buttonWith(teleportBody, '繼續施工'))
+    await nextTick()
+    expect(onClose).not.toHaveBeenCalled()
+    await open()
+    city.queues.construction = [{ ...work, id: 'replacement' }]
+    await nextTick()
+    expect(content(teleportBody)).not.toContain('確認取消施工')
+    await open()
+    const button = buttonWith(teleportBody, '確認取消施工')
+    press(button)
+    press(button)
+    await nextTick()
+    expect(button.props.disabled).toBe(true)
+    press(button)
+    expect(prepare).toHaveBeenCalledExactlyOnceWith(city.id, { kind: 'cancel', jobId: 'replacement' })
+    expect(operation).toHaveBeenCalledOnce()
+    resolve()
+    await pending
+    await nextTick()
+    expect(onCancelled).toHaveBeenCalledOnce()
+    expect(onClose).toHaveBeenCalledOnce()
   } finally {
     app.unmount()
     host.dispose()

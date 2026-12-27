@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { activeConfig } from '../apps/server/src/balance.ts'
-import { cancellationRefund } from '../apps/server/src/buildings.ts'
+import { cancellationRefund } from '@kingdom/shared'
 import { clock, pool, uuid } from './database-fixture.ts'
 import { app, start } from './city-fixture.ts'
 
@@ -84,6 +84,9 @@ it('refunds half of each paid amount once, restores all population and never rev
   const a = await f.send('construct', 1, plaza)
   const args = { jobId: a.job.jobId }
   const id = uuid()
+  expect(a.job.cost).toEqual({ wood: 150, stone: 95, iron: 80, food: 40 })
+  expect(await f.stock()).toEqual({ wood: 470, stone: 405, iron: 300, food: 680 })
+  expect((await f.send('cancel', 2, { ...args, refund: a.job.cost })).status).toBe(400)
   const cancel = () => f.send('cancel', 2, args, id)
   const [first, second] = await Promise.all([cancel(), cancel()])
   expect(first).toEqual(second)
@@ -94,9 +97,43 @@ it('refunds half of each paid amount once, restores all population and never rev
   const lines = await pool.query(`SELECT signed_delta FROM asset_ledger JOIN domain_events USING(event_id)
     WHERE request_id=$1 AND reason_code='BUILDING_QUEUE_CANCEL_REFUND' ORDER BY signed_delta`, [id])
   expect(lines.rows.map(r => Number(r.signed_delta))).toEqual([20, 40, 47, 75])
+  const events = await pool.query(`SELECT e.request_id, e.result_snapshot->'job' AS job,
+      e.result_snapshot->'lines' AS lines, o.event_id
+    FROM domain_events e LEFT JOIN outbox o USING(event_id)
+    WHERE e.player_id=$1 AND e.kind='BUILDING_CANCELLED'`, [f.playerId])
+  expect(events.rows).toEqual([{ request_id: id, job: a.job, lines: first.lines, event_id: first.eventId }])
+  expect(first.lines).toEqual(expect.arrayContaining(Object.entries({ wood: 75, stone: 47, iron: 40, food: 20 })
+    .map(([key, delta]) => expect.objectContaining({ assetId: f.asset(key), delta }))))
   clock.advance(11 * minute)
   expect((await f.delta(3)).events.map((e: { kind: string }) => e.kind)).not.toContain('BUILDING_COMPLETED')
   expect((await f.send('construct', 3, plaza)).status).toBe(200)
+})
+
+it('rolls back cancellation on outbox failure and permits an identical retry', async () => {
+  const f = await start()
+  const started = await f.send('upgrade', 1, f.upgrade('lumberyard'))
+  const paid = await f.stock()
+  const requestId = uuid()
+  const args = { jobId: started.job.jobId }
+  await pool.query('CREATE TRIGGER no_cancel BEFORE INSERT ON outbox FOR EACH ROW EXECUTE FUNCTION reject_history_change()')
+  try {
+    const response = await app.inject({ method: 'POST', url: '/api/cities/' + f.cityId + '/buildings/cancel',
+      headers: { authorization: 'Bearer ' + f.sessionId }, payload: { worldId: f.worldId, playerId: f.playerId,
+        expectedRevision: 2, requestId, ...args } })
+    expect(response.statusCode).toBe(503)
+  } finally {
+    await pool.query('DROP TRIGGER no_cancel ON outbox')
+  }
+  expect(await f.stock()).toEqual(paid)
+  const current = await f.delta(2)
+  expect(current.snapshot.jobs).toEqual(started.snapshot.jobs)
+  expect(current.snapshot.cities[0]).toMatchObject({ population: 23, badge: 'building' })
+  expect((await pool.query('SELECT 1 FROM domain_events WHERE request_id=$1', [requestId])).rowCount).toBe(0)
+  const retry = await f.send('cancel', 2, args, requestId)
+  expect(retry.status).toBe(200)
+  expect(retry.snapshot.jobs).toEqual([])
+  expect(retry.snapshot.cities[0]).toMatchObject({ population: 22, badge: 'idle_build' })
+  expect(await f.stock()).toEqual({ wood: 612, stone: 480, iron: 355, food: 710 })
 })
 
 it('allows overflow refunds but blocks natural production above capacity', async () => {
@@ -116,6 +153,27 @@ it('settles at the exact deadline even when cancellation loses the race', async 
   clock.advance(minute)
   expect((await f.send('cancel', 2, { jobId: a.job.jobId })).error).toBe('JOB_NOT_ACTIVE')
   expect((await f.delta(3)).snapshot.jobs).toHaveLength(0)
+  expect((await f.stock()).wood).toBe(474)
+})
+
+it('commits one completion and no refund when session settlement races cancellation at equality', async () => {
+  const f = await start()
+  const started = await f.send('construct', 1, plaza)
+  clock.advance(minute)
+  const args = { jobId: started.job.jobId }
+  const [cancel, check] = await Promise.all([f.send('cancel', 2, args), f.send('session/check', 2)])
+  expect(cancel.status).toBe(409)
+  expect(['JOB_NOT_ACTIVE', 'STALE_REVISION']).toContain(cancel.error)
+  expect([200, 409]).toContain(check.status)
+  expect((await f.send('cancel', 3, args)).error).toBe('JOB_NOT_ACTIVE')
+  const finished = await pool.query(`SELECT completed_at=ends_at AS finished, cancelled_at FROM city_jobs WHERE job_id=$1`,
+    [args.jobId])
+  expect(finished.rows).toEqual([{ finished: true, cancelled_at: null }])
+  const events = await pool.query(`SELECT e.kind, o.event_id FROM domain_events e LEFT JOIN outbox o USING(event_id)
+    WHERE e.player_id=$1 AND e.kind IN ('BUILDING_COMPLETED','BUILDING_CANCELLED')`, [f.playerId])
+  expect(events.rows).toEqual([{ kind: 'BUILDING_COMPLETED', event_id: expect.any(String) }])
+  expect((await pool.query(`SELECT 1 FROM asset_ledger JOIN domain_events e USING(event_id)
+    WHERE e.player_id=$1 AND reason_code='BUILDING_QUEUE_CANCEL_REFUND'`, [f.playerId])).rowCount).toBe(0)
   expect((await f.stock()).wood).toBe(474)
 })
 

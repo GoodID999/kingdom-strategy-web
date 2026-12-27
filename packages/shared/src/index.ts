@@ -19,6 +19,10 @@ export type BuildingAction =
   | { kind: 'upgrade', buildingId: string }
   | { kind: 'cancel', jobId: string }
 
+export function cancellationRefund(paid: number) {
+  return Math.floor(paid * 0.5)
+}
+
 type Unit = Rules['units'][number]
 export type UnitId = Unit['id']
 export type MilitaryAction = { kind: 'purchase-manpower', quantity: number }
