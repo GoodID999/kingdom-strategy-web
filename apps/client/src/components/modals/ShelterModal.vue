@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef, watchEffect } from 'vue'
+import { computed, ref } from 'vue'
 import { quoteTreatment, type BuildingSite, type Treatment } from '@kingdom/shared'
 import { shelterCopy as t, buildingCopy, militaryCopy as m, zhTW } from '../../i18n/zh-TW'
 import { interpolate } from '../../i18n/interpolate'
-import { paintSite } from '../../pixi/site-art'
+import { resolveBuildingStageAsset } from '../../assets'
+import BuildingPreview from '../BuildingPreview.vue'
 import { remainingSeconds, resourceKinds, type HudCity, type PrepareCityAction } from '../hud/hud-model'
 import HudIcon from '../hud/HudIcon.vue'
 import KsModal from '../ui/KsModal.vue'
@@ -20,11 +21,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ close: [], success: [message: string], cancelled: [] }>()
 const upgrade = ref(false)
-const art = useTemplateRef<HTMLCanvasElement>('art')
-watchEffect(() => {
-  const ctx = art.value?.getContext('2d')
-  if (ctx) paintSite(ctx, 'shelter', 205, 160)
-})
+const preview = computed(() => resolveBuildingStageAsset('shelter', props.site.current?.level ?? 1).art!.id)
 const construction = computed(() => props.city.queues.construction.find(j => j.slotId === props.site.slotId))
 const stock = computed(() => props.city.shelter!)
 const rules = computed(() => stock.value.rules)
@@ -67,7 +64,7 @@ const { busy, locked, retry, error, send, resend } = useMilitaryOrder(props, act
     <div class="shelter ks-numeric">
       <aside>
         <div class="preview tile">
-          <canvas ref="art" width="205" height="160" :aria-label="buildingCopy.names.shelter" />
+          <BuildingPreview :asset-id="preview" :alt="buildingCopy.names.shelter" />
           <strong>{{ interpolate(buildingCopy.job,{ name: buildingCopy.names.shelter, level: site.current!.level }) }}</strong>
         </div>
         <KsButton class="upgrade" :disabled="locked" @click="upgrade = true">{{ t.upgrade }}</KsButton>
@@ -148,6 +145,7 @@ const { busy, locked, retry, error, send, resend } = useMilitaryOrder(props, act
 .row, .units, .units span, .costs span { display: flex; align-items: center; gap: var(--ks-space-1) }
 .row { justify-content: space-between }
 strong { color: var(--ks-gold-bright) }
+.preview .building-preview { width: 100%; height: 160px }
 .preview { width: 205px; height: 192px; padding: 0; gap: 0; text-align: center; overflow: hidden; background: radial-gradient(ellipse, var(--ks-gold-glow), var(--ks-bg-recessed)) }
 .ward > .row > :first-child { flex: 1; margin-right: var(--ks-space-4) }
 .slots, .wounded { display: grid; gap: var(--ks-space-2); grid-template-columns: repeat(3,minmax(0,1fr)) }

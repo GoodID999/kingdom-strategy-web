@@ -24,30 +24,6 @@
         "y": 1.0
       }
     },
-    "morningstar.building.town-hall.lv1.shadow": {
-      "frame": {
-        "x": 9,
-        "y": 305,
-        "w": 302,
-        "h": 86
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 302,
-        "h": 86
-      },
-      "sourceSize": {
-        "w": 302,
-        "h": 86
-      },
-      "anchor": {
-        "x": 0.437086,
-        "y": 1.0
-      }
-    },
     "morningstar.building.town-hall.lv2": {
       "frame": {
         "x": 279,
@@ -72,35 +48,11 @@
         "y": 1.0
       }
     },
-    "morningstar.building.town-hall.lv2.shadow": {
-      "frame": {
-        "x": 321,
-        "y": 305,
-        "w": 302,
-        "h": 88
-      },
-      "rotated": false,
-      "trimmed": false,
-      "spriteSourceSize": {
-        "x": 0,
-        "y": 0,
-        "w": 302,
-        "h": 88
-      },
-      "sourceSize": {
-        "w": 302,
-        "h": 88
-      },
-      "anchor": {
-        "x": 0.437086,
-        "y": 1.0
-      }
-    },
     "morningstar.building.town-hall.lv3": {
       "frame": {
         "x": 549,
         "y": 9,
-        "w": 270,
+        "w": 268,
         "h": 286
       },
       "rotated": false,
@@ -108,12 +60,60 @@
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 270,
+        "w": 268,
         "h": 286
       },
       "sourceSize": {
-        "w": 270,
+        "w": 268,
         "h": 286
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.town-hall.lv1.shadow": {
+      "frame": {
+        "x": 9,
+        "y": 305,
+        "w": 324,
+        "h": 98
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 324,
+        "h": 98
+      },
+      "sourceSize": {
+        "w": 324,
+        "h": 98
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.town-hall.lv2.shadow": {
+      "frame": {
+        "x": 343,
+        "y": 305,
+        "w": 324,
+        "h": 98
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 324,
+        "h": 98
+      },
+      "sourceSize": {
+        "w": 324,
+        "h": 98
       },
       "anchor": {
         "x": 0.5,
@@ -122,31 +122,31 @@
     },
     "morningstar.building.town-hall.lv3.shadow": {
       "frame": {
-        "x": 633,
+        "x": 677,
         "y": 305,
-        "w": 318,
-        "h": 94
+        "w": 332,
+        "h": 102
       },
       "rotated": false,
       "trimmed": false,
       "spriteSourceSize": {
         "x": 0,
         "y": 0,
-        "w": 318,
-        "h": 94
+        "w": 332,
+        "h": 102
       },
       "sourceSize": {
-        "w": 318,
-        "h": 94
+        "w": 332,
+        "h": 102
       },
       "anchor": {
-        "x": 0.418239,
+        "x": 0.5,
         "y": 1.0
       }
     }
   },
   "meta": {
-    "app": "Kingdom Strategy Web - Stage C Visual Pipeline (C1b-GRADE-v1)",
+    "app": "ks-slg-2d-forge",
     "version": "1.0",
     "image": "morningstar-c1b-atlas.png",
     "format": "RGBA8888",
@@ -154,6 +154,8 @@
       "w": 1024,
       "h": 512
     },
-    "scale": "2"
+    "scale": "2",
+    "padding": 8,
+    "extrude": 1
   }
 }

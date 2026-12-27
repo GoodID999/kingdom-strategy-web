@@ -13,9 +13,9 @@ const root = 'apps/client/public'
 
 it('covers all 23 prototype files, production terrain and city pages once and verifies every digest', async () => {
   const pages = Object.values(manifest.innerCity.atlases).flatMap(page => [page, page.json])
-  expect(validateManifest(manifest).size).toBe(manifest.assets.length + 18)
+  expect(validateManifest(manifest).size).toBe(manifest.assets.length + 30)
   const files: string[] = []
-  for (const [tier, count] of [['prototype', 23], ['production', 5]] as const) {
+  for (const [tier, count] of [['prototype', 23], ['production', 7]] as const) {
     const folder = '/assets/' + tier + '/morningstar-castle/'
     const entries = await readdir(root + folder)
     expect(entries).toHaveLength(count)
@@ -159,7 +159,7 @@ it('loads the eight localized buildings and shadows by stable ID', async () => {
     for (const b of city) {
       if (b.slotId === 'town-hall') {
         expect(b.shadow.url).toBe(b.body.url)
-        expect(b.body.url).toContain('morningstar-c1b-atlas.png?hash=457f6528aeac')
+        expect(b.body.url).toContain('morningstar-c1b-atlas.png?hash=ace28a46dabe')
         expect(b.body.rect).toEqual({ x: 261, y: 159, width: 130, height: 119 })
       } else expect(b.shadow.url).toContain('-shadow.png')
       expect(b.body.url).toContain('.png?hash=')

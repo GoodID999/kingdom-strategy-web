@@ -57,9 +57,9 @@ it('scales only the terrain sprite and releases its texture, source and decoded 
     expect(activeCityTextures(0)).toBe(1)
     city.destroy()
     expect(texture.destroyed && source.destroyed).toBe(true)
-    expect(host.close).toHaveBeenCalledTimes(17)
+    expect(host.close).toHaveBeenCalledTimes(18)
     expect(host.close.mock.contexts.filter(context => context === bitmap)).toHaveLength(1)
-    expect(new Set(host.close.mock.contexts).size).toBe(17)
+    expect(new Set(host.close.mock.contexts).size).toBe(18)
     expect(activeCityTextures()).toBe(0)
   } finally {
     city.destroy()
@@ -67,7 +67,7 @@ it('scales only the terrain sprite and releases its texture, source and decoded 
   }
 })
 
-it('shares two premultiplied city pages, then releases both sheets, all frames, bases, sources and bitmaps once', async () => {
+it('shares three premultiplied city pages, then releases all sheets, all frames, bases, sources and bitmaps once', async () => {
   const host = installCityHost(), textures = new SceneTextures()
   const dispose = vi.spyOn(Spritesheet.prototype, 'destroy')
   const freed = vi.spyOn(Texture.prototype, 'destroy')
@@ -78,31 +78,33 @@ it('shares two premultiplied city pages, then releases both sheets, all frames, 
     const images = await pending
     const ids = Object.keys(manifest.innerCity.frames)
     const frames = ids.map(id => images.get(id)!)
-    expect(images.size).toBe(32)
-    expect(frames).toHaveLength(18)
+    expect(images.size).toBe(44)
+    expect(frames).toHaveLength(30)
     const sources = new Set(frames.map(t => t.source))
-    expect(sources.size).toBe(2)
+    expect(sources.size).toBe(3)
     const bitmaps = Array.from(sources, source => source.resource)
     for (const source of sources) {
       expect(source).toBeInstanceOf(ImageSource)
-      expect(source).toMatchObject({ resolution: 2, pixelWidth: 1024, pixelHeight: 512,
+      expect(source).toMatchObject({ resolution: 2, pixelWidth: 1024,
         autoGenerateMipmaps: false, alphaMode: 'premultiplied-alpha' })
     }
     for (const [id, frame] of Object.entries(manifest.innerCity.frames)) {
       const texture = images.get(id)!
-      expect(texture.source).toBe(images.get(frame.atlas === 'morningstar-c1b'
-        ? 'morningstar.building.town-hall.lv1' : 'morningstar.building.seminary.lv1')!.source)
+      const type = { 'morningstar-c1b': 'town-hall', 'morningstar-c2a': 'seminary', 'morningstar-c2b': 'arena' }
+      expect(texture.source).toBe(images.get('morningstar.building.' + type[frame.atlas as keyof typeof type] + '.lv1')!.source)
+      expect(texture.source.pixelHeight).toBe(frame.atlas === 'morningstar-c2b' ? 1024 : 512)
       expect(texture.frame).toMatchObject({ x: frame.x/2, y: frame.y/2, width: frame.width/2, height: frame.height/2 })
       expect(texture.defaultAnchor).toEqual(frame.anchor)
     }
-    expect(activeCityTextures(1)).toBe(16)
+    expect(activeCityTextures(1)).toBe(17)
     const requests = host.request.mock.calls.map(([url]) => url.split('/').at(-1)).filter(s => s?.includes('-atlas.'))
-    expect(requests.sort()).toEqual(['morningstar-c1b-atlas.json?hash=9a3037812f3f', 'morningstar-c1b-atlas.png?hash=457f6528aeac',
-      'morningstar-c2a-atlas.json?hash=d1e2d3961b0f', 'morningstar-c2a-atlas.png?hash=ccb077505b6d'])
+    expect(requests.sort()).toEqual(['morningstar-c1b-atlas.json?hash=1e71978a66b6', 'morningstar-c1b-atlas.png?hash=ace28a46dabe',
+      'morningstar-c2a-atlas.json?hash=d1e2d3961b0f', 'morningstar-c2a-atlas.png?hash=ccb077505b6d',
+      'morningstar-c2b-atlas.json?hash=667caec5e4ed', 'morningstar-c2b-atlas.png?hash=afa0cd4202ab'])
     textures.destroy()
     textures.destroy()
-    expect(dispose.mock.calls).toEqual([[true], [true]])
-    expect(freed.mock.contexts).toHaveLength(34)
+    expect(dispose.mock.calls).toEqual([[true], [true], [true]])
+    expect(freed.mock.contexts).toHaveLength(47)
     expect(frames.every(t => t.destroyed)).toBe(true)
     for (const source of sources) expect(source.destroyed).toBe(true)
     for (const bitmap of bitmaps) expect(host.close.mock.contexts.filter(value => value === bitmap)).toHaveLength(1)
@@ -134,8 +136,8 @@ it('rejects stale city page metadata or frames and closes a decode completed aft
       return { width: page.width, height: page.height, close }
     })
     await expect(textures.buildingTextures([])).rejects.toThrow()
-    expect(close).toHaveBeenCalledTimes(2)
-    expect(new Set(close.mock.contexts).size).toBe(2)
+    expect(close).toHaveBeenCalledTimes(3)
+    expect(new Set(close.mock.contexts).size).toBe(3)
     expect(activeCityTextures()).toBe(0)
   } finally { host.dispose() }
 })

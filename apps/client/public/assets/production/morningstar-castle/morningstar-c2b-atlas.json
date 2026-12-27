@@ -1,0 +1,305 @@
+{
+  "frames": {
+    "morningstar.building.arena.lv1": {
+      "frame": {
+        "x": 573,
+        "y": 401,
+        "w": 232,
+        "h": 144
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 232,
+        "h": 144
+      },
+      "sourceSize": {
+        "w": 232,
+        "h": 144
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.arena.lv2": {
+      "frame": {
+        "x": 371,
+        "y": 229,
+        "w": 284,
+        "h": 162
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 284,
+        "h": 162
+      },
+      "sourceSize": {
+        "w": 284,
+        "h": 162
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.arena.lv3": {
+      "frame": {
+        "x": 431,
+        "y": 9,
+        "w": 332,
+        "h": 210
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 332,
+        "h": 210
+      },
+      "sourceSize": {
+        "w": 332,
+        "h": 210
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.arena.lv1.shadow": {
+      "frame": {
+        "x": 275,
+        "y": 401,
+        "w": 288,
+        "h": 144
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 288,
+        "h": 144
+      },
+      "sourceSize": {
+        "w": 288,
+        "h": 144
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.arena.lv2.shadow": {
+      "frame": {
+        "x": 9,
+        "y": 229,
+        "w": 352,
+        "h": 162
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 352,
+        "h": 162
+      },
+      "sourceSize": {
+        "w": 352,
+        "h": 162
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.arena.lv3.shadow": {
+      "frame": {
+        "x": 9,
+        "y": 9,
+        "w": 412,
+        "h": 210
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 412,
+        "h": 210
+      },
+      "sourceSize": {
+        "w": 412,
+        "h": 210
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.shelter.lv1": {
+      "frame": {
+        "x": 247,
+        "y": 563,
+        "w": 164,
+        "h": 136
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 164,
+        "h": 136
+      },
+      "sourceSize": {
+        "w": 164,
+        "h": 136
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.shelter.lv2": {
+      "frame": {
+        "x": 691,
+        "y": 563,
+        "w": 208,
+        "h": 126
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 208,
+        "h": 126
+      },
+      "sourceSize": {
+        "w": 208,
+        "h": 126
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.shelter.lv3": {
+      "frame": {
+        "x": 9,
+        "y": 401,
+        "w": 256,
+        "h": 152
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 256,
+        "h": 152
+      },
+      "sourceSize": {
+        "w": 256,
+        "h": 152
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.shelter.lv1.shadow": {
+      "frame": {
+        "x": 9,
+        "y": 563,
+        "w": 228,
+        "h": 136
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 228,
+        "h": 136
+      },
+      "sourceSize": {
+        "w": 228,
+        "h": 136
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.shelter.lv2.shadow": {
+      "frame": {
+        "x": 421,
+        "y": 563,
+        "w": 260,
+        "h": 126
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 260,
+        "h": 126
+      },
+      "sourceSize": {
+        "w": 260,
+        "h": 126
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.shelter.lv3.shadow": {
+      "frame": {
+        "x": 665,
+        "y": 229,
+        "w": 320,
+        "h": 152
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 320,
+        "h": 152
+      },
+      "sourceSize": {
+        "w": 320,
+        "h": 152
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    }
+  },
+  "meta": {
+    "app": "ks-slg-visual-director-stage2",
+    "version": "1.0",
+    "image": "morningstar-c2b-atlas.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 1024,
+      "h": 1024
+    },
+    "scale": "1",
+    "padding": 8,
+    "extrude": 1
+  }
+}
