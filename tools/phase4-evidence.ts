@@ -108,11 +108,15 @@ export async function crossClaim(s:Session,n:number,panel:boolean) {
   assert.deepEqual(again.request().postDataJSON(),response.request().postDataJSON())
   assert.equal((await again.json()).eventId,first.eventId)
   if (panel) await close()
-  const other = await page.request.fetch(response.request(),{data:{...response.request().postDataJSON(),
-    requestId:world.uuid(),entrySource:opposite,expectedRevision:first.revision}})
+  const other = await page.request.fetch(response.request(),{data:{...response.request().postDataJSON(),entrySource:opposite}})
   assert.equal(other.status(),200)
   assert.equal((await other.json()).eventId,first.eventId)
   await other.dispose()
+  const duplicate = await page.request.fetch(response.request(),{data:{...response.request().postDataJSON(),
+    requestId:world.uuid(),entrySource:opposite,expectedRevision:first.revision}})
+  assert.equal(duplicate.status(),409)
+  assert.equal((await duplicate.json()).error,'QUEST_ALREADY_CLAIMED')
+  await duplicate.dispose()
   record(id+'-replay',{entrySource,opposite,grant:first.eventId,requestId:response.request().postDataJSON().requestId})
   await nav('quests')
   await modal.locator('[data-quest='+id+']').click()

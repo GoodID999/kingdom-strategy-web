@@ -2,7 +2,7 @@
   "includeEntryExports": true,
   "workspaces": {
     ".": {
-      "entry": ["tests/**/*.test.ts"],
+      "entry": ["tests/**/*.test.ts", "tests/d6-server.ts"],
       "project": ["tools/**/*.ts", "tests/**/*.{ts,js}", "*.{ts,js,mjs,cjs}"]
     },
     "apps/server": {

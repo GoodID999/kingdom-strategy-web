@@ -1,5 +1,4 @@
-import { readFile, readdir } from 'node:fs/promises'
-import { extname, join } from 'node:path'
+import { serveClient } from './serve-client.ts'
 import type { GameClock } from '@kingdom/shared'
 type Pool = ReturnType<typeof openConnections>['game']['pool']
 import { createAdmissions } from '../apps/server/src/admissions.ts'
@@ -82,23 +81,7 @@ export async function auditWorld(clock: GameClock, seed = 42, area = false, buil
     await connectRedis()
     const requestId = uuid()
     ticket = await admissions.guest({ worldId,requestId,expectedRevision: 0,subjectHash: uuid(),region: 'A' },host,true)
-    const root = 'apps/client/dist'
-    const html = await readFile(join(root,'index.html'),'utf8')
-    const files = new Set((await readdir(join(root,'assets'),{ recursive: true })).map(file => file.replaceAll('\\','/')))
-    const mime: Record<string,string> = { '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
-      '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
-    let first = true
-    app.get('/',async (_, reply) => {
-      const meta = first ? `<meta name="kingdom-guest" data-world="${worldId}" data-request="${requestId}" data-region="A" content="${ticket}">` : ''
-      first = false
-      return reply.type('text/html').header('cache-control','no-store').send(html.replace('</head>',meta+'</head>'))
-    })
-    app.get<{ Params: { '*': string } }>('/assets/*',async (request,reply) => {
-      const path = request.params['*']
-      const type = mime[extname(path)]
-      if (!files.has(path) || !type) return reply.code(404).send()
-      return reply.type(type).send(await readFile(join(root,'assets',path)))
-    })
+    await serveClient(app,{worldId,requestId,ticket})
     const url = await app.listen({ host,port: 0 })
     const versions = { release,postgres: (await pool.query('SHOW server_version')).rows[0].server_version,
       redis: (await redis.info('server')).match(/redis_version:([\d.]+)/)?.[1] }

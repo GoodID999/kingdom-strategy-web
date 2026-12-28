@@ -81,17 +81,23 @@ it.each([true,false])('C1/C4, D4 and C11: fifteen grants, panel first %s, with g
     }
     if (n===14) await publish('MAIN_TEAM_DISPATCHED',field)
     const id = uuid()
-    const [a,b,...others] = await Promise.all([claim(f,n,rev,panel,id),claim(f,n,rev,!panel),
-      ...Array.from({length: 14}, (_,i) => claim(f,n,rev,i%2 === 0, i%4 === 0 ? id : uuid()))])
-    expect(a.status).toBe(200)
-    expect(b.eventId).toBe(a.eventId)
-    for (const response of others) {
+    const keys = Array.from({length:16},(_,i)=>i%4===0 ? id : uuid())
+    const replies = await Promise.all(keys.map((key,i)=>claim(f,n,rev,i%2===0 ? panel : !panel,key)))
+    const a = replies.find(r=>r.status===200)
+    expect(a).toBeDefined()
+    expect(keys).toContain(a.requestId)
+    for (const [i,response] of replies.entries()) {
+      if (keys[i]!==a.requestId) {
+        expect(response).toMatchObject({status:409,error:'QUEST_ALREADY_CLAIMED'})
+        continue
+      }
       expect(response.status).toBe(200)
       expect(response.rewardSnapshot).toEqual(a.rewardSnapshot)
       expect(response.eventId).toBe(a.eventId)
     }
-    expect((await claim(f,n,rev,panel,id)).rewardSnapshot).toEqual(a.rewardSnapshot)
-    expect((await claim(f,n,a.revision,!panel)).eventId).toBe(a.eventId)
+    expect((await claim(f,n,rev,panel,a.requestId)).rewardSnapshot).toEqual(a.rewardSnapshot)
+    expect((await claim(f,n,rev,!panel,a.requestId)).eventId).toBe(a.eventId)
+    expect(await claim(f,n,a.revision,!panel)).toMatchObject({status:409,error:'QUEST_ALREADY_CLAIMED'})
     expect(a.snapshot.quests[n-1].status).toBe('claimed')
     if (n<15 && n!==6) expect(a.snapshot.quests[n].status).toBe('claimable')
     last = a
@@ -131,11 +137,12 @@ it('A08-1 resolves a newer locked world version on first claim only and retains 
     const b = await claim(f,1,ready.revision,true,key)
     expect(b.rewardSnapshot).toMatchObject({ configVersion: 'B', reward: { gold: 75 } })
     await version('C')
-    for (const r of [await claim(f,1,ready.revision,true,key),await claim(f,1,b.revision,false)]) {
+    for (const r of [await claim(f,1,ready.revision,true,key),await claim(f,1,ready.revision,false,key)]) {
       expect(r.rewardSnapshot).toEqual(b.rewardSnapshot)
       expect(r.snapshot.quests[0]).toMatchObject({ claimedConfigVersion: 'B', reward: { gold: 75 } })
       expect(r.snapshot.quests[1].reward.gold).toBe(999)
     }
+    expect(await claim(f,1,b.revision,false)).toMatchObject({status:409,error:'QUEST_ALREADY_CLAIMED'})
     expect((await pool.query('SELECT balance FROM asset_balances WHERE asset_id=$1',[f.asset('gold')])).rows[0].balance).toBe('9075')
   } finally { mock.mockRestore() }
 })

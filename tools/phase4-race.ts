@@ -28,8 +28,10 @@ export async function mixed(s:Session) {
   await at(119)
   const rev=await revision()
   const paid=await Promise.all(Array.from({length:16},(_,i)=>send(claim(13,i%2===0),rev)))
-  assert(paid.every(r=>r.status===200 && r.id===paid[0]!.id))
-  record('dual',{count:paid.length,grant:paid[0]!.id})
+  const winners=paid.filter(r=>r.status===200)
+  assert.equal(winners.length,1)
+  assert.equal(paid.filter(r=>r.status===409 && r.error==='QUEST_ALREADY_CLAIMED').length,15)
+  record('dual',{count:paid.length,grant:winners[0]!.id,alreadyClaimed:15})
   const resume=async()=>{
     const next=await revision()
     await page.evaluate(next=>{
@@ -76,9 +78,12 @@ export async function mixed(s:Session) {
   const results=await Promise.allSettled([...pending,...workers])
   for (const result of results) if(result.status==='rejected') throw result.reason
   const replies=await Promise.all(pending)
-  for (const r of replies) if(r.status!==200) assert(['STALE_REVISION','FIELD_REFRESH_REQUIRED'].includes(r.error),r.error)
-  for(const [i,action] of actions.slice(0,3).entries()) {
-    if (!replies.some((r,j)=>j%actions.length===i && r.status===200)) {
+  for (const [i,r] of replies.entries()) if(r.status!==200) {
+    if (r.error==='QUEST_ALREADY_CLAIMED') assert.equal(actions[i%actions.length]!.path,claim(14).path)
+    else assert(['STALE_REVISION','FIELD_REFRESH_REQUIRED'].includes(r.error),r.error)
+  }
+  for(const action of actions.slice(0,3)) {
+    if (!replies.some((r,j)=>actions[j%actions.length]!.path===action.path && r.status===200)) {
       const retry=await send(action,await revision())
       assert.equal(retry.status,200,retry.error)
     }

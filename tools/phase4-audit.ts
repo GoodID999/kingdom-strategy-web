@@ -8,12 +8,13 @@ import { longRoute } from './phase4-route.ts'
 import { economy, journey } from './phase4-browser.ts'
 import { background } from './browser-background.ts'
 import { mixed } from './phase4-race.ts'
+import { auditD6 } from './d6-audit.ts'
 import { performanceCase } from './phase4-performance.ts'
 import { expiry, recovery, midnight, offline } from './phase4-branches.ts'
 import { capacity, replacement, early, inbound } from './phase4-capacity.ts'
 
-const output = '.cache/wo-024/regression-archive/phase4'
 const selected = process.argv.slice(2)
+const output = selected.includes('D6') ? '.cache/wo-031/phase4' : '.cache/wo-024/regression-archive/phase4'
 const cases: Record<string,(s:Session)=>Promise<void>> = {
   T1:s=>longRoute(s,false), T2:s=>longRoute(s,true), D2:relogin, early, midnight, offline,
   supply:async s=>{
@@ -32,11 +33,12 @@ const openings:Record<string,string> = {
   capacity:'2026-12-17T21:00:00Z', supply:'2026-12-17T21:00:00Z', crowded:'2026-12-17T21:00:00Z',
 }
 if (!indexOnly) {
-  for (const id of selected) assert(Object.hasOwn(cases,id),id)
+  for (const id of selected) assert(id==='D6' || Object.hasOwn(cases,id),id)
+  if (!selected.length || selected.includes('D6')) await auditD6()
   for (const [id,work] of Object.entries(cases)) {
     if (selected.length && !selected.includes(id)) continue
     await runCase(id,work,id==='background'||id==='performance',id==='D2'?5:42,
-      openings[id]??'2026-12-19T16:00:00Z',true,output)
+      openings[id]??'2026-12-19T16:00:00Z',true,output,selected.includes('D6'))
   }
 }
 

@@ -422,7 +422,8 @@ export const questCopy = {
     clearGold: '擊敗金幣野地守軍，並讓主戰部隊存活。', garrison: '攻占資源野地，派兵駐守並使增產生效。',
     dispatchAgain: '駐守增產生效後，再次派遣一支主戰部隊出發。',
   },
-  errors: { QUEST_WINDOW_EXPIRED: '日常任務已重置', QUEST_NOT_CLAIMABLE: '任務尚未達成', INVALID_GOLD_FIELD: '金幣野地已失效，請重新定位。' },
+  errors: { QUEST_WINDOW_EXPIRED: '日常任務已重置', QUEST_NOT_CLAIMABLE: '任務尚未達成',
+    QUEST_ALREADY_CLAIMED: '此任務獎勵已領取', INVALID_GOLD_FIELD: '金幣野地已失效，請重新定位。' },
 }
 
 

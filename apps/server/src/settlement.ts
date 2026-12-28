@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import type { GameClock } from '@kingdom/shared'
 import type { Redis } from 'ioredis'
 import type { Pool, PoolClient } from 'pg'
-import { inTransaction, lockCities, type PlayerRequest as Request } from './database.ts'
+import { CityActionError, inTransaction, lockCities, type PlayerRequest as Request } from './database.ts'
 import { lockSession } from './identity.ts'
 import { createUuidV7 } from './uuid.ts'
 
@@ -57,14 +57,15 @@ function normalize(changes: readonly Change[], reward: boolean) {
 
 async function lockQuest(client: PoolClient, request: Request, questId: string, clock: GameClock) {
   const { rows: [quest] } = await client.query<{
-    achieved_at: Date | null, definition_id: string, result_snapshot: Result | null
+    achieved_at: Date | null, definition_id: string, grant_id: string | null
   }>(
-    `SELECT q.achieved_at, q.definition_id, e.result_snapshot
-       FROM main_quests q LEFT JOIN domain_events e ON q.grant_id = e.event_id
+    `SELECT q.achieved_at, q.definition_id, q.grant_id
+       FROM main_quests q
       WHERE q.world_id = $1 AND q.player_id = $2 AND q.quest_id = $3 AND q.definition_id !~ '^B(0[1-9]|1[0-5])$' FOR UPDATE OF q`,
     [request.worldId, request.playerId, questId],
   )
   if (!quest?.achieved_at || quest.achieved_at > clock.now()) throw new Error('Quest not achieved')
+  if (quest.grant_id) throw new CityActionError('QUEST_ALREADY_CLAIMED')
   return { kind: 'claim' as const, questId, ...quest }
 }
 
@@ -212,27 +213,24 @@ export function createSettlementService(pool: Pool, redis: Redis, clock: GameClo
         acquired = await redis.set(lockKey, token, 'PX', 30_000, 'NX') === 'OK'
         if (!acquired) throw new Error('Request busy')
         const plan = intent.kind === 'claim' ? await lockQuest(client, request, intent.questId, clock) : intent
-        let result = plan.kind === 'claim' ? plan.result_snapshot : null
-        if (!result) {
-          if (player.revision !== expectedRevision) throw new Error('Stale revision')
-          const configVersion = player.config_version
-          const changes = plan.kind === 'claim'
-            ? normalize(resolveReward(configVersion, plan.definition_id, playerId), true)
-            : plan.changes
-          const { cityIds, lines, debtPayments } = await prepareLines(client, request, changes, uuid, clock.now())
-          const eventId = uuid()
-          const now = clock.now()
-          if (player.expires_at <= now) throw new Error('Invalid session')
-          result = {
-            eventId, requestId, configVersion, committedRevision: player.revision + 1,
-            reasonCode: plan.kind === 'post' ? plan.reasonCode : 'MAIN_QUEST_REWARD',
-            occurredAt: now.toISOString(), lines, ...(debtPayments.length && { debtPayments }),
-          }
-          if (plan.kind === 'claim') {
-            result.rewardSnapshot = { grantId: eventId, questId: plan.questId, configVersion, items: changes }
-          }
-          await recordEvent(client, request, player.origin_world_id, result, cityIds)
+        if (player.revision !== expectedRevision) throw new Error('Stale revision')
+        const configVersion = player.config_version
+        const changes = plan.kind === 'claim'
+          ? normalize(resolveReward(configVersion, plan.definition_id, playerId), true)
+          : plan.changes
+        const { cityIds, lines, debtPayments } = await prepareLines(client, request, changes, uuid, clock.now())
+        const eventId = uuid()
+        const now = clock.now()
+        if (player.expires_at <= now) throw new Error('Invalid session')
+        const result: Result = {
+          eventId, requestId, configVersion, committedRevision: player.revision + 1,
+          reasonCode: plan.kind === 'post' ? plan.reasonCode : 'MAIN_QUEST_REWARD',
+          occurredAt: now.toISOString(), lines, ...(debtPayments.length && { debtPayments }),
         }
+        if (plan.kind === 'claim') {
+          result.rewardSnapshot = { grantId: eventId, questId: plan.questId, configVersion, items: changes }
+        }
+        await recordEvent(client, request, player.origin_world_id, result, cityIds)
         await client.query(
           `INSERT INTO operation_receipts
              (operation_id, world_id, origin_world_id, player_id, request_id,

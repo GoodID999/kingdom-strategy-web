@@ -14,8 +14,8 @@ async function opening() {
   const f = await start()
   let rev = 1
   const tryPost = (path: string,body = {},key = uuid()) => f.send(path,rev,body,key)
-  async function post(path: string,body = {}) {
-    const r = await tryPost(path,body)
+  async function post(path: string,body = {},key = uuid()) {
+    const r = await tryPost(path,body,key)
     expect(r.status,path + ' ' + r.error).toBe(200)
     rev = r.revision
     return r
@@ -67,19 +67,24 @@ it('C1 credits all tracks from the same outbox event and resolves item grants on
   current.version = 'settlement-test'
   current.sideQuests[0]!.reward.gold++
   const spy = vi.spyOn(balance,'configFor').mockReturnValue({...balance.activeConfig,growth:current})
+  const sideKey = uuid()
+  let sideRevision = 0
   try {
     for (const id of ['B01','S01','D01']) {
       const a = id.startsWith('D') ? body : panel
       const rev = f.revision()
-      const [one,two] = await Promise.all([f.post(claim(id),a),f.send(claim(id),rev,{ ...a,entrySource:'quick-quest' })])
+      const key = id==='S01' ? sideKey : uuid()
+      const [one,two] = await Promise.all([f.post(claim(id),a,key),f.send(claim(id),rev,{ ...a,entrySource:'quick-quest' },key)])
       expect(one.eventId).toBe(two.eventId)
+      expect(await f.tryPost(claim(id),a)).toMatchObject({status:409,error:'QUEST_ALREADY_CLAIMED'})
       if (id==='S01') {
+        sideRevision = rev
         expect(one.rewardSnapshot).toMatchObject({ configVersion:current.version,reward:{gold:151} })
         expect(one.lines).toHaveLength(5)
       }
     }
   } finally { spy.mockRestore() }
-  const prior = await f.post(claim('S01'),panel)
+  const prior = await f.send(claim('S01'),sideRevision,panel,sideKey)
   expect(prior.rewardSnapshot.configVersion).toBe('settlement-test')
   expect(prior.snapshot.command.equipment).toHaveLength(3)
   expect((await pool.query('SELECT 1 FROM growth_quests WHERE player_id=$1 AND grant_id IS NOT NULL',[f.playerId])).rowCount).toBe(2)

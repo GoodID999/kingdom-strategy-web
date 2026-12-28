@@ -38,11 +38,16 @@ async function journey() {
     (await post('offline/delta',{ sinceRevision: revision })).snapshot
   async function claim(n: number, panel = true): Promise<PlayerSnapshot> {
     const path = 'quests/B' + String(n).padStart(2,'0') + '/claim'
+    const original = revision
     const grant = await post(path, { entrySource: panel ? 'quest-panel' : 'quick-quest' })
     expect(grant.snapshot.quests[n-1].status).toBe('claimed')
     if (n === 13 || n === 15) {
-      const again = await post(path,{ entrySource: panel ? 'quick-quest' : 'quest-panel' })
+      const other = { entrySource: panel ? 'quick-quest' : 'quest-panel' }
+      const again = await f.send(path,original,other,grant.requestId)
+      expect(again.status).toBe(200)
       expect(again.eventId).toBe(grant.eventId)
+      expect(again.rewardSnapshot).toEqual(grant.rewardSnapshot)
+      expect(await attempt(path,other)).toMatchObject({status:409,error:'QUEST_ALREADY_CLAIMED'})
     }
     return grant.snapshot
   }

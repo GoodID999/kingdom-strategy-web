@@ -61,17 +61,19 @@ export async function viewGoldField(db: PoolClient, owner: Owner, targetId: stri
   return { targetId, reasonCode: 'GOLD_FIELD_VIEWED' }
 }
 
-export async function priorGrant(db: PoolClient, owner: Owner, intent: Claim, now: Date, timezone: string) {
+// The player row serializes claims. Check before the revision guard so the losing
+// requests see the reason for the conflict. Only readReceipt may replay a grant.
+export async function checkClaim(db: PoolClient, owner: Owner, intent: Claim, now: Date, timezone: string) {
   const { questId: id, resetWindow } = intent
   const daily = id.startsWith('D')
   if (daily && resetWindow !== dailyWindow(now, timezone)) throw new CityActionError('QUEST_WINDOW_EXPIRED')
   if (!daily && resetWindow && resetWindow !== 'permanent') throw new CityActionError('INVALID_QUEST_WINDOW')
   const table = id.startsWith('B') ? 'main_quests' : 'growth_quests'
-  const { rows: [event] } = await db.query<{ result_snapshot: Result }>(
-    `SELECT e.result_snapshot FROM ${table} q JOIN domain_events e ON e.event_id=q.grant_id
-      WHERE q.world_id=$1 AND q.player_id=$2 AND q.definition_id=$3 AND q.reset_window=$4`,
+  const granted = await db.query(
+    `SELECT 1 FROM ${table} WHERE world_id=$1 AND player_id=$2 AND definition_id=$3
+      AND reset_window=$4 AND grant_id IS NOT NULL`,
     [owner.worldId, owner.playerId, id, resetWindow ?? 'permanent'])
-  return event?.result_snapshot
+  if (granted.rowCount) throw new CityActionError('QUEST_ALREADY_CLAIMED')
 }
 
 export async function claimQuest(db: PoolClient, owner: Owner, origin: string, intent: Claim, result: Result,

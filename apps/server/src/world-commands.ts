@@ -1,6 +1,6 @@
 import { lockQueue } from './modules/academy/settlement.ts'
 import { changeGrowth } from './growth.ts'
-import { claimQuest, priorGrant, unlockNext, viewGoldField } from './quests.ts'
+import { checkClaim, claimQuest, unlockNext, viewGoldField } from './quests.ts'
 import { changeShelter } from './shelter.ts'
 import { digest, guarded, readReceipt, saveReceipt } from './request-lock.ts'
 import { changeHeroes, checkRoster, ensureRoster } from './heroes.ts'
@@ -135,14 +135,10 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
       const player = 'policy' in op
         ? await lockOfflinePlayer(db, request)
         : await lockSession(db, op.request, clock)
-      let previous = await readReceipt(db, request, hash, legacyHash)
+      const previous = await readReceipt(db, request, hash, legacyHash)
       const quest = intent.kind === 'claim' || intent.kind === 'view-gold-field'
       if (!previous && intent.kind === 'claim') {
-        previous = await priorGrant(db, request, intent, now, player.world_timezone)
-        if (previous) {
-          await acquire()
-          await saveReceipt(db, request, player.origin_world_id, hash, previous, uuid(), clock.now())
-        }
+        await checkClaim(db, request, intent, now, player.world_timezone)
       }
       const building = intent.kind === 'construct' || intent.kind === 'upgrade' || intent.kind === 'cancel'
       const shelter = intent.kind === 'heal' || intent.kind === 'expand-slots'

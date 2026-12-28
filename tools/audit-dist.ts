@@ -28,7 +28,11 @@ for (const [scene,files] of [['world-map',world],['ui-hud',hud],
 }
 
 const excluded = ['morningstar-terrain.webp','morningstar-terrain-master.png','morningstar.terrain.master','wo-026',
-  'wo-028','wo-029','wo-030', ...['seminary','plaza','arena','shelter'].flatMap(type=>[1,2,3].flatMap(level=>[
+  'wo-028','wo-029','wo-030','wo-031','kingdom_d6_','d6-fixture','d6-server','d6-actions','d6-calendar','d6-release','d6-audit',
+  'p4-release-af9d4789fd04e450','p4-release-193d094b5db11f43',
+  '959d3cd235ab6e23db800a72d76b4984fefe1cd59b1b0a50cfd4d887d368e359',
+  '52e3774c2fac3439f38d6ea7de60efb4db2af9f42cd3b2f4cffb7c4af817ad2f',
+  ...['seminary','plaza','arena','shelter'].flatMap(type=>[1,2,3].flatMap(level=>[
     type+'-lv'+level+'-master.png',type+'-lv'+level+'-shadow.png',type+'-lv'+level+'.png',
     'morningstar.building.'+type+'.lv'+level+'.master'])),
   'town-hall-lv1.png','town-hall-lv1-shadow.png','town-hall-lv1-master.png','morningstar.building.town-hall.lv1.master','wo-027',

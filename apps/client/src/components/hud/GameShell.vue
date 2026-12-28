@@ -247,7 +247,7 @@ const { send, resend, busy, retry, locked, error } = useMilitaryOrder({
   if (action.kind === 'field-refresh') success(f.refreshed)
   if (action.kind === 'view-gold-field') success(q.viewed)
 }, code => {
-  if (code === 'INVALID_GOLD_FIELD' || code === 'QUEST_WINDOW_EXPIRED') emit('refreshStock')
+  if (code === 'INVALID_GOLD_FIELD' || code === 'QUEST_WINDOW_EXPIRED' || code === 'QUEST_ALREADY_CLAIMED') emit('refreshStock')
 })
 function inspectGold(targetId: string) {
   const view = props.quests?.find(quest => quest.objective === 'viewGold')
