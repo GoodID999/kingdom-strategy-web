@@ -7,7 +7,7 @@ import { post, settleSupply, type Transaction } from './combat/settlement.ts'
 import { CityActionError, type PlayerRequest } from './database.ts'
 import { refreshFoodConsumption } from './economy.ts'
 import { areaDistance, refreshField } from './fields.ts'
-import { changeBeneficiary, checkCity, releaseField, type March } from './garrisons.ts'
+import { changeBeneficiary, checkCity, releaseField, turnaround, type March } from './garrisons.ts'
 import { lockSession, StaleRevision } from './identity.ts'
 import { fieldAt, marchAvailability, missionAllowed } from './march-target.ts'
 import { digest, guarded, readReceipt } from './request-lock.ts'
@@ -19,6 +19,7 @@ import { advanceTimeline } from './world-time.ts'
 export type Dispatch = { cityId: string, formationId: string, targetId: string,
   missionType: March['mission_type'], beneficiaryCityId?: string }
 type Intent = ({ kind: 'dispatch' } & Dispatch) | { kind: 'field-refresh' }
+  | { kind: 'recall', marchId: string }
   | { kind: 'withdraw', targetId: string, formationId: string }
   | { kind: 'beneficiary', targetId: string, beneficiaryCityId: string, replaceTargetId?: string }
 
@@ -81,6 +82,16 @@ async function execute(tx: Transaction, request: PlayerRequest, intent: Intent, 
   const { db,worldId,uuid } = tx
   const { playerId } = request
   const command = { request,hash }
+  if (intent.kind === 'recall') {
+    // lockContext owns the live marches. At equality the timeline has already processed arrival.
+    const { rows: [march] } = await db.query<March>(`SELECT * FROM marches
+      WHERE world_id=$1 AND player_id=$2 AND march_id=$3 AND status='marching_outbound'
+        AND departed_at<=$4 AND arrives_at>$4`,[worldId,playerId,intent.marchId,at])
+    if (!march) throw new CityActionError('MARCH_NOT_OUTBOUND')
+    await settleSupply(tx,at,new Map([[march.city_id,playerId]]))
+    const trip = await turnaround(tx,march,at,'MANUAL_RECALL')
+    return post(tx,playerId,[march.city_id],at,'MARCH_RETURNING',trip,[],'MANUAL_RECALL',command)
+  }
   if (intent.kind === 'dispatch') {
     const result = await dispatch(tx,playerId,intent,at)
     const { rows } = intent.missionType==='garrison' ? { rows:[] } : await db.query<{assetId:string}>(

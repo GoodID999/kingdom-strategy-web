@@ -428,6 +428,7 @@ export const questCopy = {
 
 
 export const fieldCopy = {
+  marchQueue: '本城行軍', recall: '召回', returning: '返城中',
   npc: 'NPC 守軍', mine: '本人駐守', other: '其他領主', fighting: '交戰中', held: '駐守中', hidden: '守軍情報未公開',
   style: { attack: '攻擊型', defense: '防禦型' }, preview: '有效駐守後增產', loot: '戰利品',
   attack: '攻打', occupy: '攻占並駐守', garrison: '增派駐守', reinforce: '增援', withdraw: '撤回駐軍',
@@ -451,6 +452,7 @@ export const fieldCopy = {
     NO_FIELD_AVAILABLE: '目前無法刷新野地，道具已保留。', FIELD_BOOST_FULL: '受益城已滿額，請選擇要替換的來源。',
     INVALID_REPLACEMENT: '增產來源已有變更，請重新選取。', MISSION_UNAVAILABLE: '目標狀態已變更，請重新確認。',
     GARRISON_NOT_FOUND: '駐軍狀態已變更，請重新確認。', RETREAT_FORBIDDEN_IN_COMBAT: '交戰中，無法撤退。',
+    MARCH_NOT_OUTBOUND: '部隊已抵達或返程，無法召回。',
     MARCH_FULL: '本城出征隊伍已滿。', ROUTE_UNAVAILABLE: '目前沒有可用路線。', BENEFICIARY_UNCHANGED: '請選擇其他受益城。', SCOUT_ONLY: '請選擇主戰部隊。',
   },
 }

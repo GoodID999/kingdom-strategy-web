@@ -70,13 +70,14 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
     'quests/events/view-gold-field': { targetId: uuid() }, 'quests/:questId/claim': { entrySource: 'quick-quest' },
     'reports/:reportId/read': {}, 'battles/:battleId/retreat': { formationId: uuid() },
     'marches/dispatch': { cityId: f.cityId, formationId: uuid(), targetId: uuid(), missionType: 'attack' },
+    'marches/recall': { marchId: uuid() },
     'world/fields/:targetId/beneficiary': { beneficiaryCityId: f.cityId },
     'world/fields/:targetId/withdraw': { formationId: uuid() }, 'world/fields/refresh': {},
     'offline/catch-up': {}, 'offline/delta': { sinceRevision: 0 }, 'session/check': {}, world: {},
     'world/aoi': { x: 0, y: 0, width: 1, height: 1 },
   }
   expect(routes.sort()).toEqual(Object.keys(matrix).map(p => 'POST /api/'+p).sort())
-  expect(routes).toHaveLength(41)
+  expect(routes).toHaveLength(42)
   for (const [route, fields] of Object.entries(matrix)) {
     const guest = route === 'guests', worker = route === 'internal/cities/hibernate', bind = route === 'guests/bind'
     const requestId = uuid(), expectedRevision = guest ? 0 : 1

@@ -171,6 +171,7 @@ export interface MarchState {
 }
 export type Mission = 'attack' | 'occupy' | 'garrison' | 'reinforce'
 export type FieldAction =
+  | { kind: 'recall', marchId: string }
   | { kind: 'dispatch', cityId: string, formationId: string, missionType: Mission, targetId: string, beneficiaryCityId?: string }
   | { kind: 'withdraw', targetId: string, formationId: string }
   | { kind: 'beneficiary', targetId: string, beneficiaryCityId: string, replaceTargetId?: string }

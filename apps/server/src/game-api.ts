@@ -320,6 +320,9 @@ export function registerGameApi(
       const { cityId,formationId,targetId,missionType,beneficiaryCityId } = req.body
       return marches.submit(await marchRequest(req),{ kind: 'dispatch',cityId,formationId,targetId,missionType,beneficiaryCityId })
     })
+  api.post<{ Body: Order & { marchId: string } }>('/marches/recall',
+    schema({ ...orderFields,marchId: id },[...orderKeys,'marchId']),async req =>
+      marches.submit(await marchRequest(req),{ kind: 'recall',marchId: req.body.marchId }))
   api.post<{ Body: Order }>(fields+'refresh',schema(orderFields,orderKeys),async req =>
     marches.submit(await marchRequest(req),{ kind: 'field-refresh' }))
   type FieldRoute<T> = { Body: Order & T, Params: { targetId: string } }

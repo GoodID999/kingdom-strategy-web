@@ -14,6 +14,7 @@
     "config:sync": "node tools/config-sync.ts",
     "combat:sim": "node tools/combat-sim.ts",
     "audit:world": "node --env-file-if-exists=.env tools/phase4-browser.ts",
+    "audit:impact": "node --env-file-if-exists=.env tools/impact-browser.ts",
     "audit:balance": "node --env-file-if-exists=.env tools/phase5-balance.ts",
     "audit:phase5a": "node --env-file-if-exists=.env tools/visual-review.ts",
     "audit:phase4": "node --env-file-if-exists=.env tools/phase4-audit.ts",

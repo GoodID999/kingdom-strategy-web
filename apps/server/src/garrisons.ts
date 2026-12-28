@@ -16,6 +16,8 @@ export interface March {
   formation_revision: number
   mission_type: 'attack' | 'occupy' | 'garrison' | 'reinforce'
   expected_target_id: string
+  origin_x: number
+  origin_y: number
   target_x: number
   target_y: number
   departed_at: Date
@@ -29,10 +31,15 @@ export function reference(m: March) {
 // Keep the original order and target identity. Swap the leg endpoints exactly once.
 export async function turnaround(tx: Transaction, m: March, at: Date, reason: string) {
   const { marchId, cityId, formationId } = reference(m)
-  const arrivesAt = new Date(at.getTime() + (m.arrives_at.getTime() - m.departed_at.getTime()))
+  const duration = +m.arrives_at - +m.departed_at
+  const elapsed = reason === 'MANUAL_RECALL' ? +at - +m.departed_at : duration
+  // Coordinates are whole cells. Preserve elapsed travel time even between cells.
+  const position = (start:number,end:number) => Math.round(start + (end-start)*elapsed/duration)
+  const arrivesAt = new Date(+at + Math.max(1,elapsed))
   const changed = await tx.db.query(`UPDATE marches SET status='returning',departed_at=$2,arrives_at=$3,
-    origin_x=target_x,origin_y=target_y,target_x=origin_x,target_y=origin_y,turnaround_reason=$4,revision=revision+1
-    WHERE march_id=$1 AND status IN ('marching_outbound','garrisoned','battling')`, [marchId,at,arrivesAt,reason])
+    origin_x=$5,origin_y=$6,target_x=origin_x,target_y=origin_y,turnaround_reason=$4,revision=revision+1
+    WHERE march_id=$1 AND status IN ('marching_outbound','garrisoned','battling')`,
+  [marchId,at,arrivesAt,reason,position(m.origin_x,m.target_x),position(m.origin_y,m.target_y)])
   if (!changed.rowCount) throw new Error('DUPLICATE_RETURN')
   await tx.db.query("UPDATE teams SET status='returning',revision=revision+1,updated_at=$2 WHERE team_id=$1 AND status<>'returning'",
     [formationId,at])

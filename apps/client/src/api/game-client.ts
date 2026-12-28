@@ -191,8 +191,8 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
     const city = 'cities/' + cityId + '/'
     let route: string
     let body: Record<string, unknown> = fields
-    if (kind === 'dispatch') {
-      route = 'marches/dispatch'
+    if (kind === 'dispatch' || kind === 'recall') {
+      route = 'marches/' + kind
       body = payload
     } else if (kind === 'field-refresh') route = 'world/fields/refresh'
     else if (kind === 'withdraw' || kind === 'beneficiary') {

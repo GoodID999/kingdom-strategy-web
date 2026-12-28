@@ -9,7 +9,7 @@ import TutorialOverlay from '../modals/TutorialOverlay.vue'
 import type { PlayerSnapshot, ExtraQuest, MarchState, HeroState, QuestState, QuestTarget, Treatment, UnitId } from '@kingdom/shared'
 import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { interpolate } from '../../i18n/interpolate'
-import { tutorialCopy, fieldCopy as f, questCopy as q, shelterCopy as qHeal, buildingCopy, militaryCopy, hudCopy as t } from '../../i18n/zh-TW'
+import { tutorialCopy, fieldCopy as f, questCopy as q, shelterCopy as qHeal, buildingCopy, militaryCopy, commandCopy, hudCopy as t } from '../../i18n/zh-TW'
 import { camera, previewWorld, type Scale, type WorldData } from '../../pixi/world-map-model'
 import type { Rect } from '../../pixi/asset-loader'
 import WorldMapCanvas from '../WorldMapCanvas.vue'
@@ -239,12 +239,19 @@ const countdown = computed(() => {
   const end = job?.endsAt ?? (training.value && Date.parse(training.value.finishesAt))
   return end ? duration(remainingSeconds(end,props.now)) : undefined
 })
+const localMarches = computed(() => {
+  const teams = props.command?.formations.filter(t => t.cityId === props.city.id) ?? []
+  return props.marches?.filter(m => m.cityId === props.city.id).map(m => ({
+    ...m, number: teams.findIndex(t => t.formationId === m.formationId) + 1,
+  })) ?? []
+})
 const { send, resend, busy, retry, locked, error } = useMilitaryOrder({
   get city() { return props.city }, get pending() { return props.pending },
   prepare: (id, action) => props.prepareBuilding!(id,action),
 }, action => {
   if (action.kind === 'claim') success(action.questId === 'B15' ? f.done : action.questId.startsWith('B') ? q.confirmed : q.received)
   if (action.kind === 'field-refresh') success(f.refreshed)
+  if (action.kind === 'recall') success(f.withdrawing)
   if (action.kind === 'view-gold-field') success(q.viewed)
 }, code => {
   if (code === 'INVALID_GOLD_FIELD' || code === 'QUEST_WINDOW_EXPIRED' || code === 'QUEST_ALREADY_CLAIMED') emit('refreshStock')
@@ -356,6 +363,15 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
 
     <KsButton v-if="scene === 'world' && live && prepareBuilding" class="field-refresh" :disabled="locked || !fieldRefresh"
       :title="q.tips.fieldRefresh" @click="send({ kind: 'field-refresh' })">{{ f.refresh }} × {{ fieldRefresh ?? 0 }}</KsButton>
+    <section v-if="scene === 'world' && live && prepareBuilding" class="hud-frame marches">
+      <strong>{{ f.marchQueue }} · {{ localMarches.length }}</strong>
+      <div v-for="m in localMarches" :key="m.marchId">
+        <span><template v-if="m.number">{{ interpolate(commandCopy.team, { n: m.number }) }} · </template>{{ m.targetX }}, {{ m.targetY }}</span>
+        <KsButton v-if="m.status === 'marching_outbound'" :disabled="locked"
+          @click="send({ kind: 'recall', marchId: m.marchId })">{{ f.recall }}</KsButton>
+        <span v-else>{{ m.status === 'battling' ? f.fighting : m.status === 'garrisoned' ? f.held : f.returning }}</span>
+      </div>
+    </section>
     <QuickQuestCard v-if="scene !== 'npc-city' && (current || !quests)" :quest="current" :preview="quickQuest" :busy="busy"
       :locked="locked" :countdown="countdown" @activate="guide()" />
     <div v-if="!modalOpen && (retry || error)" class="quest-feedback">
@@ -493,6 +509,11 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
 .city-shortcuts .ks-button + .ks-button { border-top: var(--ks-hud-frame) }
 .city-shortcuts .hud-icon { color: var(--ks-gold-bright); font-size: 25px }
 .field-refresh { position: absolute; right: 16px; top: 254px; min-width: 168px; z-index: var(--ks-z-hud) }
+.marches { position: absolute; top: 306px; right: 16px; width: 168px; max-height: 210px; overflow: auto;
+  padding: var(--ks-space-2); font-size: var(--ks-font-sm); color: var(--ks-text-secondary) }
+.marches strong { color: var(--ks-gold-bright) }
+.marches div { display: flex; align-items: center; justify-content: space-between; margin-top: var(--ks-space-1) }
+.marches .ks-button { min-height: 28px; min-width: 0; padding: 0 var(--ks-space-2); font-size: inherit }
 .quest-feedback { position: absolute; left: 17px; bottom: 148px; z-index: var(--ks-z-drawer); max-width: 374px; font-size: var(--ks-font-sm) }
 .quest-feedback button { background: var(--ks-danger-bg); color: var(--ks-danger-text); padding: 10px }
 .messages {
