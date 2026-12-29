@@ -52,7 +52,7 @@ it('resolves all C2a pairs through one hashed page and rejects invalid source sc
   const page = atlases['morningstar-c2a']
   const ids = Object.keys(frames).filter(id => /\.(seminary|plaza)\./.test(id))
   expect(ids).toHaveLength(12)
-  for (const id of ids) expect(assetUrl(id)).toBe('/assets/production/morningstar-castle/morningstar-c2a-atlas.png?hash=ccb077505b6d')
+  for (const id of ids) expect(assetUrl(id)).toBe('/assets/production/morningstar-castle/morningstar-c2a-atlas.png?hash=3757891878f5')
   const invalid = { ...page, json: { ...page.json, scale: 0 } }
   expect(() => validateManifest({ ...manifest, innerCity: { frames, atlases: { ...atlases, 'morningstar-c2a': invalid } } }))
     .toThrow('Invalid city atlas')
@@ -159,7 +159,7 @@ it('loads the eight localized buildings and shadows by stable ID', async () => {
     for (const b of city) {
       if (b.slotId === 'town-hall') {
         expect(b.shadow.url).toBe(b.body.url)
-        expect(b.body.url).toContain('morningstar-c1b-atlas.png?hash=ace28a46dabe')
+        expect(b.body.url).toContain('morningstar-c1b-atlas.png?hash=9cd6876a89e0')
         expect(b.body.rect).toEqual({ x: 261, y: 159, width: 130, height: 119 })
       } else expect(b.shadow.url).toContain('-shadow.png')
       expect(b.body.url).toContain('.png?hash=')

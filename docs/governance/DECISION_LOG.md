@@ -572,3 +572,10 @@
 - **行軍召回**　既有路徑不變。新增 [POST /api/marches/recall](../../apps/server/src/game-api.ts)，沿用身分、世界、requestId、expectedRevision、Redis 與原收據檢查。僅允許本人指定的 marchId 從 marching_outbound 轉 returning。新指令先依 GameClock 推進到期事件，抵達同毫秒優先結算。已抵達、已返程或無歸屬回 409 MARCH_NOT_OUTBOUND，舊修訂回 409 STALE_REVISION。保留已到期的結算，失敗指令無收據。成功在同一筆行軍交換返程端點、保留原 targetId，以 MARCH_RETURNING／MANUAL_RECALL 記錄。回程耗時採已行時間，最低 1 ms 符合資料庫到期晚於出發的限制，顯示起點取最近整格。回城才釋放名額，編隊維持原英雄與兵員。
 - **邊界裁定**　沿用 WO-016、WO-017。交戰中手動撤退仍回 409 RETREAT_FORBIDDEN_IN_COMBAT，合法離場當段即回流傷兵。增援抵達與段末同刻先處理抵達，過期時刻舊野地已失效。同格更換識別不追打新目標。英雄目前無戰鬥經驗發放規則，逐人核對非零 XP 與等級不變。正式補位等待、戰鬥數值、圖資與資料結構均不變。
 - **驗收口徑**　[獨立 PostgreSQL 夾具](../../tests/impact-fixture.ts)在拋棄式資料庫以 pg_current_xact_id() 計入有事件的頂層交易，避免把 SAVEPOINT 計為另一筆交易。用 pg_stat_database.deadlocks 及各工作結果驗 40P01。逐城逐兵種對帳含開戰前既有傷兵，外加本輪實際訓練交付。結算後以待命與閒置編隊、在途、傷兵、治療中、戰報陣亡分項核對。事件、收據與 Outbox 逐鍵一對一，流水按明細、戰報按戰鬥、投遞按領主計數。
+
+## WO-033 · GRADE-v2-RESONANCE-B3+ 原位校色（2026-12-28）
+
+- **交付邊界**　僅 W1–W4、C1a、C1b、C2a、C2b。首輪唯讀 8 份交付宣告與 15 個執行期檔案，通過雜湊及幀定位檢查後，像素統計逾時使記憶體重置。依追加授權僅再唯讀該 15 檔一次，按首輪確認的 SHA-256 全數比對後原位覆寫。未讀 W5、工坊腳本或母檔，未寫入工坊，未存取 03、99。
+- **圖資契約**　維持穩定 ID、路徑、圖集倍率、裁切、錨點及建築座標。7 份圖集 JSON 與原檔相同。僅以交付內容更新正式圖檔長度和雜湊及測試固定值。道路、森林、預覽、PixiJS 與伺服器不變。W5、MeshRope 及跨格森林留待 WO-034。
+- **場景索引**　[載入器](../../apps/client/src/pixi/asset-loader.ts)會比對場景索引的檔名、尺寸、長度及 SHA-256。C1a 從 1,866,522 變為 2,528,654 bytes，沿用舊索引會使晨星城載入失敗。WO-033-P1 核准同步兩份索引，沿用載入器完整交叉檢查。
+- **WO-033-P1 · PASS（2026-12-29）**　爾後若原地更新晨星城 C1a 底圖，同步更新兩份場景索引 JSON 的 `terrain.bytes`/`terrain.sha256` 與 manifest 索引雜湊屬必要對齊動作，不影響剩餘 21 張原型圖隔離。本次僅更動兩份索引各兩個欄位，更新 manifest 與測試固定值。核對 [索引雜湊與隔離檔數](../../.cache/wo-033/boundary.json)及[正式包雙場景實測](../../.cache/wo-033/review.html)後，WO-033 結案為 PASS。

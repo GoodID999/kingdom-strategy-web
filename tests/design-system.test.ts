@@ -946,7 +946,7 @@ it('clips the building modal to the completed town hall frame across upgrades', 
       const crop = preview.children[0]!
       expect(crop.props).toMatchObject({ overflow: 'hidden', width, height })
       expect(crop.children[0]!.props).toMatchObject({ x: -x, y: -9, width: 1024, height: 512 })
-      expect(crop.children[0]!.props.href).toContain('morningstar-c1b-atlas.png?hash=ace28a46dabe')
+      expect(crop.children[0]!.props.href).toContain('morningstar-c1b-atlas.png?hash=9cd6876a89e0')
     }
   } finally {
     app.unmount()
@@ -978,7 +978,7 @@ it.each(['seminary','plaza','arena','shelter'] as const)('clips %s details from 
       expect(crop.props).toMatchObject({ overflow: 'hidden', width, height })
       expect(crop.children[0]!.props).toMatchObject({ x: -x!, y: -y!, width: 1024, height: c2b ? 1024 : 512 })
       expect(crop.children[0]!.props.href).toContain(c2b
-        ? 'morningstar-c2b-atlas.png?hash=afa0cd4202ab' : 'morningstar-c2a-atlas.png?hash=ccb077505b6d')
+        ? 'morningstar-c2b-atlas.png?hash=6ebc66870755' : 'morningstar-c2a-atlas.png?hash=3757891878f5')
     }
   } finally {
     app.unmount()

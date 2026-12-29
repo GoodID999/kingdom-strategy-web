@@ -25,13 +25,15 @@ const kinds = ['gold','wood','stone','iron','food']
 it('pins C1a, both scene indexes and the 21 remaining prototype building files under stable IDs', async () => {
   const city = manifest.assets.filter(a => a.id.startsWith('morningstar.'))
   expect(city.filter(a => a.path.startsWith('/assets/prototype/'))).toHaveLength(23)
-  expect(sha(JSON.stringify(city))).toBe('73cbdb80971b27887348a763af7e99fe24a0284bedaf9fb2166c4055da421861')
+  expect(sha(JSON.stringify(city))).toBe('76171774bc968f02ffed585426af4a71d75158aab7677a98e37dd2b750d30275')
   for (const file of city) expect(buildingArt(file.id)).toBe(file.path + '?hash=' + file.sha256.slice(0, 12))
   const terrain = city.find(a => a.id === 'morningstar.terrain.opening')!
   expect(terrain).toMatchObject({
-    width: 1920, height: 1080, bytes: 1866522, artTier: 'production', scene: 'morningstar-city',
-    sha256: '5151642d9dfa0fd86a36d324e5f563cef1444fbddf1b199945e9bcd215438f42',
+    width: 1920, height: 1080, bytes: 2528654, artTier: 'production', scene: 'morningstar-city',
+    sha256: 'c99ba5e2f3b958c36d73dcbbd18b08b433da389210c4872ab021730919288729',
   })
+  const base = await readFile(root + terrain.path)
+  expect([base.length, sha(base)]).toEqual([terrain.bytes, terrain.sha256])
   for (const index of city.filter(a => a.id.startsWith('morningstar.scene.'))) {
     const scene = JSON.parse(await readFile(root + index.path, 'utf8'))
     const id = 'morningstar.building.town-hall.lv1'
@@ -46,9 +48,9 @@ it('pins C1b bytes and all six untrimmed source rectangles and anchors to the de
   const { atlases, frames } = manifest.innerCity
   const page = atlases['morningstar-c1b']
   const image = await readFile(root + page.path), json = await readFile(root + page.json.path)
-  expect(sha(image)).toBe('ace28a46dabea85ffe15feceafc87305183bcb6bbdd66bad60a47307d91c2baf')
+  expect(sha(image)).toBe('9cd6876a89e0e1085efb97bec863080060794e740092b4006ffc38ae047cabd9')
   expect(sha(json)).toBe('1e71978a66b67516a3e979263eddb1ea5650fa31b0c58fc8f298d411e89ecc39')
-  expect(page).toMatchObject({ width: 1024, height: 512, bytes: 356055, mipmap: false, vramMiB: 2, scale: 2 })
+  expect(page).toMatchObject({ width: 1024, height: 512, bytes: 385029, mipmap: false, vramMiB: 2, scale: 2 })
   expect(dimensions(image)).toEqual([1024,512])
   const data = JSON.parse(json.toString())
   expect(data.meta).toMatchObject({ image: page.path.split('/').at(-1), scale: '2', format: 'RGBA8888' })
@@ -71,9 +73,9 @@ it('pins C2a delivery bytes, source scale and all twelve anchored rectangles', a
   const { atlases, frames } = manifest.innerCity
   const page = atlases['morningstar-c2a']
   const image = await readFile(root + page.path), json = await readFile(root + page.json.path)
-  expect(sha(image)).toBe('ccb077505b6d0e697fe7c55af54edaa3dddc257553fdeb604389f212d6f17d7f')
+  expect(sha(image)).toBe('3757891878f50bcd989f64b447d44230ab99437315c5c42b059ae625b54c5afe')
   expect(sha(json)).toBe('d1e2d3961b0f9786e55863d4e1b6ce01644c086d3f22cf2dae451ed63fc4df0d')
-  expect(page).toMatchObject({ width: 1024, height: 512, bytes: 396286, mipmap: false, vramMiB: 2,
+  expect(page).toMatchObject({ width: 1024, height: 512, bytes: 424091, mipmap: false, vramMiB: 2,
     scale: 2, json: { bytes: 5400, scale: 1 } })
   expect(dimensions(image)).toEqual([1024,512])
   const data = JSON.parse(json.toString())
@@ -100,9 +102,9 @@ it('pins C2b keys, dimensions, source scale and normalized ground anchors withou
   const { atlases, frames } = manifest.innerCity
   const atlas = 'morningstar-c2b', page = atlases[atlas]
   const image = await readFile(root + page.path), json = await readFile(root + page.json.path)
-  expect(sha(image)).toBe('afa0cd4202ab8b5577c9ddbd3b0182d4dafc6db2d7be299a4b7abb39be2fb32c')
+  expect(sha(image)).toBe('6ebc66870755b36c99bda97dfb0360f0b4628a111e870031e9354c8d11d9608b')
   expect(sha(json)).toBe('667caec5e4ed59971af73c2ed03351a5a3f57584c068bcc0118bf62741eb78eb')
-  expect(page).toMatchObject({ width: 1024, height: 1024, bytes: 413765, mipmap: false, vramMiB: 4,
+  expect(page).toMatchObject({ width: 1024, height: 1024, bytes: 439927, mipmap: false, vramMiB: 4,
     scale: 2, json: { bytes: 5397, scale: 1 } })
   expect(dimensions(image)).toEqual([1024,1024])
   const data = JSON.parse(json.toString())
@@ -119,7 +121,7 @@ it('pins C2b keys, dimensions, source scale and normalized ground anchors withou
       expect(part).toMatchObject({ atlas, width: w, height: h, anchor: { x: .5, y: 1 } })
       expect(data.frames[id]).toMatchObject({ frame: { x: part.x, y: part.y, w, h },
         anchor: part.anchor, rotated: false, trimmed: false })
-      expect(buildingArt(id)).toBe(page.path + '?hash=afa0cd4202ab')
+      expect(buildingArt(id)).toBe(page.path + '?hash=6ebc66870755')
     }
   }
   expect(Object.keys(data.frames).sort()).toEqual(keys.sort())

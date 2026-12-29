@@ -11,20 +11,20 @@
       "path": "/assets/production/morningstar-castle/morningstar-terrain-opening.webp",
       "width": 1920,
       "height": 1080,
-      "bytes": 1866522,
-      "sha256": "5151642d9dfa0fd86a36d324e5f563cef1444fbddf1b199945e9bcd215438f42"
+      "bytes": 2528654,
+      "sha256": "c99ba5e2f3b958c36d73dcbbd18b08b433da389210c4872ab021730919288729"
     },
     {
       "id": "morningstar.scene.opening",
       "path": "/assets/prototype/morningstar-castle/scene-assets-opening-eight.json",
       "bytes": 11634,
-      "sha256": "06b289e06ad830d7dad5619362ca918983381741cb3690cc5c4fdcfe6a3afd24"
+      "sha256": "d83bf1be0c4981658dd3b4d4c745c09f5d53791ab6737d7ffa4c09a1243a82ba"
     },
     {
       "id": "morningstar.scene.batch-one",
       "path": "/assets/prototype/morningstar-castle/scene-assets.json",
       "bytes": 4054,
-      "sha256": "07d814363ac520bcd8a8419814ded95f241a46006ca4f12a9ff1ba5896a80b71"
+      "sha256": "12934119855ec9c72fadcc575ce1d3a250a4c4196d61b224e579d9b20b9a2a5e"
     },
     {
       "id": "morningstar.building.quarry.lv1",
@@ -544,8 +544,8 @@
         "scale": 2,
         "vramMiB": 2,
         "path": "/assets/production/morningstar-castle/morningstar-c1b-atlas.png",
-        "bytes": 356055,
-        "sha256": "ace28a46dabea85ffe15feceafc87305183bcb6bbdd66bad60a47307d91c2baf",
+        "bytes": 385029,
+        "sha256": "9cd6876a89e0e1085efb97bec863080060794e740092b4006ffc38ae047cabd9",
         "json": {
           "path": "/assets/production/morningstar-castle/morningstar-c1b-atlas.json",
           "bytes": 2831,
@@ -562,8 +562,8 @@
         "scale": 2,
         "vramMiB": 2,
         "path": "/assets/production/morningstar-castle/morningstar-c2a-atlas.png",
-        "bytes": 396286,
-        "sha256": "ccb077505b6d0e697fe7c55af54edaa3dddc257553fdeb604389f212d6f17d7f",
+        "bytes": 424091,
+        "sha256": "3757891878f50bcd989f64b447d44230ab99437315c5c42b059ae625b54c5afe",
         "json": {
           "path": "/assets/production/morningstar-castle/morningstar-c2a-atlas.json",
           "bytes": 5400,
@@ -580,8 +580,8 @@
         "scale": 2,
         "vramMiB": 4,
         "path": "/assets/production/morningstar-castle/morningstar-c2b-atlas.png",
-        "bytes": 413765,
-        "sha256": "afa0cd4202ab8b5577c9ddbd3b0182d4dafc6db2d7be299a4b7abb39be2fb32c",
+        "bytes": 439927,
+        "sha256": "6ebc66870755b36c99bda97dfb0360f0b4628a111e870031e9354c8d11d9608b",
         "json": {
           "path": "/assets/production/morningstar-castle/morningstar-c2b-atlas.json",
           "bytes": 5397,
@@ -931,8 +931,8 @@
         "mipmap": false,
         "width": 1024,
         "height": 512,
-        "bytes": 234412,
-        "sha256": "3c7f85798d9f8c358d8ecb67062a11105b458e0663a232c7854e3c794fae6caf",
+        "bytes": 264121,
+        "sha256": "04621cdb53ae7959709398ee107dd97da31b43ef31a17e739dce9aa246d21797",
         "vramMiB": 2,
         "path": "/assets/world-map/world-w1-atlas.png",
         "json": {
@@ -947,8 +947,8 @@
         "mipmap": false,
         "width": 1024,
         "height": 1024,
-        "bytes": 353567,
-        "sha256": "ec781d40c1a047d2f641da53fec73c582c15104217a918272b931baa045dd91f",
+        "bytes": 373276,
+        "sha256": "2185d65f324573e63cf4278fe9d390643cade839651f3bce043eb044d9031d6e",
         "vramMiB": 4,
         "path": "/assets/world-map/world-w2-atlas.png",
         "json": {
@@ -963,8 +963,8 @@
         "mipmap": false,
         "width": 1024,
         "height": 1024,
-        "bytes": 299561,
-        "sha256": "e2d654e1ea80433c3f4e51ace7bdb967c4a1df71ccd4f10c99af09d8c36dfbdf",
+        "bytes": 326453,
+        "sha256": "96b8a4c6e96273f9b641d8f2451423501fc69de878921b5c511a15ad3b66b2b1",
         "vramMiB": 4,
         "path": "/assets/world-map/world-w3-atlas.png",
         "json": {
@@ -979,8 +979,8 @@
         "mipmap": false,
         "width": 1024,
         "height": 512,
-        "bytes": 168361,
-        "sha256": "24a819e16452c26c3a4102995718fb97a3e24d6633a33fda991572b6e73d35fe",
+        "bytes": 176229,
+        "sha256": "100462cf98fac9943fafe94747f3eaa7311d777cbd836ba575ca5b0371a57548",
         "vramMiB": 2,
         "path": "/assets/world-map/world-w4-atlas.png",
         "json": {

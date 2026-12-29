@@ -18,8 +18,8 @@
   "terrain": {
     "assetId": "morningstar.terrain.opening",
     "file": "morningstar-terrain-opening.webp",
-    "bytes": 1866522,
-    "sha256": "5151642d9dfa0fd86a36d324e5f563cef1444fbddf1b199945e9bcd215438f42",
+    "bytes": 2528654,
+    "sha256": "c99ba5e2f3b958c36d73dcbbd18b08b433da389210c4872ab021730919288729",
     "texturePx": [
       1920,
       1080

@@ -98,9 +98,9 @@ it('shares three premultiplied city pages, then releases all sheets, all frames,
     }
     expect(activeCityTextures(1)).toBe(17)
     const requests = host.request.mock.calls.map(([url]) => url.split('/').at(-1)).filter(s => s?.includes('-atlas.'))
-    expect(requests.sort()).toEqual(['morningstar-c1b-atlas.json?hash=1e71978a66b6', 'morningstar-c1b-atlas.png?hash=ace28a46dabe',
-      'morningstar-c2a-atlas.json?hash=d1e2d3961b0f', 'morningstar-c2a-atlas.png?hash=ccb077505b6d',
-      'morningstar-c2b-atlas.json?hash=667caec5e4ed', 'morningstar-c2b-atlas.png?hash=afa0cd4202ab'])
+    expect(requests.sort()).toEqual(['morningstar-c1b-atlas.json?hash=1e71978a66b6', 'morningstar-c1b-atlas.png?hash=9cd6876a89e0',
+      'morningstar-c2a-atlas.json?hash=d1e2d3961b0f', 'morningstar-c2a-atlas.png?hash=3757891878f5',
+      'morningstar-c2b-atlas.json?hash=667caec5e4ed', 'morningstar-c2b-atlas.png?hash=6ebc66870755'])
     textures.destroy()
     textures.destroy()
     expect(dispose.mock.calls).toEqual([[true], [true], [true]])
