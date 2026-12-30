@@ -1,3 +1,5 @@
+import { authorizeEntities } from './scope.ts'
+import { worldKey } from './world-keys.ts'
 import { lockQueue } from './modules/academy/settlement.ts'
 import { changeGrowth } from './growth.ts'
 import { checkClaim, claimQuest, unlockNext, viewGoldField } from './quests.ts'
@@ -40,12 +42,12 @@ export function createGuestService(pool: Pool, redis: Redis, clock: GameClock, c
     const { worldId, requestId, subjectHash, region } = guest
     await checkGuest(guest, checks)
     const hash = digest(['guest', subjectHash, worldId, region])
-    const key = 'kingdom:guest:' + digest(subjectHash)
+    const key = worldKey(worldId, 'guest', subjectHash)
     return guarded(pool, redis, key, uuid(), undefined, async (db, acquire) => {
       await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [key])
       const { rows: [existing] } = await db.query<{ player_id: string, revision: number, active: boolean }>(
         `SELECT p.player_id, p.revision, l.revoked_at IS NULL AND a.deleted_at IS NULL AS active
-           FROM login_credentials l JOIN players p USING (account_id) JOIN accounts a USING (account_id)
+           FROM login_credentials l JOIN players p USING (world_id, account_id) JOIN accounts a USING (world_id, account_id)
           WHERE l.provider = 'guest' AND l.subject_hash = $1
             AND p.world_id = $2 FOR UPDATE OF p FOR SHARE OF l, a`, [subjectHash, worldId])
       if (existing) {
@@ -99,7 +101,7 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
   const uuid = createUuidV7(clock)
   async function heroState(request: PlayerRequest) {
     const { worldId, playerId, requestId, expectedRevision } = request
-    const key = 'kingdom:request:' + digest([worldId, playerId, requestId])
+    const key = worldKey(worldId, 'request', playerId, requestId)
     return guarded(pool, redis, key, uuid(), options.connectRedis, async (db, acquire) => {
       const now = clock.now()
       const context = await playerTimeline(db,request,uuid,now)
@@ -128,14 +130,14 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
         a < b ? -1 : a > b ? 1 : 0)) } : intent
     const hash = digest([expectedRevision, normalized])
     const legacyHash = 'troops' in intent ? digest([expectedRevision, intent]) : undefined
-    const key = 'kingdom:request:' + digest([worldId, playerId, requestId])
+    const key = worldKey(worldId, 'request', playerId, requestId)
     const outcome = await guarded(pool, redis, key, uuid(), options.connectRedis, async (db, acquire) => {
       const now = clock.now()
       const context = await playerTimeline(db,request,uuid,now,'targetId' in intent ? intent.targetId : undefined)
       const player = 'policy' in op
         ? await lockOfflinePlayer(db, request)
         : await lockSession(db, op.request, clock)
-      const previous = await readReceipt(db, request, hash, legacyHash)
+      const previous = await readReceipt(db, request, hash, legacyHash,()=>authorizeEntities(db,request,intent))
       const quest = intent.kind === 'claim' || intent.kind === 'view-gold-field'
       if (!previous && intent.kind === 'claim') {
         await checkClaim(db, request, intent, now, player.world_timezone)
@@ -149,19 +151,21 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
         intent.kind === 'unequip' || intent.kind === 'learn'
       const withSnapshot = growth || quest || shelter || heroes || formation || building || military || intent.kind === 'catchUp'
       if (!previous && (intent.kind === 'update' || intent.kind === 'disband')) await guardCombat(db, request, intent)
-      if (!previous && heroes) await checkRoster(db, request, player, now, intent.snapshotId)
-      if (!previous && player.revision !== expectedRevision) throw new StaleRevision(player.revision)
+      if (!previous) {
+        if (heroes) await checkRoster(db,request,player,now,intent.snapshotId)
+        if (player.revision!==expectedRevision) throw new StaleRevision(player.revision)
+        await acquire()
+      }
       let advanced = 0
       if (context && (!previous || building || intent.kind === 'catchUp')) {
         context.tx.players.set(playerId,player)
-        advanced = await advanceTimeline(context.tx,context.battles,now,acquire)
+        advanced = await advanceTimeline(context.tx,context.battles,now,acquire,intent.kind==='retire' ? intent.targetId : undefined)
       }
       if (previous) {
         if (building || intent.kind === 'catchUp') await settleCityEvents(db, request, player, now, uuid, 'view', acquire)
         return { receipt: previous as Result, revision: player.revision,
           snapshot: withSnapshot ? await readSnapshot(db, request, player, now) : undefined }
       }
-      await acquire()
       if (growth || quest) await lockQueue(db,request)
       if (growth || quest) await db.query(
         'SELECT city_id FROM cities WHERE world_id=$1 AND player_id=$2 ORDER BY city_id ASC FOR UPDATE',[worldId,playerId])

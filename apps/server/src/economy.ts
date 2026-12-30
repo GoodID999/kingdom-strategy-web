@@ -47,14 +47,14 @@ export async function readEconomies(db: PoolClient, owner: Owner, cityId?: strin
   const { rows } = await db.query<{ city_id: string, buildings: Building[], troops: Unit[], debt: string }>(
     `SELECT c.city_id, c.food_debt AS debt,
             (SELECT json_agg(json_build_object('type',building_type,'level',completed_level))
-               FROM city_buildings b WHERE b.city_id=c.city_id) AS buildings,
+               FROM city_buildings b WHERE b.world_id=c.world_id AND b.city_id=c.city_id) AS buildings,
             (SELECT json_agg(json_build_object('id',asset_key,'status',t.status,'crossMap',m.cross_map,'count',
                        CASE WHEN t.status='battling' THEN coalesce(p.current_troops_json->>a.asset_key,'0')
                             ELSE balance::text END))
                FROM asset_balances a
-               LEFT JOIN teams t ON t.team_id=a.team_id
-               LEFT JOIN marches m ON m.formation_id=t.team_id AND m.status<>'completed'
-               LEFT JOIN battle_participants p ON p.formation_id=t.team_id AND p.exited_segment IS NULL
+               LEFT JOIN teams t ON t.world_id=a.world_id AND t.team_id=a.team_id
+               LEFT JOIN marches m ON m.world_id=t.world_id AND m.formation_id=t.team_id AND m.status<>'completed'
+               LEFT JOIN battle_participants p ON p.world_id=t.world_id AND p.formation_id=t.team_id AND p.exited_segment IS NULL
               WHERE a.world_id=c.world_id AND a.player_id=c.player_id
                 AND a.city_id=c.city_id AND balance>0 AND (bucket='standby' OR
                   (bucket='formation' AND (t.status IN ('idle','returning','marching_outbound') OR
@@ -73,7 +73,7 @@ export async function readEconomies(db: PoolClient, owner: Owner, cityId?: strin
 export async function refreshFoodConsumption(db: PoolClient, owner: Owner, cityId: string) {
   const city = (await readEconomies(db, owner, cityId)).get(cityId)
   if (!city) throw new Error('City ownership mismatch')
-  await db.query('UPDATE cities SET food_consumption_per_minute=$2 WHERE city_id=$1', [cityId, city.consumption])
+  await db.query('UPDATE cities SET food_consumption_per_minute=$2 WHERE world_id=$3 AND city_id=$1', [cityId, city.consumption, owner.worldId])
 }
 
 export async function grantOpening(db: PoolClient, owner: Owner & { cityId: string }, now: Date, uuid: () => string) {
@@ -88,8 +88,8 @@ export async function grantOpening(db: PoolClient, owner: Owner & { cityId: stri
        FROM json_to_recordset($5) AS b(id uuid,"slotId" text,type text,"assetId" text,level integer)`,
     [worldId, playerId, cityId, now, JSON.stringify(buildings)])
   await db.query(
-    'UPDATE cities SET population=$2,population_capacity=$3 WHERE city_id=$1',
-    [cityId, opening.population, populationCap])
+    'UPDATE cities SET population=$2,population_capacity=$3 WHERE world_id=$4 AND city_id=$1',
+    [cityId, opening.population, populationCap, owner.worldId])
   const assets = [
     ...resources.map(key => ({ key, bucket: 'resource', amount: opening.resources[key], cityId,
       capacity: capacity[key], hourly: hourly[key] })),

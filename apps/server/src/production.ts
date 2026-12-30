@@ -36,12 +36,12 @@ export async function refreshFieldProduction(db: PoolClient, owner: Owner, cityI
            CASE WHEN v.hundredths % 100 = 0 THEN r.rate_denominator ELSE $4::bigint END AS denominator
       FROM resource_production r JOIN assets a USING (world_id,asset_id)
       JOIN json_to_recordset($2) AS v(key text, capacity bigint, hundredths bigint) ON v.key=a.asset_key
-     WHERE a.city_id=$1 AND a.bucket='resource'
+     WHERE a.world_id=$5 AND a.city_id=$1 AND a.bucket='resource'
   )
   UPDATE resource_production r SET capacity=v.capacity, rate_numerator=v.hundredths * v.denominator / 6000,
     rate_denominator=v.denominator, carry=r.carry * (v.denominator / r.rate_denominator),
-    revision=r.revision+1, updated_at=$3 FROM rates v WHERE r.asset_id=v.asset_id`,
-  [cityId, JSON.stringify(rates), at, fractionalDenominator])
+    revision=r.revision+1, updated_at=$3 FROM rates v WHERE r.world_id=$5 AND r.asset_id=v.asset_id`,
+  [cityId, JSON.stringify(rates), at, fractionalDenominator, owner.worldId])
   return city
 }
 
@@ -121,11 +121,11 @@ export async function catchUp(db: PoolClient, viewer: Owner, now: Date,
     await db.query(
       `UPDATE resource_production SET carry = $2, settled_through = $3, updated_at = $4,
               revision = revision + 1, capacity = $5, rate_numerator = $6, rate_denominator = $7
-        WHERE asset_id = $1`, [assetId, carry, stock.settledThrough, now, stock.capacity,
-        stock.rateNumerator, stock.rateDenominator])
+        WHERE world_id=$8 AND asset_id = $1`, [assetId, carry, stock.settledThrough, now, stock.capacity,
+        stock.rateNumerator, stock.rateDenominator, worldId])
     if (food) {
-      await db.query('UPDATE cities SET food_debt=$2, food_consumption_per_minute=$3 WHERE city_id=$1',
-        [row.city_id, stock.debt, food.consumption])
+      await db.query('UPDATE cities SET food_debt=$2, food_consumption_per_minute=$3 WHERE world_id=$4 AND city_id=$1',
+        [row.city_id, stock.debt, food.consumption, worldId])
     }
     production.push({ assetId, carry, settledThrough: stock.settledThrough.toISOString(),
       ...(food && { debt: String(stock.debt), consumedPerMinute: String(food.consumption) }) })

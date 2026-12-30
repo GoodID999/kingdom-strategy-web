@@ -20,7 +20,7 @@ type Inventory = Awaited<ReturnType<typeof inventory>>
 async function inventory(db:PoolClient,self:Party,lock:boolean) {
   const params = [self.worldId,self.playerId,self.cityId]
   const { rows:[capital] } = await db.query(`SELECT population,coalesce((SELECT completed_level FROM city_buildings
-    WHERE city_id=$3 AND building_type='seminary'),0) AS academy FROM cities
+    WHERE world_id=$1 AND player_id=$2 AND city_id=$3 AND building_type='seminary'),0) AS academy FROM cities
     WHERE world_id=$1 AND player_id=$2 AND city_id=$3`,params)
   const { rows } = await db.query<{ asset_id:string,asset_key:Cost['resource'],balance:string }>(
     `SELECT asset_id,asset_key,balance FROM asset_balances WHERE world_id=$1 AND player_id=$2
@@ -65,7 +65,7 @@ async function change(tx:Tx,self:Party,input:ResearchIntent,key:string,hash:stri
     durationSeconds = queue!.duration_seconds
     costs = queue!.cost_snapshot_jsonb.map(({resource,amount})=>({resource,amount:cancellationRefund(amount)}))
     const cancelled = await db.query(`UPDATE research_queues SET status='cancelled',cancelled_at=$2
-      WHERE queue_id=$1 AND status='in_progress' AND ends_at>$2`,[queueId,now])
+      WHERE world_id=$3 AND queue_id=$1 AND status='in_progress' AND ends_at>$2`,[queueId,now, worldId])
     if (!cancelled.rowCount) throw new Error('Research deadline mismatch')
   }
   const changes = costs.map(c=>({ assetId:stock.ids.get(c.resource)!,delta:start ? -c.amount : c.amount })).filter(c=>c.delta)

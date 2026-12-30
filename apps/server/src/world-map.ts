@@ -26,7 +26,7 @@ interface Cell {
 }
 
 const authorized = `EXISTS (SELECT 1 FROM player_sessions s JOIN players p USING (world_id, player_id)
-                    JOIN accounts a USING (account_id)
+                    JOIN accounts a USING (world_id, account_id)
                     WHERE s.world_id = $1 AND s.player_id = $2 AND s.session_id = $3
                       AND a.deleted_at IS NULL AND s.revoked_at IS NULL AND s.expires_at > $4)`
 
@@ -127,13 +127,13 @@ export async function changeMap(
     const { rows: [field] } = await db.query<{ origin_city_id: string }>(
       `SELECT origin_city_id FROM fields WHERE world_id = $1 AND player_id = $2
          AND target_id = $3 AND retired_at IS NULL AND guard_style IS NULL
-         AND NOT EXISTS (SELECT 1 FROM marches WHERE expected_target_id=$3 AND status<>'completed')
-         AND NOT EXISTS (SELECT 1 FROM battles WHERE target_id=$3 AND status='active') FOR UPDATE`,
+         AND NOT EXISTS (SELECT 1 FROM marches WHERE world_id=$1 AND expected_target_id=$3 AND status<>'completed')
+         AND NOT EXISTS (SELECT 1 FROM battles WHERE world_id=$1 AND target_id=$3 AND status='active') FOR UPDATE`,
       [worldId, playerId, intent.targetId])
     if (!field) throw new Error('Stale target')
     const cityIds = await lockCities(db, worldId, playerId, [field.origin_city_id])
-    await db.query('UPDATE fields SET retired_at = $2, revision = revision + 1 WHERE target_id = $1',
-      [intent.targetId, now])
+    await db.query('UPDATE fields SET retired_at = $2, revision = revision + 1 WHERE world_id=$3 AND target_id = $1',
+      [intent.targetId, now, worldId])
     return { cityIds, targetId: intent.targetId }
   }
 

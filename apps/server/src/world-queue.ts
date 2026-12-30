@@ -1,30 +1,19 @@
-import { Queue, Worker } from 'bullmq'
 import type { Redis } from 'ioredis'
 import type { createMarchService } from './marches.ts'
+import { deadlineQueue } from './workers/queue.ts'
 
-// Redis only wakes a world. A delayed, duplicate or lost job cannot move a DB deadline.
-export function createWorldQueue(redis: Redis, service: ReturnType<typeof createMarchService>,
-  name = 'kingdom-world-clock') {
-  const connection = { ...redis.options, lazyConnect: false, enableOfflineQueue: true, maxRetriesPerRequest: null,
-    retryStrategy: (times: number) => Math.min(2000,100*times), commandTimeout: undefined }
-  const queue = new Queue<{ worldId: string }>(name,{ connection: { ...connection,maxRetriesPerRequest: 1 } })
-  const worker = new Worker<{ worldId: string }>(name,job => service.advanceWorldByClock(job.data.worldId),
-    { connection,concurrency: 4 })
-  worker.on('error',() => console.error('World clock worker unavailable'))
-  queue.on('error',() => console.error('World clock queue unavailable'))
-  worker.on('failed',() => console.error('World deadline will be retried'))
-  return {
-    queue,
-    async wake() {
-      const worlds = await service.dueWorlds()
-      for (const worldId of worlds) {
-        await queue.add('advance',{ worldId },{ jobId: worldId,removeOnComplete: true,removeOnFail: true })
-      }
-      return worlds.length
-    },
-    async close() {
-      await worker.close()
-      await queue.close()
-    },
+type Service = ReturnType<typeof createMarchService>
+type Wake = Awaited<ReturnType<Service['pendingJobs']>>[number]
+
+// Each deadline is recoverable independently. The first due wake advances the entire
+// locked timeline in chronological order, including newly due returns and refills.
+export function createWorldQueue(redis:Redis,service:Service,name='kingdom-world-clock') {
+  const jobs = deadlineQueue<Wake>(redis,name,job=>[job.kind,job.id+'-'+job.deadline],
+    job=>service.advanceWorldByClock(job.worldId,undefined,job),true)
+  async function wake(future=false) {
+    const pending = await service.pendingJobs(future)
+    await jobs.enqueue(pending)
+    return new Set(pending.filter(job=>!job.delay).map(job=>job.worldId)).size
   }
+  return { ...jobs,wake }
 }

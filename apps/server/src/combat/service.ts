@@ -1,3 +1,4 @@
+import { worldKey } from '../world-keys.ts'
 import type { GameClock } from '@kingdom/shared'
 import { enterFieldBattle, type Opening, type Reinforcement } from './entry.ts'
 import type { Pool } from 'pg'
@@ -59,7 +60,7 @@ export function createBattleService(pool: Pool, redis: Redis, clock: GameClock, 
     const kind = opening ? 'BATTLE_STARTED' : 'BATTLE_REINFORCED'
     const hash = digest([kind, expectedRevision, 'source' in input ? input.source : 'session', cityId, formationId,
       opening ? input.targetId : input.battleId, opening ? input.fieldTemplateId : input.side])
-    const key = 'kingdom:request:' + digest([worldId, playerId, requestId])
+    const key = worldKey(worldId, 'request', playerId, requestId)
     const result = await guarded(pool, redis, key, uuid(), connectRedis, async (db, acquire) => {
       // A new battle has no row yet. Serialize competing opens before selecting any existing battle rows.
       if (opening) await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', ['battle/' + worldId + '/' + input.targetId])
@@ -91,7 +92,7 @@ export function createBattleService(pool: Pool, redis: Redis, clock: GameClock, 
   }
 
   async function advanceBattleSegments({ worldId, battleId }: Key) {
-    const key = 'kingdom:battle:' + worldId + ':' + battleId
+    const key = worldKey(worldId, 'battle', battleId)
     return guarded(pool, redis, key, uuid(), connectRedis, async (db, acquire) => {
       const { tx, battles } = await lockContext(db, worldId, uuid, battleId)
       await advanceTimeline(tx, battles, clock.now(), acquire)

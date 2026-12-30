@@ -1,9 +1,9 @@
+import { ScopeError } from './scope.ts'
 import type { MarchState } from '@kingdom/shared'
 import type { PoolClient } from 'pg'
 import { activeConfig } from './balance.ts'
 import { readFormations } from './formations.ts'
 import { readFieldBoosts, emptyFieldBoosts } from './field-boosts.ts'
-import { CityActionError } from './database.ts'
 import type { March } from './garrisons.ts'
 
 type Owner = { worldId: string, playerId: string }
@@ -54,13 +54,13 @@ export async function marchAvailability(db: PoolClient, owner: Owner) {
 
 export async function fieldDetails(db: PoolClient, owner: Owner, targetId: string, now: Date) {
   const field = await fieldAt(db,owner,targetId,now)
-  if (!field) throw new CityActionError('FIELD_UNAVAILABLE')
+  if (!field) throw new ScopeError('FIELD_UNAVAILABLE')
   const { worldId,playerId } = owner
   const { template, owner_player_id: holder } = field
   const mine = holder === playerId
   const { rows: garrisons } = await db.query(`SELECT g.formation_id AS "formationId",g.origin_city_id AS "cityId",
     g.garrisoned_at AS "garrisonedAt",g.boost_active AS "boostActive",t.hero_id AS "heroId"
-    FROM field_garrisons g JOIN teams t ON t.team_id=g.formation_id WHERE g.world_id=$1 AND g.player_id=$2
+    FROM field_garrisons g JOIN teams t ON t.world_id=g.world_id AND t.team_id=g.formation_id WHERE g.world_id=$1 AND g.player_id=$2
     AND g.target_id=$3 AND g.status='active' ORDER BY g.garrisoned_at,g.garrison_id`,[worldId,playerId,targetId])
   const cities = await marchAvailability(db,owner)
   const boosts = await readFieldBoosts(db,owner)

@@ -29,9 +29,9 @@ export async function readFormations(db: PoolClient, owner: Owner) {
   const { rows: formations } = await db.query<Formation>(
     `SELECT team_id AS "formationId",city_id AS "cityId",hero_id AS "heroId",status,capacity,
        coalesce((SELECT p.current_troops_json FROM battle_participants p
-         WHERE p.formation_id=t.team_id AND p.exited_segment IS NULL AND t.status='battling'),
+         WHERE p.world_id=t.world_id AND p.formation_id=t.team_id AND p.exited_segment IS NULL AND t.status='battling'),
          (SELECT jsonb_object_agg(unit_id,healthy_count) FROM formation_units u
-         WHERE u.team_id=t.team_id AND healthy_count>0),'{}') AS troops
+         WHERE u.world_id=t.world_id AND u.team_id=t.team_id AND healthy_count>0),'{}') AS troops
        FROM teams t WHERE world_id=$1 AND player_id=$2 AND status<>'disbanded' ORDER BY city_id,team_id`,
     [owner.worldId, owner.playerId])
   return { formations, leaderlessCapacity }
@@ -111,8 +111,8 @@ export async function changeFormation(db: PoolClient, owner: Owner, origin: stri
     await db.query(`INSERT INTO teams(world_id,player_id,city_id,team_id,origin_world_id,hero_id,capacity,updated_at)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, [...args, formationId, origin, heroId, capacity, now])
   } else {
-    await db.query(`UPDATE teams SET status=$2,hero_id=$3,revision=revision+1,updated_at=$4 WHERE team_id=$1`,
-      [formationId, disband ? 'disbanded' : 'idle', disband ? null : heroId, now])
+    await db.query(`UPDATE teams SET status=$2,hero_id=$3,revision=revision+1,updated_at=$4 WHERE world_id=$5 AND team_id=$1`,
+      [formationId, disband ? 'disbanded' : 'idle', disband ? null : heroId, now, owner.worldId])
   }
   for (const { assetId, unit } of additions) {
     await db.query(`INSERT INTO assets(world_id,player_id,city_id,team_id,origin_world_id,bucket,asset_key,asset_id,created_at)

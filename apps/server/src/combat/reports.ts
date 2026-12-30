@@ -1,3 +1,4 @@
+import { worldKey } from '../world-keys.ts'
 import type { GameClock } from '@kingdom/shared'
 import type { BattleReportPayload } from '@kingdom/shared/combat'
 import type { PoolClient } from 'pg'
@@ -72,7 +73,7 @@ export function createReportInbox({ pool, redis, connectRedis }: Game, clock: Ga
 
   function markRead(request: PlayerRequest, reportId: string) {
     const { worldId, playerId, requestId, expectedRevision } = request
-    const key = 'kingdom:request:' + digest([worldId, playerId, requestId])
+    const key = worldKey(worldId, 'request', playerId, requestId)
     const hash = digest([expectedRevision, { kind: 'read-report', reportId }])
     return guarded(pool, redis, key, uuid(), connectRedis, async (db, acquire) => {
       const player = await lockSession(db, request, clock)

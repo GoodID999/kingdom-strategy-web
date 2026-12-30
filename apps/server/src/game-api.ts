@@ -1,3 +1,4 @@
+import { ScopeError, sessionOwner } from './scope.ts'
 import { createAcademy, type ScheduleResearch } from './modules/academy/actions.ts'
 import type { ResearchIntent } from './modules/academy/contract.ts'
 import { createShop, ShopError } from './modules/shop/purchase.ts'
@@ -76,14 +77,40 @@ export function registerGameApi(
   const admissions = createAdmissions(redis, clock)
   const commands = createWorldCommands(pool, redis, clock, { connectRedis, landing: policy.landing, draw })
   api.addHook('onRequest', async (_req, reply) => { reply.header('Cache-Control', 'no-store') })
+  api.addHook('preValidation', async req => {
+    const route = req.routeOptions.url
+    const body = req.body as Partial<Owner> | undefined
+    const query = req.query as Partial<Owner>
+    if (route==='/api/guests' || route==='/api/internal/cities/hibernate') {
+      if (query.worldId!==undefined || query.playerId!==undefined) throw new ScopeError('WORLD_SCOPE')
+      return
+    }
+    const claims = [body,query].filter(c => c?.worldId!==undefined || c?.playerId!==undefined)
+    if (!claims.length) return
+    const actor = await sessionOwner(pool,bearer(req),clock)
+    for (const claim of claims) {
+      if (claim?.worldId!==undefined && claim.worldId!==actor.worldId &&
+          (claim===query || typeof claim.worldId==='string' && new RegExp(id.pattern).test(claim.worldId))) {
+        throw new ScopeError('WORLD_SCOPE')
+      }
+      if (claim?.playerId!==undefined && claim.playerId!==actor.playerId &&
+          (claim===query || typeof claim.playerId==='string' && new RegExp(id.pattern).test(claim.playerId))) {
+        throw new ScopeError('PLAYER_SCOPE')
+      }
+    }
+  })
   api.setErrorHandler((error, _request, reply) => {
+    if (error instanceof ScopeError) {
+      const forbidden = ['WORLD_SCOPE','PLAYER_SCOPE','CITY_OWNERSHIP'].includes(error.message)
+      return reply.code(forbidden ? 403 : 404).send({ error:error.message })
+    }
     if (error instanceof Error && error.message==='Research busy') return reply.code(409).send({ code:'IDEMPOTENT_UNKNOWN' })
     if (error instanceof MarketError) {
-      return reply.code(error.message==='INVALID_REQUEST' ? 400 : error.message==='CITY_NOT_FOUND' ? 404 : 409)
+      return reply.code(error.message==='INVALID_REQUEST' ? 400 : ['CITY_NOT_FOUND','ORDER_NOT_FOUND'].includes(error.message) ? 404 : 409)
         .send({ code:error.message })
     }
     if (error instanceof ShopError) {
-      return reply.code(error.message==='INVALID_QUANTITY' ? 400 : 409).send({ code:error.message })
+      return reply.code(error.message==='INVALID_QUANTITY' ? 400 : error.message==='CITY_NOT_FOUND' ? 404 : 409).send({ code:error.message })
     }
     if (error instanceof CityActionError) return reply.code(409).send({ error: error.message })
     if (error instanceof StaleRevision) {
@@ -291,13 +318,9 @@ export function registerGameApi(
   async function marchRequest(req: FastifyRequest<{ Body: Order }>): Promise<PlayerRequest> {
     const sessionId = bearer(req)
     const { worldId,playerId,requestId,expectedRevision } = req.body
-    const { rows: [actor] } = await pool.query<{ worldId: string,playerId: string }>(
-      `SELECT world_id AS "worldId",player_id AS "playerId" FROM player_sessions
-        WHERE session_id=$1 AND revoked_at IS NULL AND expires_at>$2`,[sessionId,clock.now()])
-    if (!actor || worldId && actor.worldId !== worldId || playerId && actor.playerId !== playerId) {
-      throw new Error('Invalid session')
-    }
-    return { ...actor,requestId,expectedRevision,sessionId }
+    const actor = await sessionOwner(pool,sessionId,clock)
+    if (worldId && actor.worldId !== worldId || playerId && actor.playerId !== playerId) throw new ScopeError('WORLD_SCOPE')
+    return { worldId:actor.worldId,playerId:actor.playerId,requestId,expectedRevision,sessionId }
   }
   const queryScope = { type: 'object', additionalProperties: false, properties: scope }
   const fieldParams = { type: 'object', required: ['targetId'], properties: { targetId: id } }

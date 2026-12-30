@@ -4,6 +4,7 @@ import { lockContext } from '../apps/server/src/combat/battles.ts'
 import { post } from '../apps/server/src/combat/settlement.ts'
 import { releaseField } from '../apps/server/src/garrisons.ts'
 import { guarded } from '../apps/server/src/request-lock.ts'
+import { worldKey } from '../apps/server/src/world-keys.ts'
 import { expect,it } from 'vitest'
 import { deadlines } from '../apps/server/src/modules/market/deadlines.ts'
 import { census,checkLive,reconcile } from './impact-audit.ts'
@@ -105,7 +106,7 @@ it('B1 holds T1 across same-cell replacement while eight workers and eight delta
   // and the new identity is visible before any blocked transaction can resolve coordinates.
   let waiting:Promise<unknown[]>|undefined
   try {
-    await guarded(pool,redis,'kingdom:impact:'+world,uuid(),undefined,async(db,acquire)=>{
+    await guarded(pool,redis,worldKey(world,'timeline','impact'),uuid(),undefined,async(db,acquire)=>{
       const {tx}=await lockContext(db,world,uuid,undefined,a.playerId,target)
       await acquire()
       const {rows:[{pid}]}=await db.query('SELECT pg_backend_pid() pid')
@@ -186,7 +187,7 @@ it('C2 races formation stock, hero assignment, dispatch and exact receipt retrie
   const orders=await wave(16,()=>a.send(dispatch,body,rev))
   success(orders)
   const first=orders.find(r=>r.http===200)
-  expect(await b.send(recall,{marchId:first.marchId},await b.revision())).toMatchObject({http:409,error:'MARCH_NOT_OUTBOUND'})
+  expect(await b.send(recall,{marchId:first.marchId},await b.revision(),uuid(),404)).toMatchObject({http:404,error:'MARCH_NOT_OUTBOUND'})
   at(Date.parse(first.arrivesAt)-1)
   const back=await a.ok(recall,{marchId:first.marchId})
   at(back.arrivesAt)

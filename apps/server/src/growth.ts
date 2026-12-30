@@ -40,7 +40,7 @@ export async function grantItems(db: PoolClient, owner: Owner, origin: string,
 async function inventory(db: PoolClient, owner: Owner) {
   const { rows } = await db.query<Equipment>(`SELECT e.equipment_instance_id AS "equipmentInstanceId",
     e.template_id AS "templateId",e.equipped_hero_id AS "equippedHeroId",e.slot_type AS "slotType"
-    FROM hero_equipment e JOIN asset_balances a ON a.asset_id=e.equipment_instance_id
+    FROM hero_equipment e JOIN asset_balances a ON a.world_id=e.world_id AND a.player_id=e.player_id AND a.asset_id=e.equipment_instance_id
     WHERE e.world_id=$1 AND e.player_id=$2 AND a.balance=1 AND a.bucket='item' AND a.asset_key=e.template_id
     ORDER BY e.equipment_instance_id`,[owner.worldId,owner.playerId])
   return rows.map(row => {
@@ -147,8 +147,8 @@ export async function changeGrowth(db: PoolClient, owner: Owner, intent: GrowthA
     const { lines } = await prepareLines(db,owner,[{ assetId: stock.id, delta: -1 }],uuid,now)
     const source = prior?.source ?? 'learned'
     hero.skills[index] = { family,tier,source,perLevel: book.perLevel,percent: book.percent }
-    await db.query('UPDATE heroes SET skills=$2,revision=revision+1,updated_at=$3 WHERE hero_id=$1',
-      [heroId,JSON.stringify(hero.skills),now])
+    await db.query('UPDATE heroes SET skills=$2,revision=revision+1,updated_at=$3 WHERE world_id=$4 AND hero_id=$1',
+      [heroId,JSON.stringify(hero.skills),now, owner.worldId])
     return { ...evidence,lines,index,family,tier,source,itemId,reasonCode: 'HERO_SKILL_LEARNED' }
   }
 
@@ -167,21 +167,21 @@ export async function changeGrowth(db: PoolClient, owner: Owner, intent: GrowthA
   const after = effective(hero,next)
   if (team) {
     const { rows } = await db.query<{ unit_id: string,healthy_count: string }>(
-      'SELECT unit_id,healthy_count FROM formation_units WHERE team_id=$1',[team.team_id])
+      'SELECT unit_id,healthy_count FROM formation_units WHERE world_id=$2 AND team_id=$1',[team.team_id, owner.worldId])
     const load = rows.reduce((sum,u) => sum + activeConfig.unit(u.unit_id).populationCost * Number(u.healthy_count),0)
     if (load > after.capacity) throw new CityActionError('FORMATION_CAPACITY_EXCEEDED')
-    await db.query('UPDATE teams SET capacity=$2,revision=revision+1,updated_at=$3 WHERE team_id=$1',
-      [team.team_id,after.capacity,now])
+    await db.query('UPDATE teams SET capacity=$2,revision=revision+1,updated_at=$3 WHERE world_id=$4 AND team_id=$1',
+      [team.team_id,after.capacity,now, owner.worldId])
   }
-  if (prior) await db.query('UPDATE hero_equipment SET equipped_hero_id=NULL WHERE equipment_instance_id=$1',
-    [prior.equipmentInstanceId])
+  if (prior) await db.query('UPDATE hero_equipment SET equipped_hero_id=NULL WHERE world_id=$2 AND equipment_instance_id=$1',
+    [prior.equipmentInstanceId, owner.worldId])
   if (intent.kind === 'equip') {
     const updated = await db.query(`UPDATE hero_equipment SET equipped_hero_id=$4
       WHERE world_id=$1 AND player_id=$2 AND equipment_instance_id=$3 AND equipped_hero_id IS NULL`,
     [...params,intent.equipmentInstanceId,heroId])
     if (!updated.rowCount) throw new CityActionError('EQUIPMENT_ALREADY_EQUIPPED')
   }
-  await db.query('UPDATE heroes SET revision=revision+1,updated_at=$2 WHERE hero_id=$1',[heroId,now])
+  await db.query('UPDATE heroes SET revision=revision+1,updated_at=$2 WHERE world_id=$3 AND hero_id=$1',[heroId,now, owner.worldId])
   return { ...evidence,slotType,removed: prior?.equipmentInstanceId,
     equipped: intent.kind === 'equip' ? intent.equipmentInstanceId : undefined,
     capacity: after.capacity, reasonCode: intent.kind === 'equip' ? 'HERO_EQUIPPED' : 'HERO_UNEQUIPPED' }

@@ -13,7 +13,7 @@ function post(reasonCode: string, ...lines: [string, number][]) {
 }
 
 it('applies each version once, rejects changed history and stores logical UTC timestamps', async () => {
-  expect(applied).toEqual(['0001_worlds_and_players.sql', '0002_economy.sql', '0003_world_map.sql', '0004_city_buildings.sql', '0005_building_jobs.sql', '0006_city_training.sql', '0007_heroes_and_formations.sql', '0008_shelter_and_quests.sql', '0009_combat_and_reports.sql', '0010_marches_and_fields.sql', '0011_tutorial_quests_and_hero_growth.sql', '0012_shop_system.sql', '0013_city_market_system.sql', '0014_academy_tech_system.sql', '0015_phase5_balance.sql'])
+  expect(applied).toEqual(['0001_worlds_and_players.sql', '0002_economy.sql', '0003_world_map.sql', '0004_city_buildings.sql', '0005_building_jobs.sql', '0006_city_training.sql', '0007_heroes_and_formations.sql', '0008_shelter_and_quests.sql', '0009_combat_and_reports.sql', '0010_marches_and_fields.sql', '0011_tutorial_quests_and_hero_growth.sql', '0012_shop_system.sql', '0013_city_market_system.sql', '0014_academy_tech_system.sql', '0015_phase5_balance.sql', '0016_world_recovery.sql'])
   expect(await Promise.all([migrate(pool, clock), migrate(pool, clock)])).toEqual([[], []])
   const {rows:tables}=await pool.query("SELECT tablename FROM pg_tables WHERE schemaname=current_schema() AND tablename NOT IN ('schema_migrations','shop_catalog_items')")
   expect(tables).toHaveLength(42)

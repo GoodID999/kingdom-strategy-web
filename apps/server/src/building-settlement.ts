@@ -16,7 +16,7 @@ type Player = Omit<Awaited<ReturnType<typeof lockSession>>, 'expires_at'>
 async function finish(db: PoolClient, owner: Owner, origin: string, job: BuildingJob) {
   const { jobId, buildingId, cityId, targetLevel, finishesAt, slotId, buildingType, assetId } = job
   const closed = await db.query(`UPDATE city_jobs SET completed_at=ends_at, updated_at=ends_at, revision=revision+1
-    WHERE job_id=$1 AND completed_at IS NULL AND cancelled_at IS NULL`, [jobId])
+    WHERE world_id=$2 AND job_id=$1 AND completed_at IS NULL AND cancelled_at IS NULL`, [jobId, owner.worldId])
   if (closed.rowCount !== 1) throw new Error('Job already closed')
   if (targetLevel === 1) {
     await db.query(`INSERT INTO city_buildings (building_id,world_id,origin_world_id,player_id,city_id,
@@ -24,12 +24,12 @@ async function finish(db: PoolClient, owner: Owner, origin: string, job: Buildin
     [buildingId, owner.worldId, origin, owner.playerId, cityId, slotId, buildingType, assetId, finishesAt])
   } else {
     const changed = await db.query(`UPDATE city_buildings SET completed_level=$1, revision=revision+1, updated_at=$2
-       WHERE building_id=$3 AND city_id=$4 AND slot_id=$5 AND building_type=$6 AND completed_level=$1-1`,
-    [targetLevel, finishesAt, buildingId, cityId, slotId, buildingType])
+       WHERE world_id=$7 AND building_id=$3 AND city_id=$4 AND slot_id=$5 AND building_type=$6 AND completed_level=$1-1`,
+    [targetLevel, finishesAt, buildingId, cityId, slotId, buildingType, owner.worldId])
     if (changed.rowCount !== 1) throw new Error('Unexpected building level')
   }
   const economy = await refreshFieldProduction(db, owner, cityId, new Date(finishesAt))
-  await db.query('UPDATE cities SET population_capacity=$2 WHERE city_id=$1', [cityId, economy.populationCap])
+  await db.query('UPDATE cities SET population_capacity=$2 WHERE world_id=$3 AND city_id=$1', [cityId, economy.populationCap, owner.worldId])
 }
 
 // Player lock first. Lock the entire affected city set once, before any per-deadline work.

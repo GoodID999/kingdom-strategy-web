@@ -132,6 +132,6 @@ export async function changeBuilding(db: PoolClient, owner: Owner, origin: strin
       VALUES ($1,$2,$3,$4,$5,'construction',$6,$7,$8,$9,$9,$10,$9)`,
     [owner.worldId, owner.playerId, targetCity, origin, jobId, buildingId, configVersion, terms, now, finishesAt])
   }
-  await db.query('UPDATE cities SET population=population+$2 WHERE city_id=$1', [cityId, cancel ? -job.populationCost : job.populationCost])
+  await db.query('UPDATE cities SET population=population+$2 WHERE world_id=$3 AND city_id=$1', [cityId, cancel ? -job.populationCost : job.populationCost, owner.worldId])
   return { job, lines, debtPayments, reasonCode: cancel ? 'BUILDING_QUEUE_CANCEL_REFUND' : 'BUILDING_QUEUE_COST' }
 }

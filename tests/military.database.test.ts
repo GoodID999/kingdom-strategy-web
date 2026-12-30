@@ -182,7 +182,7 @@ it('refuses invalid quantities, forged prices, cross-owner, stale, dormant and u
   const other = await start(f.worldId)
   for (const [route, body] of [['training/enqueue', { unitId: 'infantry' }], ['plaza/purchase-manpower', {}]] as const) {
     expect((await other.send(f.path + route, 1, { ...body, quantity: 1 })).status).toBe(403)
-    expect((await f.send(f.path + route, 1, { ...body, quantity: 1, playerId: other.playerId })).status).toBe(401)
+    expect((await f.send(f.path + route, 1, { ...body, quantity: 1, playerId: other.playerId })).status).toBe(403)
   }
   await pool.query("UPDATE cities SET city_map_status='dormant',cell_id=NULL WHERE city_id=$1", [f.cityId])
   expect((await f.train(1, 1)).error).toBe('CITY_HIBERNATED')

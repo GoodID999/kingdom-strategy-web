@@ -117,8 +117,8 @@ export async function isolatedWorld<T>(built:boolean, work:(world:{
     await admin.query('CREATE DATABASE '+database+' TEMPLATE template0')
     created = true
     const migrations = await migrate(pool,{now})
-    assert.equal(migrations.length,15)
-    assert.equal(migrations.at(-1),'0015_phase5_balance.sql')
+    assert.equal(migrations.length,16)
+    assert.equal(migrations.at(-1),'0016_world_recovery.sql')
     const {rows:[storage]} = await pool.query(`SELECT current_setting('server_version') AS postgres, count(*)::int tables
       FROM pg_tables WHERE schemaname=current_schema() AND tablename NOT IN ('schema_migrations','shop_catalog_items')`)
     assert.equal((await pool.query('SELECT 1 FROM shop_catalog_items')).rowCount,21)

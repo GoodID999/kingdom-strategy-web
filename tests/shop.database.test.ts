@@ -1,3 +1,4 @@
+import { worldKey } from '../apps/server/src/world-keys.ts'
 import { createGameClient } from '../apps/client/src/api/game-client.ts'
 import { createApp } from '../apps/server/src/app.ts'
 import { openConnections } from '../apps/server/src/connections.ts'
@@ -100,7 +101,7 @@ it('activates main city expansion, guards cross-SKU overflow and exposes both qu
 it('serializes identical retries with an occupied Redis lease and rejects key reuse',async () => {
   const f = await open()
   const key = uuid(), order = f.order('refresh')
-  const lease = 'kingdom:shop:'+digest([f.worldId,f.playerId])
+  const lease = worldKey(f.worldId, 'shop', f.playerId)
   const token = uuid()
   expect(await redis.set(lease,token,'PX',30000,'NX')).toBe('OK')
   try {
@@ -252,7 +253,7 @@ it('scopes permanent slots to the owned city, refusing a forged recipient and a 
   const second=await f.buy(order)
   expect([first.status,second.status]).toEqual([200,200])
   expect((await f.buy(order)).code).toBe('PURCHASE_LIMIT_REACHED')
-  expect((await f.buy({...order,expectedCycleKey:'permanent:'+(await start()).cityId})).status).toBe(409)
+  expect((await f.buy({...order,expectedCycleKey:'permanent:'+(await start()).cityId})).status).toBe(404)
   expect((await f.catalog()).wallets.gem).toBe(2000)
   expect((await f.delta(second.revision)).snapshot.cities.map((city:{marchSlots:number})=>city.marchSlots)).toEqual([3,5])
 })
@@ -289,7 +290,7 @@ it('breaks an optional shield only on a committed attack, keeping the cooldown e
     expect((await buy()).json().code).toBe('PURCHASE_LIMIT_REACHED')
     const dispatch={formationId,cityId:a.cityId,targetId,missionType:'attack'}
     const rev=(await command(a,formationId)).expectedRevision
-    expect((await a.send('marches/dispatch',rev,{...dispatch,targetId:uuid()})).status).toBe(409)
+    expect((await a.send('marches/dispatch',rev,{...dispatch,targetId:uuid()})).status).toBe(404)
     expect(await active()).toBe(1)
     expect((await a.send('marches/dispatch',rev,dispatch)).status).toBe(200)
     expect(await active()).toBe(0)

@@ -38,11 +38,11 @@ export async function turnaround(tx: Transaction, m: March, at: Date, reason: st
   const arrivesAt = new Date(+at + Math.max(1,elapsed))
   const changed = await tx.db.query(`UPDATE marches SET status='returning',departed_at=$2,arrives_at=$3,
     origin_x=$5,origin_y=$6,target_x=origin_x,target_y=origin_y,turnaround_reason=$4,revision=revision+1
-    WHERE march_id=$1 AND status IN ('marching_outbound','garrisoned','battling')`,
-  [marchId,at,arrivesAt,reason,position(m.origin_x,m.target_x),position(m.origin_y,m.target_y)])
+    WHERE world_id=$7 AND march_id=$1 AND status IN ('marching_outbound','garrisoned','battling')`,
+  [marchId,at,arrivesAt,reason,position(m.origin_x,m.target_x),position(m.origin_y,m.target_y), tx.worldId])
   if (!changed.rowCount) throw new Error('DUPLICATE_RETURN')
-  await tx.db.query("UPDATE teams SET status='returning',revision=revision+1,updated_at=$2 WHERE team_id=$1 AND status<>'returning'",
-    [formationId,at])
+  await tx.db.query("UPDATE teams SET status='returning',revision=revision+1,updated_at=$2 WHERE world_id=$3 AND team_id=$1 AND status<>'returning'",
+    [formationId,at, tx.worldId])
   await refreshFoodConsumption(tx.db,{ worldId: tx.worldId,playerId: m.player_id },cityId)
   return { ...reference(m), turnaroundReason: reason, departedAt: at.toISOString(), arrivesAt: arrivesAt.toISOString() }
 }
@@ -61,7 +61,7 @@ export async function station(tx: Transaction, m: March, at: Date) {
   const { player_id: playerId, expected_target_id: targetId } = m
   const owner = { worldId,playerId }
   const { rows: [existing] } = await db.query<{ beneficiary_city_id: string, boost_active: boolean }>(
-    "SELECT beneficiary_city_id,boost_active FROM field_garrisons WHERE target_id=$1 AND status='active' LIMIT 1",[targetId])
+    "SELECT beneficiary_city_id,boost_active FROM field_garrisons WHERE world_id=$2 AND target_id=$1 AND status='active' LIMIT 1",[targetId, tx.worldId])
   const beneficiaryCityId = existing?.beneficiary_city_id ?? m.beneficiary_city_id
   await checkCity(tx,playerId,beneficiaryCityId)
   const boosts = (await readFieldBoosts(db,owner,beneficiaryCityId)).get(beneficiaryCityId) ?? emptyFieldBoosts()
@@ -69,14 +69,14 @@ export async function station(tx: Transaction, m: March, at: Date) {
   const cityIds = [...new Set([m.city_id,beneficiaryCityId])].sort()
   await settleSupply(tx,at,new Map(cityIds.map(id => [id,playerId])),'field')
   await db.query(`UPDATE fields SET owner_player_id=$2,beneficiary_city_id=$3,revision=revision+1
-    WHERE target_id=$1 AND retired_at IS NULL`, [targetId,playerId,beneficiaryCityId])
+    WHERE world_id=$4 AND target_id=$1 AND retired_at IS NULL`, [targetId,playerId,beneficiaryCityId, tx.worldId])
   await db.query(`INSERT INTO field_garrisons(garrison_id,origin_world_id,world_id,target_id,player_id,
     origin_city_id,beneficiary_city_id,formation_id,status,boost_active,garrisoned_at)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,'active',$9,$10)`,
   [tx.uuid(),m.origin_world_id,worldId,targetId,playerId,m.city_id,beneficiaryCityId,m.formation_id,boostActive,at])
-  await db.query("UPDATE marches SET status='garrisoned',beneficiary_city_id=$2,revision=revision+1 WHERE march_id=$1",
-    [m.march_id,beneficiaryCityId])
-  await db.query("UPDATE teams SET status='garrisoned',revision=revision+1,updated_at=$2 WHERE team_id=$1",[m.formation_id,at])
+  await db.query("UPDATE marches SET status='garrisoned',beneficiary_city_id=$2,revision=revision+1 WHERE world_id=$3 AND march_id=$1",
+    [m.march_id,beneficiaryCityId, tx.worldId])
+  await db.query("UPDATE teams SET status='garrisoned',revision=revision+1,updated_at=$2 WHERE world_id=$3 AND team_id=$1",[m.formation_id,at, tx.worldId])
   await refreshFoodConsumption(db,owner,m.city_id)
   if (!existing && boostActive) await refreshFieldProduction(db,owner,beneficiaryCityId,at)
   await post(tx,playerId,cityIds,at,!existing && boostActive ? 'RESOURCE_GARRISON_ACTIVE' : 'FIELD_GARRISONED',
@@ -85,10 +85,10 @@ export async function station(tx: Transaction, m: March, at: Date) {
 
 async function changeBoost(tx: Transaction, targetId: string, beneficiary: string, enabled: boolean) {
   await tx.db.query(`UPDATE field_garrisons SET beneficiary_city_id=$2,boost_active=$3
-    WHERE target_id=$1 AND status='active'`, [targetId,beneficiary,enabled])
-  await tx.db.query(`UPDATE fields SET beneficiary_city_id=$2,revision=revision+1 WHERE target_id=$1`,[targetId,beneficiary])
+    WHERE world_id=$4 AND target_id=$1 AND status='active'`, [targetId,beneficiary,enabled, tx.worldId])
+  await tx.db.query(`UPDATE fields SET beneficiary_city_id=$2,revision=revision+1 WHERE world_id=$3 AND target_id=$1`,[targetId,beneficiary, tx.worldId])
   await tx.db.query(`UPDATE marches SET beneficiary_city_id=$2,revision=revision+1
-    WHERE expected_target_id=$1 AND status='garrisoned'`, [targetId,beneficiary])
+    WHERE world_id=$3 AND expected_target_id=$1 AND status='garrisoned'`, [targetId,beneficiary, tx.worldId])
 }
 
 export async function changeBeneficiary(tx: Transaction, playerId: string, targetId: string, next: string,
@@ -122,8 +122,8 @@ export async function changeBeneficiary(tx: Transaction, playerId: string, targe
 export async function releaseField(tx: Transaction, playerId: string, targetId: string, at: Date, formationId?: string) {
   const { db, worldId } = tx
   const { rows } = await db.query<March & { boost_active: boolean }>(`SELECT m.*,g.boost_active FROM marches m
-    JOIN field_garrisons g ON g.target_id=m.expected_target_id AND g.formation_id=m.formation_id
-    JOIN fields f ON f.target_id=g.target_id
+    JOIN field_garrisons g ON g.world_id=m.world_id AND g.target_id=m.expected_target_id AND g.formation_id=m.formation_id
+    JOIN fields f ON f.world_id=g.world_id AND f.target_id=g.target_id
     WHERE m.world_id=$1 AND m.player_id=$2 AND m.expected_target_id=$3 AND m.status='garrisoned'
       AND g.status='active' AND f.owner_player_id=$2 AND f.retired_at IS NULL ORDER BY march_id`,[worldId,playerId,targetId])
   const leaving = rows.filter(m => !formationId || m.formation_id === formationId)
@@ -137,11 +137,11 @@ export async function releaseField(tx: Transaction, playerId: string, targetId: 
   const returns = []
   for (const m of leaving) {
     await db.query(`UPDATE field_garrisons SET status='withdrawing',boost_active=false
-      WHERE formation_id=$1 AND status='active'`,[m.formation_id])
+      WHERE world_id=$2 AND formation_id=$1 AND status='active'`,[m.formation_id, tx.worldId])
     returns.push(await turnaround(tx,m,at,reason))
   }
   const refillId = lastGarrison ? await recycleField(db,worldId,targetId,at,tx.uuid) : undefined
-  if (!lastGarrison) await db.query('UPDATE fields SET revision=revision+1 WHERE target_id=$1',[targetId])
+  if (!lastGarrison) await db.query('UPDATE fields SET revision=revision+1 WHERE world_id=$2 AND target_id=$1',[targetId, tx.worldId])
   if (lastGarrison && wasBoostActive && beneficiaryCityId) {
     await refreshFieldProduction(db,{ worldId,playerId },beneficiaryCityId,at)
   }

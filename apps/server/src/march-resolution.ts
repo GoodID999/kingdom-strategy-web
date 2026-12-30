@@ -10,11 +10,11 @@ export async function collect(tx: Transaction, m: March, at: Date, eliminated = 
   const { worldId,db } = tx
   const playerId = m.player_id
   if (!eliminated) await settleSupply(tx,at,new Map([[cityId,playerId]]))
-  await db.query("UPDATE marches SET status='completed',revision=revision+1 WHERE march_id=$1",[marchId])
+  await db.query("UPDATE marches SET status='completed',revision=revision+1 WHERE world_id=$2 AND march_id=$1",[marchId, worldId])
   await db.query(`UPDATE field_garrisons SET status='released',released_at=$2
-    WHERE formation_id=$1 AND status='withdrawing'`, [formationId,at])
+    WHERE world_id=$3 AND formation_id=$1 AND status='withdrawing'`, [formationId,at, worldId])
   const result = await db.query(`UPDATE teams SET status=$2,hero_id=CASE WHEN $2='disbanded' THEN NULL ELSE hero_id END,revision=revision+1,updated_at=$3
-    WHERE team_id=$1 AND status='returning'`,[formationId,eliminated ? 'disbanded' : 'idle',at])
+    WHERE world_id=$4 AND team_id=$1 AND status='returning'`,[formationId,eliminated ? 'disbanded' : 'idle',at, worldId])
   if (!result.rowCount) throw new Error('RETURN_MISMATCH')
   await refreshFoodConsumption(db,{ worldId,playerId },cityId)
   await post(tx,playerId,[cityId],at,'MARCH_COMPLETED',{ ...reference(m), eliminated })
@@ -55,7 +55,7 @@ export async function handleBattleResolution(tx: Transaction, state: BattleSessi
   }
   if (!winner) return
   const { rows: [field] } = await tx.db.query<{ template_id: string, kind: string, expires_at: Date }>(
-    'SELECT template_id,kind,expires_at FROM fields WHERE target_id=$1',[targetId])
+    'SELECT template_id,kind,expires_at FROM fields WHERE world_id=$2 AND target_id=$1',[targetId, tx.worldId])
   if (!field) throw new Error('BATTLE_FIELD_MISSING')
   const winners = live.filter(m => state.teams.find(t => t.teamId === m.formation_id)!.side === winner)
   const victor = winners[0]

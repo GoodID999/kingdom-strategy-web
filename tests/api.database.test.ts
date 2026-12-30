@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { worldKey } from '../apps/server/src/world-keys.ts'
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import { createAdmissions } from '../apps/server/src/admissions.ts'
 import { createApp } from '../apps/server/src/app.ts'
@@ -17,7 +17,7 @@ const app = createApp(clock, openConnections(process.env, testDatabase), undefin
 let base: string
 
 beforeAll(async () => {
-  expect(applied.at(-1)).toBe('0015_phase5_balance.sql')
+  expect(applied.at(-1)).toBe('0016_world_recovery.sql')
   base = await app.listen({ host: ip, port: 0 })
 })
 afterAll(async () => { await app.close() })
@@ -66,8 +66,7 @@ async function login({ worldId, playerId }: Pick<PlayerRequest, 'worldId' | 'pla
 it('connects without a health warmup and preserves another Redis lease without recording any effects', async () => {
   const f = await fixture()
   const back = { ...f.request(), region: 'A' }
-  const key = 'kingdom:request:' + createHash('sha256')
-    .update(JSON.stringify([f.worldId, f.playerId, back.requestId])).digest('hex')
+  const key = worldKey(f.worldId, 'request', f.playerId, back.requestId)
   const token = uuid()
   await cell(f.worldId, 1)
   expect(await redis.set(key, token, 'PX', 30_000, 'NX')).toBe('OK')
@@ -97,8 +96,8 @@ it('serves real HTTP health, world, session and clipped AOI with current server 
   expect(await post('world/aoi', { ...f.request(), ...area })).toMatchObject({
     chunks: { '0,0': [{ cell_id: f.cell, city_id: f.first }] },
   })
-  await post('world/aoi', { ...f.request(), ...area, worldId: other.worldId }, 401)
-  await post('world', { ...request, playerId: other.playerId }, 401)
+  await post('world/aoi', { ...f.request(), ...area, worldId: other.worldId }, 403)
+  await post('world', { ...request, playerId: other.playerId }, 403)
   await post('session/check', f.request(1), 409)
   await revoke(f.sessionId)
   for (const route of ['world', 'session/check']) await post(route, request, 401)

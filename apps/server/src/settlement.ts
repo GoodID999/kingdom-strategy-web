@@ -1,3 +1,4 @@
+import { worldKey } from './world-keys.ts'
 import { subscribeQuests } from './quest-events.ts'
 import { createHash } from 'node:crypto'
 import type { GameClock } from '@kingdom/shared'
@@ -100,7 +101,7 @@ export async function prepareLines(
   }>(
     `SELECT asset_id, balance, revision, city_id,
             CASE WHEN bucket='resource' AND asset_key='food' THEN
-              (SELECT food_debt FROM cities c WHERE c.city_id=a.city_id) END AS debt
+              (SELECT food_debt FROM cities c WHERE c.world_id=a.world_id AND c.city_id=a.city_id) END AS debt
        FROM asset_balances a WHERE ` + scope, params,
   )
   const current = new Map(balances.rows.map(asset => [asset.asset_id, asset]))
@@ -113,7 +114,7 @@ export async function prepareLines(
     const debt = BigInt(asset.debt ?? 0)
     if (delta > 0 && debt > 0n) {
       const paid = debt < BigInt(delta) ? debt : BigInt(delta)
-      await client.query('UPDATE cities SET food_debt=food_debt-$2 WHERE city_id=$1', [asset.city_id, paid])
+      await client.query('UPDATE cities SET food_debt=food_debt-$2 WHERE world_id=$3 AND city_id=$1', [asset.city_id, paid, worldId])
       debtPayments.push({ assetId: change.assetId, paid: String(paid) })
       delta -= Number(paid)
     }
@@ -134,7 +135,7 @@ export async function prepareLines(
   if (reset.length) {
     await client.query(
       `UPDATE resource_production SET carry = 0, settled_through = $2, updated_at = $2, revision = revision + 1
-        WHERE asset_id = ANY($1::uuid[])`, [reset, now])
+        WHERE world_id=$3 AND asset_id = ANY($1::uuid[])`, [reset, now, worldId])
   }
   return { cityIds, lines, debtPayments }
 }
@@ -193,7 +194,7 @@ export function createSettlementService(pool: Pool, redis: Redis, clock: GameClo
       ? { kind: action.kind, reasonCode: action.reasonCode, changes: normalize(action.changes, false) }
       : { kind: action.kind, questId: action.questId }
     const payloadHash = digest([expectedRevision, intent])
-    const lockKey = 'kingdom:request:' + digest([worldId, playerId, requestId])
+    const lockKey = worldKey(worldId, 'request', playerId, requestId)
     const token = uuid()
     let acquired = false
     try {

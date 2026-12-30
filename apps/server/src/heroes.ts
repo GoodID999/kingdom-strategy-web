@@ -113,8 +113,8 @@ export async function changeHeroes(db: PoolClient, owner: Owner, player: Player,
   }
   const { slotIndex } = intent
   const { rows: [row] } = await db.query<{ candidate_id: string, terms: Terms, hero_id: string | null }>(
-    'SELECT candidate_id,terms,hero_id FROM hero_candidates WHERE snapshot_id=$1 AND slot_index=$2 FOR UPDATE',
-    [snapshotId, slotIndex])
+    'SELECT candidate_id,terms,hero_id FROM hero_candidates WHERE world_id=$3 AND snapshot_id=$1 AND slot_index=$2 FOR UPDATE',
+    [snapshotId, slotIndex, owner.worldId])
   if (!row || row.hero_id) throw new CityActionError('CANDIDATE_UNAVAILABLE')
   const c = row.terms
   const { rows: [wallet] } = await db.query<{ id: string, balance: string }>(
@@ -128,7 +128,7 @@ export async function changeHeroes(db: PoolClient, owner: Owner, player: Player,
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
   [owner.worldId,owner.playerId,player.origin_world_id,heroId,now,c.template,c.name,c.role,
     config.rules.heroes.maxLevel,c.attack,c.defense,c.administration,c.command,c.capacity,JSON.stringify(c.skills)])
-  await db.query('UPDATE hero_candidates SET hero_id=$1 WHERE candidate_id=$2', [heroId, row.candidate_id])
+  await db.query('UPDATE hero_candidates SET hero_id=$1 WHERE world_id=$3 AND candidate_id=$2', [heroId, row.candidate_id, owner.worldId])
   return { snapshotId, slotIndex, candidateId: row.candidate_id, heroId, terms: c, gold: c.gold, lines,
     reasonCode: 'HERO_RECRUITED' }
 }
@@ -154,7 +154,7 @@ export async function readCommand(db: PoolClient, owner: Owner, timezone: string
   if (snapshot) {
     const { rows } = await db.query<{ candidateId: string, terms: Terms, hired: boolean }>(
       `SELECT candidate_id AS "candidateId",terms,hero_id IS NOT NULL AS hired
-       FROM hero_candidates WHERE snapshot_id=$1 ORDER BY slot_index`, [snapshot.snapshotId])
+       FROM hero_candidates WHERE world_id=$2 AND snapshot_id=$1 ORDER BY slot_index`, [snapshot.snapshotId, owner.worldId])
     state.roster = { ...snapshot, nextReset: resetSchedule(now, timezone).nextDailyReset,
       slots: rows.map(({ candidateId, terms, hired }) => hired ? null : {
         ...terms, candidateId, level: initial.level, xp: initial.xp, nextLevelXp: nextLevelXp(initial.level),

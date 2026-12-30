@@ -1,3 +1,4 @@
+import { worldKey } from '../../world-keys.ts'
 import { researchTransaction } from '../../request-lock.ts'
 import type { GameClock } from '@kingdom/shared'
 import { resources } from '@kingdom/shared/config'
@@ -34,8 +35,8 @@ async function deliver(db: PoolClient, owner: Viewer, origin: string, now: Date,
     const { itemId,quantity } = grant
     if (resources.some(key => key===itemId)) {
       const { rows:[asset] } = await db.query<{ id:string }>(
-        "SELECT asset_id AS id FROM assets WHERE city_id=$1 AND bucket='resource' AND asset_key=$2",
-        [city.city_id,itemId])
+        "SELECT asset_id AS id FROM assets WHERE world_id=$3 AND city_id=$1 AND bucket='resource' AND asset_key=$2",
+        [city.city_id,itemId, owner.worldId])
       changes.push({ assetId:asset!.id,delta:quantity })
       continue
     }
@@ -61,8 +62,8 @@ async function deliver(db: PoolClient, owner: Viewer, origin: string, now: Date,
     }
     items.push(grant)
   }
-  if (expanded) await db.query('UPDATE cities SET construction_until=$2,march_bonus=$3 WHERE city_id=$1',
-    [city.city_id,city.construction_until,city.march_bonus])
+  if (expanded) await db.query('UPDATE cities SET construction_until=$2,march_bonus=$3 WHERE world_id=$4 AND city_id=$1',
+    [city.city_id,city.construction_until,city.march_bonus, owner.worldId])
   changes.push(...await grantItems(db,owner,origin,items,now,uuid))
   return { city,expanded,changes }
 }
@@ -83,6 +84,8 @@ export function createShop(game: Game, clock: GameClock) {
     const actor = await viewer(sessionId)
     return inTransaction(pool,async db => {
       const player = await lockSession(db,actor,clock)
+      if (cityId && !(await db.query('SELECT 1 FROM cities WHERE world_id=$1 AND player_id=$2 AND city_id=$3',
+        [actor.worldId,actor.playerId,cityId])).rowCount) throw new ShopError('CITY_NOT_FOUND')
       return { revision:player.revision, body:await catalog(db,actor,player.world_timezone,clock,cityId) }
     })
   }
@@ -91,7 +94,7 @@ export function createShop(game: Game, clock: GameClock) {
     const { worldId,playerId } = actor
     const { skuId,quantity,expectedUnitPrice,expectedCurrency,expectedCycleKey } = intent
     const hash = digest([skuId,quantity,expectedUnitPrice,expectedCurrency,expectedCycleKey])
-    const lease = 'kingdom:shop:'+digest([worldId,playerId])
+    const lease = worldKey(worldId, 'shop', playerId)
     const token = uuid()
     const previous = queue.get(lease)
     let release!: () => void
@@ -111,6 +114,9 @@ export function createShop(game: Game, clock: GameClock) {
         const context = await playerTimeline(db,actor,uuid,now)
         const player = await lockSession(db,actor,clock)
         const origin = player.origin_world_id
+        const target = skuId==='march' ? /^permanent:([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/.exec(expectedCycleKey)?.[1] : undefined
+        if (target && !(await db.query('SELECT 1 FROM cities WHERE world_id=$1 AND player_id=$2 AND city_id=$3',
+          [worldId,playerId,target])).rowCount) throw new ShopError('CITY_NOT_FOUND')
         const scope = [worldId,playerId,key]
         const inserted = await db.query(`INSERT INTO shop_purchase_idempotency
           (world_id,player_id,idempotency_key,origin_world_id,request_hash,status,created_at)
@@ -123,7 +129,6 @@ export function createShop(game: Game, clock: GameClock) {
           if (prior.status!=='completed') throw new ShopError('IDEMPOTENT_UNKNOWN')
           return { revision:player.revision,body:prior.response_jsonb }
         }
-        const target = skuId==='march' ? /^permanent:([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/.exec(expectedCycleKey)?.[1] : undefined
         const [item] = await offers(db,actor,player.world_timezone,now,skuId,target)
         if (!item || item.cycleKey!==expectedCycleKey) throw new ShopError('RESET_CYCLE_EXPIRED')
         if (item.currency!==expectedCurrency || item.unitPrice!==expectedUnitPrice) throw new ShopError('CATALOG_PRICE_CHANGED')

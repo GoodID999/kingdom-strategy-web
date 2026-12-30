@@ -1,3 +1,4 @@
+import { worldKey } from '../../world-keys.ts'
 import { labels } from './i18n/zh-TW.ts'
 import type { GameClock } from '@kingdom/shared'
 import type { openConnections } from '../../connections.ts'
@@ -80,7 +81,7 @@ async function buy(tx:Tx, self:Party, parties:Map<string,Party>, order:LockedOrd
   const receiptId = await post(tx,self,'MARKET_PURCHASE',caravanId,payer.gold,-cost.totalPay,detail,hash)
   await post(tx,parties.get(sellerId)!,'MARKET_SALE',caravanId,funds.get(sellerId)!.gold,cost.sellerNet,detail)
   await db.query(`UPDATE market_orders SET remaining_qty=$2,updated_at=$3,
-    status=CASE WHEN $2::bigint=0 THEN 'sold_out' ELSE 'active' END WHERE order_id=$1`,[orderId,remainingQty,now])
+    status=CASE WHEN $2::bigint=0 THEN 'sold_out' ELSE 'active' END WHERE world_id=$4 AND order_id=$1`,[orderId,remainingQty,now, worldId])
   await db.query(`INSERT INTO market_caravans(caravan_id,world_id,origin_world_id,city_id,order_id,buyer_player_id,
     seller_player_id,resource_type,quantity,origin_label,dest_label,departed_at,arrives_at,status)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'in_transit')`,
@@ -105,6 +106,8 @@ export function createMarket(game:Game, clock:GameClock, schedule?:Schedule) {
   }
   async function read(sessionId:string, query:Query, plaza=false) {
     const actor = await viewer(sessionId)
+    if (query.cityId && !(await pool.query('SELECT 1 FROM npc_cities WHERE world_id=$1 AND city_id=$2',
+      [actor.worldId,query.cityId])).rowCount) throw new MarketError('CITY_NOT_FOUND')
     await due.expire(actor.worldId)
     return researchTransaction(pool,redis,connectRedis,async db=>{
       const tx = { db,clock,uuid,now:clock.now() }
@@ -118,12 +121,13 @@ export function createMarket(game:Game, clock:GameClock, schedule?:Schedule) {
     const { worldId,playerId } = actor
     const scope = [worldId,playerId,key]
     const hash = digest(Object.entries(input).sort(([a],[b])=>a.localeCompare(b)))
-    const result = await guarded<Outcome & {revision:number}>(pool,redis,'kingdom:market:'+digest(scope),uuid(),connectRedis,
+    const result = await guarded<Outcome & {revision:number}>(pool,redis,worldKey(worldId, 'market', playerId, key),uuid(),connectRedis,
       async (db,acquire)=>{
         const tx = { db,clock,uuid,now:clock.now() }
         const order = input.action==='list' ? undefined : (await db.query<LockedOrder>(`SELECT * FROM market_orders
           WHERE world_id=$1 AND order_id=$2 AND ($3::uuid IS NULL OR seller_player_id=$3) FOR UPDATE`,
         [worldId,input.orderId,input.action==='cancel' ? playerId : null])).rows[0]
+        if (input.action!=='list' && !order) throw new MarketError('ORDER_NOT_FOUND')
         const { self,parties } = await lockPlayers(tx,actor,order?.seller_player_id)
         const { player } = self
         const where = 'world_id=$1 AND player_id=$2 AND idempotency_key=$3'
@@ -134,7 +138,7 @@ export function createMarket(game:Game, clock:GameClock, schedule?:Schedule) {
           if (prior.status!=='completed') throw new MarketError('IDEMPOTENT_UNKNOWN')
           return { body:prior.response_jsonb,revision:player.revision }
         }
-        if (input.action!=='list' && (!order || order.expires_at<=tx.now || order.status==='expired' ||
+        if (order && (order.expires_at<=tx.now || order.status==='expired' ||
             (input.action==='cancel' && order.status!=='active'))) throw new MarketError('MARKET_ORDER_EXPIRED')
         if (input.expectedRevision!==player.revision) throw new StaleRevision(player.revision)
         if (self.x===null) throw new MarketError('CITY_HIBERNATED')

@@ -11,7 +11,7 @@ it('retains four winning formations, requires explicit replacement and reconcile
   const waiting = before.find(row => !row.active)!.id
   const replaced = before.find(row => row.active)!.id
   expect(await move(waiting,a.cityId)).toMatchObject({ status: 409, error: 'FIELD_BOOST_FULL' })
-  expect(await move(waiting,a.cityId,uuid())).toMatchObject({ status: 409, error: 'INVALID_REPLACEMENT' })
+  expect(await move(waiting,a.cityId,uuid())).toMatchObject({ status: 404, error: 'INVALID_REPLACEMENT' })
   expect(await move(waiting,branch,replaced)).toMatchObject({ status: 409, error: 'INVALID_REPLACEMENT' })
   expect(await garrisons()).toEqual(before)
   expect(await move(waiting,a.cityId,replaced)).toMatchObject({ status: 200, boostActive: true })

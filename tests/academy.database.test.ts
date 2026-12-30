@@ -1,3 +1,4 @@
+import { jobKey } from '../apps/server/src/world-keys.ts'
 import { expect,it } from 'vitest'
 import { createBattleSession,stepBattleSegment } from '@kingdom/shared/combat'
 import { combatModifiers,nodes } from '../apps/server/src/modules/academy/config.ts'
@@ -85,13 +86,13 @@ it('refunds half of each paid integer once even above storage and removes delaye
   const api = createApp(clock,connections,undefined,undefined,undefined,undefined,jobs.schedule)
   try {
     const receipt = await send(f,1,uuid(),'farming',0,api)
-    expect(await jobs.queue.getJob(receipt.queueId)).toBeDefined()
+    expect(await jobs.queue.getJob(jobKey(f.worldId,'research',receipt.queueId))).toBeDefined()
     await f.grant(receipt.revision,'wood',100000)
     const key = uuid()
     const cancel = ()=>send(f,3,key,'',0,api)
     expect(await cancel()).toMatchObject({status:200,revision:4})
     expect(await cancel()).toMatchObject({status:200,revision:4})
-    expect(await jobs.queue.getJob(receipt.queueId)).toBeUndefined()
+    expect(await jobs.queue.getJob(jobKey(f.worldId,'research',receipt.queueId))).toBeUndefined()
     expect((await read(f)).resources).toMatchObject({wood:100602,iron:372,stone:489,food:705,gold:8962})
     clock.advance(90000)
     expect((await read(f)).activeQueue).toBeNull()
@@ -183,11 +184,11 @@ it('recovers a lost enqueue with BullMQ and races eight lazy reads without doubl
     const api = createApp(clock,openConnections(process.env,testDatabase),undefined,undefined,undefined,undefined,jobs.schedule)
     try {
       const second = await send(f,first.revision,uuid(),'farming',1,api)
-      const delayed = await jobs.queue.getJob(second.queueId)
+      const delayed = await jobs.queue.getJob(jobKey(f.worldId,'research',second.queueId))
       expect(delayed?.delay).toBe(270000)
       const done = new Promise<void>((resolve,reject)=>{
-        jobs.worker.on('completed',j=>{ if (j.id===second.queueId) resolve() })
-        jobs.worker.on('failed',(j,e)=>{ if (j?.id===second.queueId) reject(e) })
+        jobs.worker.on('completed',j=>{ if (j.id===jobKey(f.worldId,'research',second.queueId)) resolve() })
+        jobs.worker.on('failed',(j,e)=>{ if (j?.id===jobKey(f.worldId,'research',second.queueId)) reject(e) })
       })
       clock.advance(270000)
       await Promise.all([delayed!.promote(),done,jobs.wake(),...Array.from({length:8},()=>read(f))])

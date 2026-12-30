@@ -1,3 +1,5 @@
+import { authorizeEntities } from './scope.ts'
+import { worldKey } from './world-keys.ts'
 import { levels, percent } from './modules/academy/config.ts'
 import type { GameClock } from '@kingdom/shared'
 import type { Redis } from 'ioredis'
@@ -35,7 +37,7 @@ async function dispatch(tx: Transaction, playerId: string, intent: Dispatch, at:
   if (!team) throw new CityActionError('FORMATION_NOT_FOUND')
   if (team.status !== 'idle') throw new CityActionError('FORMATION_READ_ONLY')
   const { rows } = await db.query<{ unit_id: string, count: number }>(`SELECT unit_id,healthy_count::int AS count
-    FROM formation_units WHERE team_id=$1 AND healthy_count>0`,[formationId])
+    FROM formation_units WHERE world_id=$2 AND team_id=$1 AND healthy_count>0`,[formationId, worldId])
   if (!rows.length) throw new CityActionError('FORMATION_EMPTY')
   const units = rows.map(t => config.rules.units.find(u => u.id === t.unit_id))
   if (units.some(u => !u)) throw new CityActionError('UNKNOWN_UNIT')
@@ -72,7 +74,7 @@ async function dispatch(tx: Transaction, playerId: string, intent: Dispatch, at:
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'marching_outbound',$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
   [marchId,tx.players.get(playerId)!.origin_world_id,worldId,playerId,cityId,formationId,team.revision+1,
     beneficiaryCityId,missionType,origin.x,origin.y,field.x,field.y,targetId,crossMap,speed,at,arrivesAt])
-  await db.query("UPDATE teams SET status='marching_outbound',revision=revision+1,updated_at=$2 WHERE team_id=$1",[formationId,at])
+  await db.query("UPDATE teams SET status='marching_outbound',revision=revision+1,updated_at=$2 WHERE world_id=$3 AND team_id=$1",[formationId,at, worldId])
   await refreshFoodConsumption(db,owner,cityId)
   return { ...intent, marchId, distance, speedCellsPerMin: speed, expectedTargetId: targetId,
     departedAt: at.toISOString(), arrivesAt: arrivesAt.toISOString() }
@@ -128,17 +130,29 @@ async function execute(tx: Transaction, request: PlayerRequest, intent: Intent, 
   return post(tx,playerId,cityIds,at,kind,evidence,[],kind,command)
 }
 
+type Wake = { worldId:string,kind:string,id:string,at:Date }
+const pending = `
+  SELECT world_id,player_id,arrives_at AS at,status AS kind,march_id AS id
+    FROM marches WHERE status IN ('returning','marching_outbound')
+  UNION ALL SELECT b.world_id,p.player_id,least(next_segment_at,deadline_at),'segment',b.battle_id
+    FROM battles b JOIN battle_participants p USING(world_id,battle_id)
+    WHERE b.status='active' AND p.player_id IS NOT NULL
+  UNION ALL SELECT f.world_id,f.player_id,f.expires_at,'field',f.target_id FROM fields f WHERE retired_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM battles b WHERE b.world_id=f.world_id AND b.target_id=f.target_id AND b.status='active')
+  UNION ALL SELECT world_id,owner_player_id,coalesce(retry_at,scheduled_at),'refill',refill_id
+    FROM world_field_refills WHERE completed_at IS NULL`
+
 export function createMarchService(pool: Pool, redis: Redis, clock: GameClock, connectRedis?: () => Promise<void>) {
   const uuid = createUuidV7(clock)
   async function submit(request: PlayerRequest, intent: Intent) {
     const { worldId,playerId,requestId,expectedRevision } = request
-    const key = 'kingdom:request:' + digest([worldId,playerId,requestId])
+    const key = worldKey(worldId, 'request', playerId,requestId)
     const hash = digest([expectedRevision,intent])
     const outcome = await guarded(pool,redis,key,uuid(),connectRedis,async (db,acquire) => {
       const { tx,battles } = await lockContext(db,worldId,uuid,undefined,playerId,'targetId' in intent ? intent.targetId : undefined)
       const session = await lockSession(db,request,clock)
       const player = tx.players.get(playerId)!
-      let result = await readReceipt(db,request,hash)
+      let result = await readReceipt(db,request,hash,undefined,()=>authorizeEntities(db,request,intent))
       const at = clock.now()
       if (!result) {
         if (player.revision !== expectedRevision) throw new StaleRevision(player.revision)
@@ -161,34 +175,27 @@ export function createMarchService(pool: Pool, redis: Redis, clock: GameClock, c
     return outcome
   }
 
-  async function deadlines(through: Date, worldId?: string) {
-    const { rows } = await pool.query<{ world_id: string,owners: string[] }>(`
-      SELECT world_id,array_agg(DISTINCT player_id::uuid) AS owners FROM (
-      SELECT world_id,player_id,arrives_at AS at FROM marches WHERE status IN ('returning','marching_outbound')
-      UNION ALL SELECT b.world_id,p.player_id,least(next_segment_at,deadline_at)
-        FROM battles b JOIN battle_participants p USING(world_id,battle_id) WHERE b.status='active' AND p.player_id IS NOT NULL
-      UNION ALL SELECT world_id,player_id,expires_at FROM fields f WHERE retired_at IS NULL
-        AND (guard_style IS NOT NULL OR EXISTS (SELECT 1 FROM marches WHERE expected_target_id=f.target_id))
-        AND NOT EXISTS (SELECT 1 FROM battles b WHERE b.target_id=f.target_id AND b.status='active')
-      UNION ALL SELECT world_id,owner_player_id,coalesce(retry_at,scheduled_at) FROM world_field_refills WHERE completed_at IS NULL
-    ) q WHERE ($1::uuid IS NULL OR world_id=$1) AND at<=$2 GROUP BY world_id ORDER BY min(at),world_id`,
-    [worldId,through])
-    return rows
+  async function pendingJobs(future:boolean) {
+    const now = clock.now()
+    const { rows } = await pool.query<Wake>(`SELECT DISTINCT world_id AS "worldId",kind,id,at
+      FROM (${pending}) q WHERE $1 OR at<=$2 ORDER BY at,id`,[future,now])
+    return rows.map(({at,...job})=>({ ...job,delay:Math.max(0,+at- +now),deadline:+at }))
   }
 
-  async function dueWorlds() {
-    return (await deadlines(clock.now())).map(row => row.world_id)
-  }
-
-  async function advanceWorldByClock(worldId?: string, battleSeed?: () => number) {
+  async function advanceWorldByClock(worldId?: string, battleSeed?: () => number, wake?: { id:string,kind:string }) {
+    if (wake && (!worldId || !wake.id || !wake.kind)) return 0
     const through = clock.now()
-    const rows = await deadlines(through,worldId)
+    const { rows } = await pool.query<{ world_id:string,owners:string[] }>(`
+      SELECT world_id,array_agg(DISTINCT player_id::uuid) AS owners FROM (${pending}) q
+      WHERE ($1::uuid IS NULL OR world_id=$1) AND at<=$2 GROUP BY world_id
+      HAVING $3::uuid IS NULL OR bool_or(id=$3 AND kind=$4)
+      ORDER BY min(at),world_id`,[worldId,through,wake?.id,wake?.kind])
     let processed = 0
     const errors = []
     // A single due set per world preserves chronology even if two lords compete for a released cell.
     for (const { world_id: world,owners } of rows) {
       try {
-        processed += await guarded(pool,redis,'kingdom:timeline:'+world,uuid(),connectRedis,
+        processed += await guarded(pool,redis,worldKey(world, 'timeline'),uuid(),connectRedis,
           async (db,acquire) => {
             // Coalesce simultaneous queue deliveries before they start waiting on a long offline battle.
             const { rows: [lease] } = await db.query<{ acquired: boolean }>(
@@ -206,5 +213,5 @@ export function createMarchService(pool: Pool, redis: Redis, clock: GameClock, c
     if (errors.length) throw new AggregateError(errors,'World settlement failed')
     return processed
   }
-  return { submit,advanceWorldByClock,dueWorlds }
+  return { submit,advanceWorldByClock,pendingJobs }
 }

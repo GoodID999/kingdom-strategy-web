@@ -1,10 +1,13 @@
+import { worldKey } from '../apps/server/src/world-keys.ts'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { createAdmissions } from '../apps/server/src/admissions.ts'
 import { inTransaction, lockCities } from '../apps/server/src/database.ts'
-import { digest } from '../apps/server/src/request-lock.ts'
 import { createSettlementService } from '../apps/server/src/settlement.ts'
 import { createWorldCommands } from '../apps/server/src/world-commands.ts'
 import { seededDraw } from './local-world.ts'
+import { activeConfig } from '../apps/server/src/balance.ts'
+import { grantItems } from '../apps/server/src/growth.ts'
+import { addTeam, battlefield } from './combat-fixture.ts'
 import { app, start } from './city-fixture.ts'
 import { clock, fixture, pool, redis, uuid } from './database-fixture.ts'
 
@@ -43,9 +46,22 @@ async function lease(key: string, run: () => Promise<void>) {
 }
 
 it('S01 covers the complete POST registry over loopback HTTP including worker and admission scope', async () => {
-  const f = await start(), other = await start(f.worldId)
+  const {a:f,b:other,targetId}=await battlefield()
   const { playerId, worldId, sessionId } = f
-  const snapshotId = (await f.send('heroes/state', 1)).snapshot.command.roster.snapshotId
+  const { snapshotId,slots } = (await f.send('heroes/state',1)).snapshot.command.roster
+  const slotIndex = slots.findIndex((slot:{gold:number}|null)=>slot && slot.gold<=9000)
+  const { heroId } = await f.send('heroes/recruit',1,{snapshotId,slotIndex})
+  const formationId = await addTeam(f,{archer:8})
+  const weapon = activeConfig.growth.heroEquipments.find(g=>g.slotType==='weapon')!
+  const changes = await inTransaction(pool,db=>grantItems(db,f,worldId,[{itemId:weapon.templateId,quantity:1}],clock.now(),uuid))
+  const equipmentInstanceId = changes[0]!.assetId
+  await createSettlementService(pool,redis,clock,()=>[])({...f,expectedRevision:3,requestId:uuid()},
+    {kind:'post',reasonCode:'AUDIT_SETUP',changes})
+  const build = await f.send('construct',4,plaza)
+  const order = await f.send('marches/dispatch',5,{cityId:f.cityId,formationId,targetId,missionType:'attack'})
+  expect(order.status).toBe(200)
+  const baseline = (await pool.query('SELECT 1 FROM domain_events WHERE world_id=$1',[worldId])).rowCount
+  expect(baseline).toBe(7)
   const admissions = createAdmissions(redis, clock)
   const subjectHash = uuid()
   const city = 'cities/:cityId/'
@@ -58,21 +74,21 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
     'shop/purchase': { skuId:'food',quantity:1,expectedCurrency:'gold',expectedUnitPrice:1500,expectedCycleKey:'expired' },
     guests: { region: 'A' }, 'guests/bind': {}, 'internal/cities/hibernate': {}, 'cities/return': { region: 'A' },
     [city+'buildings/construct']: plaza, [city+'buildings/upgrade']: f.upgrade('town-hall'),
-    [city+'buildings/cancel']: { jobId: uuid() }, [city+'plaza/purchase-manpower']: { quantity: 1 },
+    [city+'buildings/cancel']: { jobId: build.job.jobId }, [city+'plaza/purchase-manpower']: { quantity: 1 },
     [city+'training/enqueue']: { quantity: 1, unitId: 'infantry' }, [city+'shelter/heal']: { troops },
     [city+'shelter/expand-slots']: {}, [city+'formations/create']: { heroId: null, troops },
     [city+'formations/:formationId/update']: { troops }, [city+'formations/:formationId/disband']: {},
     'tutorial/dismiss': {}, 'tutorial/reopen': {},
-    'heroes/:heroId/equipment/equip': { slotType: 'weapon',equipmentInstanceId: uuid() },
+    'heroes/:heroId/equipment/equip': { slotType: 'weapon',equipmentInstanceId },
     'heroes/:heroId/equipment/unequip': { slotType: 'weapon' },
     'heroes/:heroId/skills/learn': { skillBookItemId: 'book.command.1' },
     'heroes/state': {}, 'heroes/recruit': { snapshotId, slotIndex: 0 }, 'heroes/refresh': { snapshotId },
-    'quests/events/view-gold-field': { targetId: uuid() }, 'quests/:questId/claim': { entrySource: 'quick-quest' },
+    'quests/events/view-gold-field': { targetId }, 'quests/:questId/claim': { entrySource: 'quick-quest' },
     'reports/:reportId/read': {}, 'battles/:battleId/retreat': { formationId: uuid() },
-    'marches/dispatch': { cityId: f.cityId, formationId: uuid(), targetId: uuid(), missionType: 'attack' },
-    'marches/recall': { marchId: uuid() },
+    'marches/dispatch': { cityId: f.cityId, formationId, targetId, missionType: 'attack' },
+    'marches/recall': { marchId: order.marchId },
     'world/fields/:targetId/beneficiary': { beneficiaryCityId: f.cityId },
-    'world/fields/:targetId/withdraw': { formationId: uuid() }, 'world/fields/refresh': {},
+    'world/fields/:targetId/withdraw': { formationId }, 'world/fields/refresh': {},
     'offline/catch-up': {}, 'offline/delta': { sinceRevision: 0 }, 'session/check': {}, world: {},
     'world/aoi': { x: 0, y: 0, width: 1, height: 1 },
   }
@@ -80,14 +96,14 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
   expect(routes).toHaveLength(42)
   for (const [route, fields] of Object.entries(matrix)) {
     const guest = route === 'guests', worker = route === 'internal/cities/hibernate', bind = route === 'guests/bind'
-    const requestId = uuid(), expectedRevision = guest ? 0 : 1
+    const requestId = uuid(), expectedRevision = guest ? 0 : order.revision
     const owner = { worldId, playerId, requestId, expectedRevision }
     const shop = route==='shop/purchase'
     const academy = route.startsWith('academy/')
     const market = route.startsWith('market/') || academy
     const payload = market ? { ...fields,expectedRevision } : shop ? fields : { ...owner, ...(guest && { playerId: undefined }), ...fields }
-    const path = route.replace(':orderId',uuid()).replace(':cityId',f.cityId).replace(':formationId',uuid()).replace(':questId','B01')
-      .replace(':reportId',uuid()).replace(':battleId',uuid()).replace(':heroId',uuid()).replace(':targetId',uuid())
+    const path = route.replace(':orderId',uuid()).replace(':cityId',f.cityId).replace(':formationId',formationId).replace(':questId','B01')
+      .replace(':reportId',uuid()).replace(':battleId',uuid()).replace(':heroId',heroId).replace(':targetId',targetId)
     const ticket = guest ? await admissions.guest({ worldId, requestId, expectedRevision: 0, region: 'A', subjectHash }, '127.0.0.1', true)
       : worker ? await admissions.hibernate(owner)
         : bind ? await admissions.bind({ ...owner, sessionId }, { kind: 'bind', provider: 'email', subjectHash }) : undefined
@@ -101,30 +117,33 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
       if (error) expect(market && result.code ? result.code : result.error,route).toBe(error)
     }
     try {
+      if (market || shop) {
+        await check(403,{worldId:uuid()},sessionId,requestId,'WORLD_SCOPE')
+        await check(403,{playerId:other.playerId},sessionId,requestId,'PLAYER_SCOPE')
+      }
       if (market) {
         await check(400)
         for (const change of [owner,{expectedRevision:undefined},{expectedRevision:-1},{totalPay:0},{etaSeconds:0},
-          {playerId:other.playerId},{worldId:uuid()},{quantity:'1'},{sellerNet:1}]) await check(400,change,sessionId,requestId)
+          {quantity:'1'},{sellerNet:1}]) await check(400,change,sessionId,requestId)
         await check(401,{},'',requestId)
         await check(401,{},uuid(),requestId)
         if (academy) {
           for (const change of [{ costs:[] },{durationSeconds:0},{toLevel:5},{queueId:uuid()}])
             await check(400,change,sessionId,requestId)
           if (route.endsWith('start')) await check(409,{expectedRevision:0},sessionId,uuid(),'STALE_REVISION')
-          await lease('kingdom:research:'+digest([worldId,playerId]),()=>check(409,{},sessionId,requestId,'IDEMPOTENT_UNKNOWN'))
+          await lease(worldKey(worldId, 'research', playerId),()=>check(409,{},sessionId,requestId,'IDEMPOTENT_UNKNOWN'))
         } else if (route==='market/orders') {
           await check(409,{expectedRevision:0},sessionId,requestId,'STALE_REVISION')
-          await lease('kingdom:market:'+digest([worldId,playerId,requestId]),()=>check(409,{},sessionId,requestId,'IDEMPOTENT_UNKNOWN'))
-        } else await check(409,{},sessionId,requestId)
+          await lease(worldKey(worldId, 'market', playerId,requestId),()=>check(409,{},sessionId,requestId,'IDEMPOTENT_UNKNOWN'))
+        } else await check(404,{},sessionId,requestId,'ORDER_NOT_FOUND')
         continue
       }
       if (shop) {
         await check(400)
-        for (const change of [owner,{ totalCost:1 },{ discount:100 },{ wallets:{ gold:1 } },{ playerId:other.playerId },
-          { worldId:uuid() },{ expectedCycleKey:undefined },{ quantity:'1' }]) await check(400,change,sessionId,requestId)
+        for (const change of [owner,{ totalCost:1 },{ discount:100 },{ wallets:{ gold:1 } },{ expectedCycleKey:undefined },{ quantity:'1' }]) await check(400,change,sessionId,requestId)
         await check(401,{},'',requestId)
         await check(401,{},uuid(),requestId)
-        await lease('kingdom:shop:'+digest([worldId,playerId]),() => check(409,{},sessionId,requestId))
+        await lease(worldKey(worldId, 'shop', playerId),() => check(409,{},sessionId,requestId))
         continue
       }
       for (const change of [{ requestId: undefined }, { expectedRevision: undefined }, { gold: 1 }, { expectedRevision: -1 }]) {
@@ -133,8 +152,8 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
       await check(400,{winnerSide:'attacker',loot:{gold:300}})
       if (ticket) await check(403,{},sessionId,'')
       if (!guest && !worker) await check(401,{},'')
-      await check(ticket ? 403 : 401,{ worldId: uuid() })
-      if (!guest) await check(ticket ? 403 : 401,{ playerId: other.playerId })
+      await check(403,{ worldId: uuid() })
+      if (!guest) await check(403,{ playerId: other.playerId })
       if (route === 'reports/:reportId/read' || route === 'battles/:battleId/retreat') {
         // Unowned IDs never disclose the caller's revision or contend for a write lease.
         const error = route.startsWith('reports/') ? 'REPORT_NOT_FOUND' : 'NOT_IN_COMBAT'
@@ -145,19 +164,25 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
       if (!ticket) await check(409,{ expectedRevision: 0 },sessionId,'','STALE_REVISION')
       if (route.startsWith(city)) expect((await other.send(path,1,fields)).error).toBe('CITY_OWNERSHIP')
       if (!['world','world/aoi','offline/delta','session/check'].includes(route)) {
-        const key = guest ? 'kingdom:guest:'+digest(subjectHash) : 'kingdom:request:'+digest([worldId,playerId,requestId])
+        const key = guest ? worldKey(worldId, 'guest', subjectHash) : worldKey(worldId, 'request', playerId,requestId)
         await lease(key, () => check(409,{},sessionId,ticket,'REQUEST_BUSY'))
       }
     } finally {
       if (ticket) await admissions.revoke(ticket)
     }
   }
-  await pool.query("UPDATE cities SET city_map_status='dormant',cell_id=null WHERE city_id=$1",[f.cityId])
+  const sleeping = await start()
+  const formation = await addTeam(sleeping,{infantry:1})
+  const work = await sleeping.send('construct',2,plaza)
+  expect(work.status).toBe(200)
+  matrix[city+'buildings/upgrade'] = sleeping.upgrade('town-hall')
+  matrix[city+'buildings/cancel'] = {jobId:work.job.jobId}
+  await pool.query("UPDATE cities SET city_map_status='dormant',cell_id=null WHERE city_id=$1",[sleeping.cityId])
   for (const [route, body] of Object.entries(matrix)) if (route.startsWith(city)) {
-    const path = route.replace(':cityId',f.cityId).replace(':formationId',uuid())
-    expect((await f.send(path,1,body)).error,route).toBe('CITY_HIBERNATED')
+    const path = route.replace(':cityId',sleeping.cityId).replace(':formationId',formation)
+    expect((await sleeping.send(path,work.revision,body)).error,route).toBe('CITY_HIBERNATED')
   }
-  expect((await pool.query('SELECT 1 FROM domain_events WHERE world_id=$1',[worldId])).rowCount).toBe(2)
+  expect((await pool.query('SELECT 1 FROM domain_events WHERE world_id=$1',[worldId])).rowCount).toBe(baseline)
 }, 30000)
 
 it('S09 rejects malformed and out-of-bounds quantities before military settlement', async () => {
@@ -315,7 +340,7 @@ it('S07 rolls back on outbox failure, releases the lease and replays only a matc
     await pool.query('DROP TRIGGER no_event ON outbox')
   }
   expect(await f.stock()).toEqual({ wood: 620,stone: 500,iron: 380,food: 720 })
-  expect(await redis.exists('kingdom:request:'+digest([f.worldId,f.playerId,key]))).toBe(0)
+  expect(await redis.exists(worldKey(f.worldId, 'request', f.playerId,key))).toBe(0)
   const retries = await many(() => f.send('construct',1,plaza,key))
   expect(retries.every(r => r.status===200 && r.eventId===retries[0].eventId)).toBe(true)
   expect((await f.send('upgrade',1,f.upgrade('town-hall'),key)).error).toBe('REQUEST_MISMATCH')

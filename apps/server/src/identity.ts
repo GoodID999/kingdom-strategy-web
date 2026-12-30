@@ -29,7 +29,7 @@ export async function lockSession(db: PoolClient, viewer: Viewer, clock: GameClo
   const { rows: [player] } = await db.query<Player & { expires_at: Date }>(
     `SELECT p.revision, p.origin_world_id, p.account_id, p.level, s.expires_at, w.config_version, w.world_timezone
        FROM players p JOIN player_sessions s USING (world_id, player_id)
-       JOIN accounts a ON a.account_id = p.account_id JOIN worlds w ON w.world_id = p.world_id
+       JOIN accounts a ON a.world_id=p.world_id AND a.account_id = p.account_id JOIN worlds w ON w.world_id = p.world_id
       WHERE p.world_id = $1 AND p.player_id = $2 AND s.session_id = $3
         AND s.revoked_at IS NULL AND a.deleted_at IS NULL
       FOR UPDATE OF p FOR SHARE OF s, a, w`,
@@ -48,7 +48,7 @@ export interface IdlePolicy {
 export async function lockOfflinePlayer(db: PoolClient, owner: Owner) {
   const { rows: [player] } = await db.query<Player>(
     `SELECT p.revision, p.origin_world_id, p.account_id, p.level, w.config_version, w.world_timezone
-       FROM players p JOIN accounts a USING (account_id) JOIN worlds w ON w.world_id = p.world_id
+       FROM players p JOIN accounts a USING (world_id, account_id) JOIN worlds w ON w.world_id = p.world_id
       WHERE p.world_id = $1 AND p.player_id = $2 AND a.deleted_at IS NULL
       FOR UPDATE OF p FOR SHARE OF a, w`, [owner.worldId, owner.playerId])
   if (!player) throw new Error('Unknown player')
@@ -63,7 +63,7 @@ export async function checkInactivity(
   const { rows: [row] } = await db.query<{ offline_since: Date | null, guest: boolean }>(
     `SELECT max(least(expires_at, revoked_at)) AS offline_since,
             (SELECT bool_and(provider = 'guest') FROM login_credentials
-              WHERE account_id = $3 AND revoked_at IS NULL) AS guest
+              WHERE world_id=$1 AND account_id = $3 AND revoked_at IS NULL) AS guest
        FROM player_sessions WHERE world_id = $1 AND player_id = $2`,
     [owner.worldId, owner.playerId, player.account_id])
   if (!row?.offline_since) throw new Error('Missing offline history')
@@ -85,7 +85,7 @@ export async function bindGuest(
   }
   const guest = await db.query(
     `UPDATE login_credentials SET revoked_at = $2, updated_at = $2, revision = revision + 1
-      WHERE account_id = $1 AND provider = 'guest' AND revoked_at IS NULL`, [account, now])
+      WHERE world_id=$3 AND account_id = $1 AND provider = 'guest' AND revoked_at IS NULL`, [account, now, world])
   if (!guest.rowCount) throw new Error('Guest credential required')
   await db.query(
     `INSERT INTO login_credentials

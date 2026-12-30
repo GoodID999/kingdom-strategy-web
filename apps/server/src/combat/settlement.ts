@@ -48,7 +48,7 @@ export async function settleSupply(tx: Transaction, at: Date, cities: Map<string
     const { lines, production } = await catchUp(db, { worldId, playerId }, at, uuid, cityId, split)
     if (lines.length) await post(tx, playerId, [cityId], at, 'resources.produced', { cityId, production }, lines, 'NATURAL_PRODUCTION')
     const stock = await db.query(`SELECT 1 FROM cities c JOIN asset_balances a USING(world_id,player_id,city_id)
-      WHERE c.city_id=$1 AND a.bucket='resource' AND a.asset_key='food' AND (c.food_debt>0 OR a.balance=0)`, [cityId])
+      WHERE c.world_id=$2 AND c.city_id=$1 AND a.bucket='resource' AND a.asset_key='food' AND (c.food_debt>0 OR a.balance=0)`, [cityId, worldId])
     if (stock.rowCount) shortages.add(cityId)
   }
   return shortages
@@ -72,7 +72,7 @@ async function returnTroops(tx: Transaction, team: Team, battleId: string, at: D
     return delta ? [{ assetId: asset.asset_id, delta }] : []
   })
   const moved = await db.query(`UPDATE teams SET status='returning',revision=revision+1,updated_at=$2
-    WHERE team_id=$1 AND status='battling'`, [formationId, at])
+    WHERE world_id=$3 AND team_id=$1 AND status='battling'`, [formationId, at, worldId])
   if (!moved.rowCount) throw new Error('FORMATION_MISMATCH')
   await post(tx, playerId, [cityId], at, 'BATTLE_SURVIVOR_UPDATED', { ...evidence,
     survivors: counts(team, 'survivors') }, (await prepareLines(db, owner, losses, uuid, at)).lines)
@@ -104,10 +104,10 @@ export async function persistParticipants(tx: Transaction, prior: BattleSession,
     const reason = team.exitedSegment === null ? null : team.troops.some(t => t.survivors) ? 'resolved' : 'eliminated'
     const changed = await db.query(`UPDATE battle_participants SET current_troops_json=$3,
         exited_segment=$4, exit_reason=$5, wounded_returned_json=$6, dead_json=$7, wound_returned_at=$8
-      WHERE battle_id=$1 AND formation_id IS NOT DISTINCT FROM $2 AND exited_segment IS NULL
+      WHERE world_id=$9 AND battle_id=$1 AND formation_id IS NOT DISTINCT FROM $2 AND exited_segment IS NULL
         AND wound_returned_at IS NULL`, [state.battleId, player ? team.teamId : null,
       counts(team,'survivors'), team.exitedSegment, reason, player && reason ? counts(team,'wounded') : {},
-      counts(team,'dead'), player && reason ? at : null])
+      counts(team,'dead'), player && reason ? at : null, tx.worldId])
     if (changed.rowCount !== 1) throw new Error('PARTICIPANT_MISMATCH')
     if (reason && player) await returnTroops(tx, team, state.battleId, at)
   }

@@ -23,8 +23,8 @@ export async function refund(tx:Tx, seller:Party, order:LockedOrder, status:'can
   const detail = { orderId:order.order_id,resourceType:order.resource_type,quantity,status }
   const reason = status==='expired' ? 'MARKET_EXPIRED' : 'MARKET_CANCELLED'
   const receiptId = await post(tx,seller,reason,order.order_id,stock[order.resource_type].id,quantity,detail,hash)
-  await tx.db.query('UPDATE market_orders SET remaining_qty=0,status=$2,updated_at=$3 WHERE order_id=$1',
-    [order.order_id,status,tx.now])
+  await tx.db.query('UPDATE market_orders SET remaining_qty=0,status=$2,updated_at=$3 WHERE world_id=$4 AND order_id=$1',
+    [order.order_id,status,tx.now, seller.worldId])
   return { ...detail,receiptId }
 }
 
@@ -42,8 +42,8 @@ export async function settleArrivedCaravans(tx:Tx, buyer:Party) {
     const quantity = Number(row.quantity)
     await post(tx,buyer,'MARKET_DELIVERED',row.caravan_id,stock[row.resource_type].id,quantity,
       { caravanId:row.caravan_id,orderId:row.order_id,quantity,resourceType:row.resource_type })
-    await db.query("UPDATE market_caravans SET status='delivered',delivered_at=$2 WHERE caravan_id=$1",
-      [row.caravan_id,now])
+    await db.query("UPDATE market_caravans SET status='delivered',delivered_at=$2 WHERE world_id=$3 AND caravan_id=$1",
+      [row.caravan_id,now, buyer.worldId])
   }
   return rows.length
 }

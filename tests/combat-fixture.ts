@@ -14,10 +14,15 @@ type Owner = Awaited<ReturnType<typeof start>>
 export async function battlefield(fieldTemplateId = 'goldFirst') {
   const a = await start()
   const b = await start(a.worldId)
+  await pool.query('UPDATE worlds SET allow_player_hostility=true WHERE world_id=$1', [a.worldId])
+  const targetId = await addBattleField(a,fieldTemplateId)
+  return { a, b, service: createBattleService(pool, redis, clock), targetId, fieldTemplateId }
+}
+
+export async function addBattleField(a:Owner,fieldTemplateId:string) {
   const targetId = uuid()
   const guards = activeConfig.combat!.fieldTemplates.filter(t => t.id === fieldTemplateId)
   const field = guards[0]!
-  await pool.query('UPDATE worlds SET allow_player_hostility=true WHERE world_id=$1', [a.worldId])
   await pool.query(`INSERT INTO fields (world_id,origin_world_id,player_id,origin_city_id,target_id,cell_id,kind,
       template_id,tier,guard_snapshot,spawned_at,expires_at,contested)
     SELECT world_id,world_id,$2,$3,$4,cell_id,$5,$6,$7,$8,$9,$10,true FROM open_map_cells
@@ -25,7 +30,7 @@ export async function battlefield(fieldTemplateId = 'goldFirst') {
   [a.worldId,a.playerId,a.cityId,targetId,field.kind === 'gold' ? 'gold' : 'resource',fieldTemplateId,field.level,
     Object.fromEntries(guards.map(t => [t.unitId,t.count])), clock.now(),
     new Date(clock.now().getTime() + field.lifetimeMinutes * 60_000)])
-  return { a, b, service: createBattleService(pool, redis, clock), targetId, fieldTemplateId }
+  return targetId
 }
 
 export async function command(owner: Owner, formationId: string, cityId = owner.cityId) {
@@ -51,14 +56,14 @@ async function grant(db: Parameters<typeof recordEvent>[0], owner: Owner, cityId
   await saveReceipt(db, request, worldId, digest(assets), result, uuid(), now)
 }
 
-export async function addTeam(owner: Owner, troops: Troops, cityId = owner.cityId) {
+export async function addTeam(owner: Owner, troops: Troops, cityId = owner.cityId, heroId?:string) {
   const teamId = uuid()
   const assets = Object.entries(troops).filter(([,n]) => n > 0).map(([key,count]) => ({ id: uuid(), key, count }))
   const population = assets.reduce((n, row) => n + row.count * activeConfig.unit(row.key).populationCost, 0)
   return inTransaction(pool, async db => {
     const player = await lockSession(db, owner, clock)
-    await db.query(`INSERT INTO teams(team_id,world_id,origin_world_id,player_id,city_id,capacity,updated_at)
-      VALUES ($1,$2,$2,$3,$4,$5,$6)`, [teamId,owner.worldId,owner.playerId,cityId,Math.max(8,population),clock.now()])
+    await db.query(`INSERT INTO teams(team_id,world_id,origin_world_id,player_id,city_id,capacity,updated_at,hero_id)
+      VALUES ($1,$2,$2,$3,$4,$5,$6,$7)`, [teamId,owner.worldId,owner.playerId,cityId,Math.max(8,population),clock.now(),heroId])
     await grant(db, owner, cityId, player.revision, assets, teamId)
     return teamId
   })

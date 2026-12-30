@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { createMarchService } from '../apps/server/src/marches.ts'
 import { createWorldQueue } from '../apps/server/src/world-queue.ts'
 import { app } from './city-fixture.ts'
-import { addTeam, battlefield, command } from './combat-fixture.ts'
+import { addBattleField, addTeam, battlefield, command } from './combat-fixture.ts'
 import { clock, pool, redis, uuid } from './database-fixture.ts'
 
 const service = createMarchService(pool,redis,clock)
@@ -24,7 +24,12 @@ it('sends a BullMQ wake only when GameClock reaches the deadline, then catches u
   const response = await submit(payload)
   expect(response.statusCode).toBe(200)
   const result = response.json()
-  expect((await submit({ ...payload,targetId: uuid() })).json().error).toBe('REQUEST_MISMATCH')
+  const unknown = await submit({ ...payload,targetId: uuid() })
+  expect(unknown.statusCode).toBe(404)
+  expect(unknown.json().error).toBe('FIELD_UNAVAILABLE')
+  const changed = await submit({ ...payload,targetId: await addBattleField(a,'goldFirst') })
+  expect(changed.statusCode).toBe(409)
+  expect(changed.json().error).toBe('REQUEST_MISMATCH')
   const name = 'test-world-'+uuid()
   const jobs = createWorldQueue(redis,service,name)
   try {
@@ -64,7 +69,7 @@ it('keeps private defenders hidden and uses their live troops when both world an
   expect(field).toMatchObject({ intelVisible: false, guards: [], garrisons: [], ownerPlayerId: a.playerId,
     missions: expect.arrayContaining(['attack']) })
   await pool.query("UPDATE worlds SET allow_player_hostility=false WHERE world_id=$1",[a.worldId])
-  expect((await details()).statusCode).toBe(409)
+  expect((await details()).statusCode).toBe(404)
   expect((await send(b,rival,targetId)).error).toBe('FIELD_UNAVAILABLE')
   await pool.query("UPDATE worlds SET allow_player_hostility=true WHERE world_id=$1",[a.worldId])
   await pool.query('UPDATE fields SET contested=false WHERE target_id=$1',[targetId])

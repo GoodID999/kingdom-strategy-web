@@ -45,7 +45,7 @@ async function plazaStock(db: PoolClient, owner: Owner, cityId: string) {
     `SELECT a.asset_id AS id, a.balance, c.weekly_manpower_purchased AS purchased,
         c.city_map_status AS status, b.completed_level AS level
        FROM cities c JOIN asset_balances a USING(world_id,player_id,city_id)
-       LEFT JOIN city_buildings b ON b.city_id=c.city_id AND b.building_type='plaza'
+       LEFT JOIN city_buildings b ON b.world_id=c.world_id AND b.city_id=c.city_id AND b.building_type='plaza'
        WHERE c.world_id=$1 AND c.player_id=$2 AND c.city_id=$3 AND a.bucket='manpower'`,
     [owner.worldId, owner.playerId, cityId])
   if (!row) throw new CityActionError('MANPOWER_UNAVAILABLE')
@@ -57,7 +57,7 @@ export async function weeklyGrant(db: PoolClient, owner: Owner, cityId: string, 
   const stock = await plazaStock(db, owner, cityId)
   const quantity = Math.min(stock.room, stock.plaza?.freeWeekly ?? 0)
   const reset = await db.query(`UPDATE cities SET last_manpower_reset_at=$2,weekly_manpower_purchased=0
-    WHERE city_id=$1 AND (last_manpower_reset_at IS NULL OR last_manpower_reset_at < $2)`, [cityId, at])
+    WHERE world_id=$3 AND city_id=$1 AND (last_manpower_reset_at IS NULL OR last_manpower_reset_at < $2)`, [cityId, at, owner.worldId])
   if (reset.rowCount !== 1) throw new Error('Week already settled')
   const lines = quantity ? (await prepareLines(db, owner, [{ assetId: stock.id, delta: quantity }], uuid, at)).lines : []
   return { cityId, quantity, lines, reasonCode: 'PLAZA_WEEKLY_MANPOWER_RESET' }
@@ -83,8 +83,8 @@ export async function changeMilitary(db: PoolClient, owner: Owner, origin: strin
     const { lines } = await prepareLines(db, owner, [
       { assetId: wallet.id, delta: -gold }, { assetId: stock.id, delta: quantity },
     ], uuid, now)
-    await db.query('UPDATE cities SET weekly_manpower_purchased=weekly_manpower_purchased+$2 WHERE city_id=$1',
-      [cityId, quantity])
+    await db.query('UPDATE cities SET weekly_manpower_purchased=weekly_manpower_purchased+$2 WHERE world_id=$3 AND city_id=$1',
+      [cityId, quantity, owner.worldId])
     return { cityId, gold, quantity, lines, reasonCode: 'PLAZA_MANPOWER_PURCHASE' }
   }
 
@@ -128,11 +128,11 @@ export async function deliver(db: PoolClient, owner: Owner, origin: string, batc
   const at = new Date(deliveredAt)
   const closed = await db.query<{ facility_id: string }>(
     `UPDATE city_jobs SET completed_at=ends_at,updated_at=ends_at,revision=revision+1
-      WHERE job_id=$1 AND completed_at IS NULL AND ends_at=$2 RETURNING facility_id`, [jobId, at])
+      WHERE world_id=$3 AND job_id=$1 AND completed_at IS NULL AND ends_at=$2 RETURNING facility_id`, [jobId, at, owner.worldId])
   if (!closed.rowCount) throw new Error('Unexpected training deadline')
   await db.query(`UPDATE city_jobs SET started_at=$2,ends_at=(cost_snapshot->>'finishesAt')::timestamptz,
-    updated_at=$2,revision=revision+1 WHERE facility_id=$1 AND kind='training' AND started_at IS NULL
-      AND cost_snapshot->>'startsAt'=$3`, [closed.rows[0]!.facility_id, at, deliveredAt])
+    updated_at=$2,revision=revision+1 WHERE world_id=$4 AND facility_id=$1 AND kind='training' AND started_at IS NULL
+      AND cost_snapshot->>'startsAt'=$3`, [closed.rows[0]!.facility_id, at, deliveredAt, owner.worldId])
   const args = [owner.worldId, owner.playerId, cityId, unitId]
   await db.query(`INSERT INTO assets (world_id,player_id,city_id,asset_key,bucket,asset_id,origin_world_id,created_at)
     VALUES ($1,$2,$3,$4,'standby',$5,$6,$7) ON CONFLICT DO NOTHING`, [...args, uuid(), origin, at])
@@ -141,7 +141,7 @@ export async function deliver(db: PoolClient, owner: Owner, origin: string, batc
   const { lines } = await prepareLines(db, owner, [{ assetId: asset!.id, delta: quantity }], uuid, at)
   const { food } = activeConfig.rules
   const upkeep = quantity * activeConfig.unit(unitId).populationCost * food.perPopulationMinute * food.same[0]
-  await db.query('UPDATE cities SET food_consumption_per_minute=food_consumption_per_minute+$2 WHERE city_id=$1',
-    [cityId, upkeep])
+  await db.query('UPDATE cities SET food_consumption_per_minute=food_consumption_per_minute+$2 WHERE world_id=$3 AND city_id=$1',
+    [cityId, upkeep, owner.worldId])
   return { cityId, jobId, quantity, unitId, facility, deliveredAt, lines, reasonCode: 'TRAINING_BATCH_DELIVERED' }
 }

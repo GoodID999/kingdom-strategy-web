@@ -59,7 +59,7 @@ export async function changeShelter(db: PoolClient, owner: Owner, origin: string
   const config = rules.shelter
   const { rows: [city] } = await db.query<{ status: string, id: string | null, until: Date | null }>(
     `SELECT c.city_map_status AS status,c.expanded_until AS until,b.building_id AS id
-      FROM cities c LEFT JOIN city_buildings b ON c.city_id=b.city_id AND b.building_type='shelter'
+      FROM cities c LEFT JOIN city_buildings b ON c.world_id=b.world_id AND c.city_id=b.city_id AND b.building_type='shelter'
        AND b.completed_level>=$4 WHERE c.world_id=$1 AND c.player_id=$2 AND c.city_id=$3`, [...args, config.level])
   if (city?.status !== 'on_map') throw new CityActionError('CITY_HIBERNATED')
   if (!city.id) throw new CityActionError('SHELTER_REQUIRED')
@@ -71,7 +71,7 @@ export async function changeShelter(db: PoolClient, owner: Owner, origin: string
     if (!order) throw new CityActionError('ORDER_REQUIRED')
     const { lines } = await prepareLines(db, owner, [{ assetId: order.id, delta: -1 }], uuid, now)
     const expandedUntil = new Date(end).toISOString()
-    await db.query('UPDATE cities SET expanded_until=$2 WHERE city_id=$1', [cityId, expandedUntil])
+    await db.query('UPDATE cities SET expanded_until=$2 WHERE world_id=$3 AND city_id=$1', [cityId, expandedUntil, owner.worldId])
     return { cityId, expandedUntil, lines, reasonCode: 'TREATMENT_SLOTS_EXPANDED' }
   }
   const troops: Troops = {}
@@ -110,13 +110,13 @@ export async function healTroops(db: PoolClient, owner: Owner, origin: string, b
   const { cityId, jobId, troops, finishesAt } = batch
   const at = new Date(finishesAt)
   const closed = await db.query(`UPDATE city_jobs SET completed_at=ends_at,updated_at=ends_at,revision=revision+1
-    WHERE job_id=$1 AND completed_at IS NULL AND ends_at=$2 AND kind='treatment'`, [jobId, at])
+    WHERE world_id=$3 AND job_id=$1 AND completed_at IS NULL AND ends_at=$2 AND kind='treatment'`, [jobId, at, owner.worldId])
   if (closed.rowCount !== 1) throw new Error('Unexpected treatment deadline')
   const changes = await transfer(db, owner, origin, cityId, troops, false, uuid, at)
   const { lines } = await prepareLines(db, owner, changes, uuid, at)
   const { food, units } = activeConfig.rules
   const population = units.reduce((sum, u) => sum + (troops[u.id] ?? 0) * u.populationCost, 0)
-  await db.query('UPDATE cities SET food_consumption_per_minute=food_consumption_per_minute+$2 WHERE city_id=$1',
-    [cityId, population * food.perPopulationMinute * food.same[0]])
+  await db.query('UPDATE cities SET food_consumption_per_minute=food_consumption_per_minute+$2 WHERE world_id=$3 AND city_id=$1',
+    [cityId, population * food.perPopulationMinute * food.same[0], owner.worldId])
   return { cityId, jobId, troops, slot: batch.slot, deliveredAt: finishesAt, lines, reasonCode: 'TROOPS_HEALED' }
 }

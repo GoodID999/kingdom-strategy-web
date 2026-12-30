@@ -43,7 +43,7 @@ beforeAll(async () => {
   expect(database).toMatch(/^kingdom_impact_[a-f0-9]{32}$/)
   await admin.query('CREATE DATABASE '+database+' TEMPLATE template0')
   created = true
-  expect(await migrate(pool,clock)).toHaveLength(15)
+  expect(await migrate(pool,clock)).toHaveLength(16)
   // Subtransactions (notably SAVEPOINT user_order) have distinct xmin values.
   // Observe the top-level commit ID only inside this disposable database.
   await pool.query(`CREATE TABLE impact_commits (event_id uuid PRIMARY KEY,tx xid8 NOT NULL);
@@ -117,13 +117,13 @@ export async function lord(worldId:string,standby:Troops,wounded=0,fundMarket=fa
     {kind:'post',reasonCode:'IMPACT_STOCK',changes})
   const revision = async () => Number((await pool.query('SELECT revision FROM players WHERE player_id=$1',[playerId])).rows[0].revision)
   const city = 'cities/'+cityId+'/'
-  async function send(path:string,body:object,expectedRevision:number,requestId=uuid()) {
+  async function send(path:string,body:object,expectedRevision:number,requestId=uuid(),denied?:404) {
     const market = path.startsWith('market/')
     const response = await app.inject({method:'POST',url:'/api/'+path,headers:{
       authorization:'Bearer '+sessionId,...(market && {'x-idempotency-key':requestId}),
     },payload:{...(!market && {worldId,playerId,requestId}),expectedRevision,...body}})
     const result = response.json()
-    expect([200,409],path+' '+response.statusCode+' '+(result.error ?? result.code)).toContain(response.statusCode)
+    expect(denied ? [denied] : [200,409],path+' '+response.statusCode+' '+(result.error ?? result.code)).toContain(response.statusCode)
     return { ...result,http:response.statusCode }
   }
   async function ok(path:string,body:object={}) {

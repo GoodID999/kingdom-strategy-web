@@ -1,3 +1,4 @@
+import { worldKey } from '../apps/server/src/world-keys.ts'
 import { expect, it } from 'vitest'
 import { market,quote } from '../apps/server/src/modules/market/config.ts'
 import { createApp } from '../apps/server/src/app.ts'
@@ -66,7 +67,7 @@ it('provisions a world-scoped plaza once and enforces ownership, quote, stale an
   const alien = await start()
   await get(alien,'cities/'+city.cityId+'/plaza',404)
   for (const [who,route] of [[alien,buy],[buyer,cancel]] as const)
-    expect(await send(who,1,route===buy ? bid : {},route)).toMatchObject({httpStatus:409,code:'MARKET_ORDER_EXPIRED'})
+    expect(await send(who,1,route===buy ? bid : {},route)).toMatchObject({httpStatus:404,code:'ORDER_NOT_FOUND'})
   expect((await send(seller,2,bid,buy)).code).toBe('SELF_PURCHASE')
   for (const change of [{resourceType:'gold'},{quantity:0},{quantity:1.1},{quantity:'2'},{unitPrice:31},
     {unitPrice:0},{quantity:Number.MAX_SAFE_INTEGER},{quantity:Number.MAX_SAFE_INTEGER+1},{quantity:1,etaSeconds:5}])
@@ -126,7 +127,7 @@ it('16 same-key HTTP buys replay one receipt and one exact double entry, rejecti
   [buyer.worldId,buyer.playerId,pending,hash,clock.now()])
   expect(await send(buyer,2,bid,buy,pending)).toMatchObject({httpStatus:409,code:'IDEMPOTENT_UNKNOWN'})
   const busy = uuid()
-  const lease = 'kingdom:market:'+digest([buyer.worldId,buyer.playerId,busy])
+  const lease = worldKey(buyer.worldId, 'market', buyer.playerId,busy)
   await redis.set(lease,'held','PX',30000)
   try {
     expect(await send(buyer,2,bid,buy,busy)).toMatchObject({httpStatus:409,code:'IDEMPOTENT_UNKNOWN'})

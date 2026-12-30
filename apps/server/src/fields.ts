@@ -99,8 +99,8 @@ async function refill(db: PoolClient, worldId: string, vacancy: Vacancy, at: Dat
   const city = await capital(db,owner)
   const gold = vacancy.role_kind === 'goldRefill'
   const defer = async (retry?: Date) => {
-    if (!manual) await db.query('UPDATE world_field_refills SET retry_at=$2 WHERE refill_id=$1',
-      [vacancy.refill_id,retry ?? new Date(at.getTime() + 5 * 60_000)])
+    if (!manual) await db.query('UPDATE world_field_refills SET retry_at=$2 WHERE world_id=$3 AND refill_id=$1',
+      [vacancy.refill_id,retry ?? new Date(at.getTime() + 5 * 60_000), worldId])
     return undefined
   }
   if (!city || city.city_id !== vacancy.origin_city_id) return defer()
@@ -129,7 +129,7 @@ async function refill(db: PoolClient, worldId: string, vacancy: Vacancy, at: Dat
   if (!cell) return defer()
   const targetId = await spawn(db,owner,city,at,uuid,cell.cell_id,templateId)
   await db.query(`UPDATE world_field_refills SET completed_at=$2,spawned_target_id=$3,retry_at=NULL
-    WHERE refill_id=$1`, [vacancy.refill_id,at,targetId])
+    WHERE world_id=$4 AND refill_id=$1`, [vacancy.refill_id,at,targetId, worldId])
   return targetId
 }
 
@@ -170,8 +170,8 @@ export async function refreshField(db: PoolClient, owner: Owner, at: Date, uuid:
     const refillId = await recycleField(db,worldId,previousTargetId,at,uuid)
     if (!refillId) throw new Error('UNKNOWN_FIELD_TEMPLATE')
     const targetId = await spawn(db,owner,city,at,uuid,cell.cell_id,templateId)
-    await db.query('UPDATE world_field_refills SET completed_at=$2,spawned_target_id=$3 WHERE refill_id=$1',
-      [refillId,at,targetId])
+    await db.query('UPDATE world_field_refills SET completed_at=$2,spawned_target_id=$3 WHERE world_id=$4 AND refill_id=$1',
+      [refillId,at,targetId, worldId])
     return { targetId,previousTargetId }
   }
 }

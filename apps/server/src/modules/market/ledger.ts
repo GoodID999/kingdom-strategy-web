@@ -27,7 +27,7 @@ export async function lockPlayers(tx:Tx, actor:Owner | Actor, otherId?:string) {
     const {rows:[row]} = await db.query<Pick<Party,'cityId'|'x'|'y'|'guild'>>(`
       SELECT p.main_city_id AS "cityId",m.x,m.y,g.display_name AS guild
       FROM players p JOIN cities c ON c.city_id=p.main_city_id AND c.player_id=p.player_id AND c.world_id=p.world_id
-      LEFT JOIN map_cells m ON m.cell_id=c.cell_id LEFT JOIN guilds g ON g.guild_id=p.guild_id
+      LEFT JOIN map_cells m ON m.world_id=c.world_id AND m.cell_id=c.cell_id LEFT JOIN guilds g ON g.world_id=p.world_id AND g.guild_id=p.guild_id
       WHERE p.world_id=$1 AND p.player_id=$2`,[worldId,playerId])
     if (!row) throw new Error('City ownership mismatch')
     parties.set(playerId,{ worldId,playerId,player,...row })
@@ -40,7 +40,7 @@ export async function lockStock(tx:Tx, party:Party, settle=true) {
   const { db,now,uuid } = tx
   const { worldId,playerId,cityId,player } = party
   if (settle) await settleCityEvents(db,party,player,now,uuid,{ cityId })
-  else await db.query('SELECT city_id FROM cities WHERE city_id=$1 FOR UPDATE',[cityId])
+  else await db.query('SELECT city_id FROM cities WHERE world_id=$2 AND city_id=$1 FOR UPDATE',[cityId, worldId])
   const params = [worldId,playerId,cityId]
   const scope = "world_id=$1 AND player_id=$2 AND city_id=$3 AND bucket='resource'"
   await db.query('SELECT asset_id FROM assets WHERE '+scope+' ORDER BY asset_id FOR UPDATE',params)

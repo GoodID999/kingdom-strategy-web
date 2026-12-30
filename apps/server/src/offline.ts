@@ -1,10 +1,11 @@
+import { worldKey } from './world-keys.ts'
 import { readSnapshot } from './snapshot.ts'
 import type { GameClock } from '@kingdom/shared'
 import type { Pool, PoolClient } from 'pg'
 import type { Redis } from 'ioredis'
 import { createUuidV7 } from './uuid.ts'
 import { settleCityEvents } from './building-settlement.ts'
-import { digest, guarded } from './request-lock.ts'
+import { guarded } from './request-lock.ts'
 import type { PlayerRequest } from './database.ts'
 import { lockSession, StaleRevision } from './identity.ts'
 import { advanceTimeline, playerTimeline } from './world-time.ts'
@@ -32,7 +33,7 @@ export async function readPlayerDelta(
   connectRedis?: () => Promise<void>, requestId?: string,
 ) {
   const uuid = createUuidV7(clock)
-  const key = 'kingdom:request:' + digest([viewer.worldId, viewer.playerId, requestId ?? uuid()])
+  const key = worldKey(viewer.worldId, 'request', viewer.playerId, requestId ?? uuid())
   return guarded(pool, redis, key, uuid(), connectRedis, async (db, acquire) => {
     const now = clock.now()
     const context = await playerTimeline(db,viewer,uuid,now)

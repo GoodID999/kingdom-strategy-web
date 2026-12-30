@@ -1,3 +1,4 @@
+import { worldKey } from './world-keys.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import type { GameClock } from '@kingdom/shared'
 import type { Redis } from 'ioredis'
@@ -16,7 +17,7 @@ function hash(value: string) {
 }
 
 function ticketKey(ticket: string) {
-  return 'kingdom:admission:' + hash(ticket)
+  return worldKey(ticket.slice(0,36), 'admission', ticket)
 }
 
 // Only a trusted identity gateway or the dormancy worker can issue a grant.
@@ -24,7 +25,7 @@ function ticketKey(ticket: string) {
 export function createAdmissions(redis: Redis, clock: GameClock) {
   const ttl = 300_000
   async function issue(grant: Grant) {
-    const ticket = randomBytes(32).toString('hex')
+    const ticket = grant.worldId + '.' + randomBytes(32).toString('hex')
     const value = JSON.stringify({ grant, expiresAt: clock.now().getTime() + ttl })
     await redis.set(ticketKey(ticket), value, 'PX', ttl)
     return ticket
@@ -43,7 +44,7 @@ export function createAdmissions(redis: Redis, clock: GameClock) {
       return issue({ worldId, playerId, requestId, expectedRevision, kind: 'hibernate' })
     },
     async verify(ticket: unknown, request: Omit<Owner, 'playerId'> & { playerId?: string }) {
-      if (typeof ticket !== 'string' || !/^[a-f0-9]{64}$/.test(ticket)) throw new Error('Invalid admission')
+      if (typeof ticket !== 'string' || !ticket.startsWith(request.worldId + '.') || !/^[a-f0-9]{64}$/.test(ticket.slice(37))) throw new Error('Invalid admission')
       const raw = await redis.get(ticketKey(ticket))
       if (!raw) throw new Error('Invalid admission')
       const { grant, expiresAt }: { grant: Grant, expiresAt: number } = JSON.parse(raw)

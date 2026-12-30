@@ -79,7 +79,7 @@ async function creditGrowth(db: PoolClient, params: string[], origin: string, ev
       ON CONFLICT (player_id,definition_id,reset_window) DO UPDATE SET
         progress=least(g.progress+$8,$9),source_events=array_append(g.source_events,$7::uuid),
         achieved_at=CASE WHEN g.progress+$8 >= $9 THEN $10 END
-      WHERE g.achieved_at IS NULL AND NOT ($7::uuid=ANY(g.source_events))`,
+      WHERE g.world_id=$1 AND g.achieved_at IS NULL AND NOT ($7::uuid=ANY(g.source_events))`,
     [...params,origin,uuid(),q.id,window,event.event_id,amount,q.target,at])
   }
 }
@@ -115,8 +115,8 @@ export async function subscribeQuests(db: PoolClient, owner: Owner, now: Date, t
       UPDATE main_quests SET achieved_at=$4,progress=1,updated_at=$4,revision=revision+1
        WHERE world_id=$1 AND player_id=$2 AND definition_id=$3 AND achieved_at IS NULL
          AND ($3 <> 'B15' OR EXISTS (
-           SELECT 1 FROM main_quests g JOIN quest_achievements a USING(quest_id)
-             JOIN domain_events e ON e.event_id=a.event_id WHERE g.player_id=$2 AND g.definition_id='B14'
+           SELECT 1 FROM main_quests g JOIN quest_achievements a USING(world_id,player_id,quest_id)
+             JOIN domain_events e ON e.world_id=a.world_id AND e.player_id=a.player_id AND e.event_id=a.event_id WHERE g.world_id=$1 AND g.player_id=$2 AND g.definition_id='B14'
                AND e.committed_revision<$6 AND a.achieved_at<=$4))
        RETURNING quest_id,world_id,origin_world_id,player_id,achieved_at)
       INSERT INTO quest_achievements (quest_id,world_id,origin_world_id,player_id,achieved_at,event_id)

@@ -39,13 +39,13 @@ async function arrival(tx: Transaction, battles: Map<string,Battle>, m: March, a
   }
   const battleId = battle.state.battleId
   battles.set(battleId,battle)
-  await db.query("UPDATE marches SET status='battling',battle_id=$2,revision=revision+1 WHERE march_id=$1",[marchId,battleId])
+  await db.query("UPDATE marches SET status='battling',battle_id=$2,revision=revision+1 WHERE world_id=$3 AND march_id=$1",[marchId,battleId, worldId])
   await post(tx,playerId,[cityId],at,active ? 'BATTLE_REINFORCED' : 'BATTLE_STARTED',{ ...reference(m), battleId, side })
 }
 
 // Only a deadline moves the cursor. Re-read after each transition because a new return,
 // a changed battle deadline or a refill can itself be due within this wake.
-export async function advanceTimeline(tx: Transaction, battles: Map<string,Battle>, through: Date, acquire: () => Promise<void>) {
+export async function advanceTimeline(tx: Transaction, battles: Map<string,Battle>, through: Date, acquire: () => Promise<void>, retiring?:string) {
   const { db,worldId,uuid } = tx
   const ids = [...tx.players.keys()]
   type Boundary = { at: Date, priority: number, id: string, player_id: string }
@@ -57,15 +57,15 @@ export async function advanceTimeline(tx: Transaction, battles: Map<string,Battl
           FROM marches WHERE world_id=$1 AND player_id=ANY($2::uuid[])
             AND status IN ('marching_outbound','returning') AND arrives_at<=$3
         UNION ALL
-        SELECT greatest(f.expires_at,(SELECT max(created_at) FROM battle_reports WHERE target_id=f.target_id)),
+        SELECT greatest(f.expires_at,(SELECT max(created_at) FROM battle_reports WHERE world_id=f.world_id AND target_id=f.target_id)),
           3,f.target_id,coalesce(f.owner_player_id,f.player_id)
           FROM fields f WHERE f.world_id=$1 AND f.player_id=ANY($2::uuid[]) AND f.retired_at IS NULL AND f.expires_at<=$3
-            AND (f.guard_style IS NOT NULL OR EXISTS (SELECT 1 FROM marches WHERE expected_target_id=f.target_id))
-            AND NOT EXISTS (SELECT 1 FROM battles b WHERE b.target_id=f.target_id AND b.status='active')
+            AND ($4::uuid IS NULL OR f.target_id<>$4 OR f.guard_style IS NOT NULL)
+            AND NOT EXISTS (SELECT 1 FROM battles b WHERE b.world_id=f.world_id AND b.target_id=f.target_id AND b.status='active')
         UNION ALL
         SELECT coalesce(retry_at,scheduled_at),4,refill_id,owner_player_id FROM world_field_refills
           WHERE world_id=$1 AND owner_player_id=ANY($2::uuid[]) AND completed_at IS NULL AND coalesce(retry_at,scheduled_at)<=$3
-      ) q WHERE at<=$3 ORDER BY at,priority,id LIMIT 1`,[worldId,ids,through])
+      ) q WHERE at<=$3 ORDER BY at,priority,id LIMIT 1`,[worldId,ids,through,retiring])
     const next = Math.min(...[...battles.values()].map(due))
     if (next <= through.getTime() && (!event || next < event.at.getTime() ||
         (next === event.at.getTime() && event.priority > 2))) {
@@ -83,7 +83,7 @@ export async function advanceTimeline(tx: Transaction, battles: Map<string,Battl
       const targetId = await fillVacancy(db,worldId,id,at,uuid)
       if (targetId) await post(tx,playerId,[],at,'FIELD_REFILLED',{ targetId,refillId: id })
     } else {
-      const { rows: [march] } = await db.query<March>('SELECT * FROM marches WHERE march_id=$1',[id])
+      const { rows: [march] } = await db.query<March>('SELECT * FROM marches WHERE world_id=$2 AND march_id=$1',[id, worldId])
       if (priority === 1) await arrival(tx,battles,march!,at)
       else await collect(tx,march!,at)
     }
@@ -99,11 +99,11 @@ export async function playerTimeline(db: PoolClient, owner: { worldId: string, p
   const personal = targetId && (await db.query(
     'SELECT 1 FROM fields WHERE world_id=$1 AND player_id=$2 AND target_id=$3',[worldId,playerId,targetId])).rowCount
   if (!personal) {
-    const result = await db.query(`SELECT 1 WHERE EXISTS (SELECT 1 FROM marches m LEFT JOIN battles b USING(battle_id)
+    const result = await db.query(`SELECT 1 WHERE EXISTS (SELECT 1 FROM marches m LEFT JOIN battles b USING(world_id,battle_id)
       WHERE m.world_id=$1 AND m.player_id=$2 AND ((m.status IN ('marching_outbound','returning') AND m.arrives_at<=$3)
         OR (m.status='battling' AND least(b.next_segment_at,b.deadline_at)<=$3)))
       OR EXISTS (SELECT 1 FROM fields f WHERE world_id=$1 AND player_id=$2 AND retired_at IS NULL AND expires_at<=$3
-        AND (guard_style IS NOT NULL OR EXISTS (SELECT 1 FROM marches WHERE expected_target_id=f.target_id)))
+        AND (guard_style IS NOT NULL OR EXISTS (SELECT 1 FROM marches WHERE world_id=f.world_id AND expected_target_id=f.target_id)))
       OR EXISTS (SELECT 1 FROM world_field_refills WHERE world_id=$1 AND owner_player_id=$2
         AND completed_at IS NULL AND coalesce(retry_at,scheduled_at)<=$3)`,[worldId,playerId,at])
     if (!result.rowCount) return

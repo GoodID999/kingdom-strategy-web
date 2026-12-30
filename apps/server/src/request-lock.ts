@@ -1,3 +1,4 @@
+import { worldKey } from './world-keys.ts'
 import { createHash } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 import type { Redis } from 'ioredis'
@@ -18,7 +19,7 @@ const leases = new WeakMap<PoolClient,(key:string,token:string)=>Promise<void>>(
 export async function researchLease(db:PoolClient,owner:Pick<PlayerRequest,'worldId'|'playerId'>,token:string) {
   const take = leases.get(db)
   if (!take) throw new Error('Missing research transaction')
-  await take('kingdom:research:'+digest([owner.worldId,owner.playerId]),token)
+  await take(worldKey(owner.worldId, 'research', owner.playerId),token)
 }
 
 export function researchTransaction<T>(pool:Pool,redis:Redis,connect:(()=>Promise<void>)|undefined,
@@ -66,14 +67,18 @@ export async function guarded<T>(
   }
 }
 
-export async function readReceipt(db: PoolClient, request: OwnerRequest, hash: string, legacyHash?: string) {
+export async function readReceipt(db: PoolClient, request: OwnerRequest, hash: string, legacyHash?: string,
+  authorize?:()=>Promise<void>) {
   const { rows: [previous] } = await db.query<{ payload_hash: string, result_snapshot: Result }>(
     `SELECT r.payload_hash, e.result_snapshot FROM operation_receipts r
        JOIN domain_events e USING (world_id, player_id, event_id)
       WHERE r.world_id = $1 AND r.player_id = $2 AND r.request_id = $3`,
     [request.worldId, request.playerId, request.requestId])
-  if (previous && previous.payload_hash !== hash && previous.payload_hash !== legacyHash) throw new Error('Request payload mismatch')
-  return previous?.result_snapshot
+  // Exact replays remain valid even after an entity retires. A reused key with
+  // new IDs must pass the same ownership checks as a fresh command.
+  if (previous && (previous.payload_hash === hash || previous.payload_hash === legacyHash)) return previous.result_snapshot
+  await authorize?.()
+  if (previous) throw new Error('Request payload mismatch')
 }
 
 export async function saveReceipt(

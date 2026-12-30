@@ -1,5 +1,5 @@
+import { worldKey } from '../apps/server/src/world-keys.ts'
 import { expect, it } from 'vitest'
-import { digest } from '../apps/server/src/request-lock.ts'
 import { activeConfig } from '../apps/server/src/balance.ts'
 import { app } from './city-fixture.ts'
 import { addTeam, battlefield, command } from './combat-fixture.ts'
@@ -68,8 +68,8 @@ it('filters the entire inbox, cursor, payload and read receipt by world, session
   expect(await get(b, path, 404)).toEqual({ error: 'REPORT_NOT_FOUND' })
   expect(await get(b, '?cursor=' + reportId, 404)).toEqual({ error: 'REPORT_NOT_FOUND' })
   expect(await b.send('reports/' + reportId + '/read', 1)).toMatchObject({ status: 404, error: 'REPORT_NOT_FOUND' })
-  await get(b, path + '?playerId=' + a.playerId, 401)
-  await get(a, path + '?worldId=' + uuid(), 401)
+  await get(b, path + '?playerId=' + a.playerId, 403)
+  await get(a, path + '?worldId=' + uuid(), 403)
   await get(a, '?limit=51', 400)
   await get(a, '?cursor=0', 400)
   expect((await app.inject({ method: 'GET', url: '/api/reports' + path })).statusCode).toBe(401)
@@ -127,7 +127,7 @@ it('deduplicates concurrent reads, rejects reused keys and returns the latest un
   const read = (id: string, rev: number, key: string) => a.send('reports/' + id + '/read', rev, {}, key)
   expect(await read(first, revision - 1, uuid())).toMatchObject({ status: 409, error: 'STALE_REVISION' })
   const retry = () => read(first, revision, requestId)
-  const key = 'kingdom:request:' + digest([a.worldId, a.playerId, requestId])
+  const key = worldKey(a.worldId, 'request', a.playerId, requestId)
   const lease = uuid()
   expect(await redis.set(key, lease, 'PX', 30000, 'NX')).toBe('OK')
   try {

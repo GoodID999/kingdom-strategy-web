@@ -59,9 +59,9 @@ export async function lockContext(db: PoolClient, worldId: string, uuid: () => s
       OR target_id IN (SELECT target_id FROM battles WHERE world_id=$1 AND battle_id=$4))
     ORDER BY target_id ASC FOR UPDATE`, [worldId, ids, targetId, battleId])
   const { rows } = await db.query<BattleRow>(`SELECT b.* FROM battles b WHERE world_id=$1 AND
-    (battle_id=$2 OR (status='active' AND (target_id IN (SELECT target_id FROM fields WHERE target_id=$4
+    (battle_id=$2 OR (status='active' AND (target_id IN (SELECT target_id FROM fields WHERE world_id=$1 AND target_id=$4
         AND player_id=ANY($3::uuid[])) OR EXISTS (
-      SELECT 1 FROM battle_participants p WHERE p.battle_id=b.battle_id AND p.player_id=ANY($3::uuid[])))))
+      SELECT 1 FROM battle_participants p WHERE p.world_id=b.world_id AND p.battle_id=b.battle_id AND p.player_id=ANY($3::uuid[])))))
     ORDER BY battle_id ASC FOR UPDATE`, [worldId,battleId,ids,targetId])
   await db.query(`SELECT march_id FROM marches WHERE world_id=$1 AND player_id=ANY($2::uuid[])
     AND status<>'completed' ORDER BY march_id ASC FOR UPDATE`, [worldId,ids])
@@ -81,7 +81,7 @@ export async function lockContext(db: PoolClient, worldId: string, uuid: () => s
         row.deadline_at.getTime() !== row.started_at.getTime() + state.deadlineSeconds * 1000) throw new Error('BATTLE_MISMATCH')
     let reportId: string | null = null
     if (state.winner) {
-      const result = await db.query<{ report_id: string }>('SELECT report_id FROM battle_reports WHERE battle_id=$1', [row.battle_id])
+      const result = await db.query<{ report_id: string }>('SELECT report_id FROM battle_reports WHERE world_id=$2 AND battle_id=$1', [row.battle_id, worldId])
       reportId = result.rows[0]!.report_id
     } else {
       for (const team of state.teams) if (team.participantType === 'player') owners.add(team.lordId)
@@ -127,7 +127,7 @@ export async function join(tx: Transaction, battle: Battle, team: BattleSession[
     battle.state.battleId, team.side, team.participantType, player ? team.lordId : null, player ? team.cityId : null,
     player ? team.teamId : null, team.enteredSegment ?? 1, counts(team, 'initialCount')])
   if (player) {
-    await tx.db.query(`UPDATE teams SET status='battling',revision=revision+1,updated_at=$2 WHERE team_id=$1`, [team.teamId, at])
+    await tx.db.query(`UPDATE teams SET status='battling',revision=revision+1,updated_at=$2 WHERE world_id=$3 AND team_id=$1`, [team.teamId, at, tx.worldId])
     await refreshFoodConsumption(tx.db, { worldId: tx.worldId, playerId: team.lordId }, team.cityId)
   }
 }

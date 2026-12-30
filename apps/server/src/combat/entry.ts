@@ -66,7 +66,7 @@ async function defendersAt(tx: Transaction, targetId: string, at: Date) {
   const { db,worldId } = tx
   const { rows } = await db.query<{ player_id: string, origin_city_id: string, formation_id: string,
     beneficiary_city_id: string, revision: number }>(`SELECT g.*,t.revision FROM field_garrisons g
-    JOIN teams t ON t.team_id=g.formation_id WHERE g.world_id=$1 AND g.target_id=$2 AND g.status='active'
+    JOIN teams t ON t.world_id=g.world_id AND t.team_id=g.formation_id WHERE g.world_id=$1 AND g.target_id=$2 AND g.status='active'
     ORDER BY g.garrisoned_at,g.garrison_id`,[worldId,targetId])
   if (!rows.length) return
   const { player_id: playerId,beneficiary_city_id: cityId } = rows[0]!
@@ -77,7 +77,7 @@ async function defendersAt(tx: Transaction, targetId: string, at: Date) {
   }
   await settleSupply(tx,at,new Map([[cityId,playerId]]),'field')
   await db.query(`UPDATE field_garrisons SET status='released',boost_active=false,released_at=$2
-    WHERE target_id=$1 AND status='active'`,[targetId,at])
+    WHERE world_id=$3 AND target_id=$1 AND status='active'`,[targetId,at, worldId])
   await refreshFieldProduction(db,{ worldId,playerId },cityId,at)
   await post(tx,playerId,[cityId],at,'GARRISON_ENGAGED',{ targetId,beneficiaryCityId: cityId })
   return defenders
@@ -102,7 +102,7 @@ export async function enterFieldBattle(tx: Transaction, input: Opening | Reinfor
   await save(tx, battle, opening ? input.fieldTemplateId : undefined)
   if (opening && !battle.state.templateId) {
     await tx.db.query(`UPDATE marches SET status='battling',battle_id=$2,revision=revision+1
-      WHERE expected_target_id=$1 AND status='garrisoned'`,[input.targetId,battle.state.battleId])
+      WHERE world_id=$3 AND expected_target_id=$1 AND status='garrisoned'`,[input.targetId,battle.state.battleId, tx.worldId])
   }
   for (const member of opening ? battle.state.teams : battle.state.teams.slice(-1)) await join(tx, battle, member, now)
   return battle

@@ -45,7 +45,7 @@ export async function settleCompletedResearch(db:PoolClient,owner:Owner,origin:s
       VALUES($1,$2,$3,$4,$5,$6,$6)
       ON CONFLICT (world_id,player_id,tech_key) DO UPDATE SET level=excluded.level,updated_at=$6,income_through=$6`,
   [owner.worldId,owner.playerId,origin,key,to,at])
-  await db.query("UPDATE research_queues SET status='completed',completed_at=ends_at WHERE queue_id=$1",[queueId])
+  await db.query("UPDATE research_queues SET status='completed',completed_at=ends_at WHERE world_id=$2 AND queue_id=$1",[queueId, owner.worldId])
   for (const city of cities) await refreshFieldProduction(db,owner,city,at)
   return { queueId,techKey:key,fromLevel:from,toLevel:to,lines:[],reasonCode:'RESEARCH_COMPLETED' }
 }
