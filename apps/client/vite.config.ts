@@ -9,7 +9,7 @@ export default defineConfig(({ mode, command }) => {
   return {
     envDir,
     plugins: [vue()],
-    server: { proxy: { '/health': 'http://127.0.0.1:' + port, '/api': 'http://127.0.0.1:' + port } },
+    server: { proxy: { '/health': 'http://127.0.0.1:' + port, '/api': { target:'http://127.0.0.1:' + port,ws:true } } },
     ...(command === 'build' && {
       define: { 'import.meta.env.VITE_ENABLE_DESIGNER_DEBUG': JSON.stringify('false') },
     }),

@@ -13,6 +13,7 @@ import { jobKey,worldKey } from '../apps/server/src/world-keys.ts'
 import { start } from './city-fixture.ts'
 import { clock,pool,redis,uuid } from './database-fixture.ts'
 import { boot,industry,loseQueues,settled,setup,stop } from './recovery-fixture.ts'
+import { connectSocket } from './transport-fixture.ts'
 
 type Runtime = Awaited<ReturnType<typeof boot>>
 type State = Awaited<ReturnType<typeof setup>>
@@ -35,7 +36,7 @@ async function evidence(worldId:string) {
 
 async function listen(url:string,f:State['a'],scope:string) {
   const messages:{worldId:string,eventId:string,channel:string,kind?:string,chunk?:string}[]=[]
-  const ws=new WebSocket(url.replace('http:','ws:')+'/api/events?'+scope,['kingdom','session.'+f.sessionId])
+  const ws=connectSocket(url,f.sessionId,scope)
   ws.onmessage=e=>messages.push(JSON.parse(String(e.data)))
   await new Promise<void>((resolve,reject)=>{
     ws.onopen=()=>resolve()
@@ -66,7 +67,7 @@ it('isolates overlapping worlds, authenticated IDs, Redis, AOI, guild and person
     const {rows:[pos]}=await pool.query(`SELECT x,y,chunk_x,chunk_y FROM fields JOIN open_map_cells USING(world_id,cell_id)
       WHERE world_id=$1 AND target_id=$2`,[a.worldId,targetId])
     const scope='worldId='+a.worldId+'&guildId='+guild+'&cx='+pos.chunk_x+'&cy='+pos.chunk_y
-    peers.push({...await listen(runtime.url,a,scope),pos,guild,guildEvent})
+    peers.push({...await listen(runtime.url,a,scope),pos,guild,guildEvent,occurredAt:clock.now().toISOString()})
     expect((await pool.query(`SELECT 1 FROM city_jobs WHERE world_id=$1 AND cost_snapshot->>'slotId'='morningstar.plaza.01'`,
       [a.worldId])).rowCount).toBe(1)
     expect((await pool.query(`SELECT 1 FROM operation_receipts WHERE world_id=$1 AND request_id='same-build'`,[a.worldId])).rowCount).toBe(1)
@@ -127,9 +128,9 @@ it('isolates overlapping worlds, authenticated IDs, Redis, AOI, guild and person
   await resume(runtime)
   for (const [index,{a}] of [left,right].entries()) {
     await settled(a.worldId)
-    const {messages,ws,guildEvent,guild}=peers[index]!
+    const {messages,ws,guildEvent,guild,occurredAt}=peers[index]!
     await expect.poll(()=>messages.filter(m=>m.channel==='guild')).toEqual([
-      {channel:'guild',guildId:guild,eventId:guildEvent,worldId:a.worldId},
+      {channel:'guild',guildId:guild,eventId:guildEvent,worldId:a.worldId,occurredAt},
     ])
     const events=(await pool.query('SELECT event_id FROM domain_events WHERE world_id=$1 AND player_id=$2',
       [a.worldId,a.playerId])).rows.map(r=>r.event_id)

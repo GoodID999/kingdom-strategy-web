@@ -594,3 +594,22 @@
 - **Redis 與 BullMQ**　[共用命名](../../apps/server/src/world-keys.ts) 採 `ks:w:{worldId}:用途:SHA256(JSON.stringify(parts))`，適用授權票、請求與業務鎖。票券帶世界前綴，部署前核發的舊票須重取。BullMQ 保留自己的佇列鍵，Job ID 採 `w-世界UUID-種類-實體UUID`，世界時間線再附到期毫秒。Payload 必帶世界，Worker 先核對 Job ID 再核對 PG 歸屬與到期狀態。舊格式工作不執行，由 PG 補排。現無獨立世界快取或 Redis Pub/Sub。
 - **自癒**　[執行期](../../apps/server/src/runtime.ts) 開機掃描未完成的城務、研究、商隊與訂單、行軍／戰鬥／野地和未派發 Outbox。每輪結束後一秒再掃到期待辦，每 30 輪重建未來排程。可重入的 `reconcile()` 合併重疊呼叫，完整掃描要求不由僅掃到期的輪次代替。排程只喚醒，結算資格依 PG 與 GameClock。日週切沿用世界時區與惰性計算。城務、研究與行軍 Worker 在同一實例按世界排隊再取連線，API 及其他實例仍依交易、固定鎖序與收據協調。關閉時停止掃描、斷開推播、排空 HTTP 及 Worker，再釋放資料連線。
 - **事件交付**　[派發器](../../apps/server/src/outbox.ts) 依世界、領主與修訂順序處理，同筆提交資料庫訂閱效果及派發進度。[單實例 WebSocket](../../apps/server/src/realtime.ts) 於 `/api/events` 升級，驗證工作階段及訂閱，發送時重驗工作階段與公會。個人、公會和開放 AOI 分區只收到必要的更新提示。外部送達採至少一次重送語義，接收端依 `(worldId,eventId,channel)` 去重並在重連後拉取差量。未提供跨實例轉送或離線訊息保管。
+
+## WO-036 · 分級限流、傳輸防護與即時補同步（2026-12-30）
+
+- **限流契約**　[Fastify](../../apps/server/src/game-api.ts) 在解析內容前扣 IP 額度，通過工作階段及歸屬檢查或核實授權票後才扣身分額度。領主採 `playerId`，路由按模組或城內功能分組，不隨城池、目標 ID 或請求編號分桶。L1 目前涵蓋訪客建角與綁定，外部登入、註冊及換票由受信入口負責。L3 含 GET、HEAD 及既有 world、world/aoi、session/check、offline/delta 查詢。其他遊戲 POST 走 L2，內部休眠先核發票據再依世界及領主扣額。
+- **預設與調整**　[啟動選項](../../apps/server/src/limits.ts) 可覆寫每桶的正整數額度及視窗毫秒數。環境變數以 `RL_` 加下表代碼設定次數，另加 `_MS` 調整視窗。連線數另用 `WS_CONNECTIONS_IP`、`WS_CONNECTIONS_PLAYER`。
+
+| 等級 | IP | 身分或操作 |
+| --- | --- | --- |
+| L1 | AUTH_IP 30／60 秒 | ACCOUNT 6／60 秒，取授權票核實的帳號識別 |
+| L2 | WRITE_IP 200／秒 | WRITE 每世界、領主、路由群組 32／秒 |
+| L3 | READ_IP 300／秒 | READ 每世界、領主共 90／秒 |
+| L4 | HANDSHAKE_IP 40／10 秒，同時 32 條 | 每世界、領主 HANDSHAKE 12／10 秒，同時 3 條，SUBSCRIPTION 4／秒，FRAME 10／秒 |
+
+- **鍵與回應**　[世界鍵](../../apps/server/src/world-keys.ts) 採 `ks:w:{worldId}:rl:規則:摘要`，全域採 `ks:global:rl:規則:摘要`，摘要為身分與群組的 JSON 陣列經 SHA-256 計算。測試以隔離命名空間清理。各桶獨立以 Lua 原子移除過期成員、檢查、加入唯一 UUIDv7 並設 TTL，時間取自 GameClock。被拒不延長該桶。回應附 X-RateLimit-Limit、Remaining、Reset（Unix 秒），超額回 429、RATE_LIMITED、Retry-After（秒）。WS 活躍數用 Redis 到期時間及可續租成員，關閉即釋放，超量控制訊框回 1008 RATE_LIMITED。
+- **傳輸**　[HTTP 與 Upgrade](../../apps/server/src/transport.ts) 套用 nosniff、DENY、strict-origin-when-cross-origin、禁用相機／麥克風／定位／支付、COOP 與 CORP same-origin。HTTPS 或正式環境加 HSTS。移除伺服器指紋，內容上限 4,096 bytes，例外只回通用錯誤碼。API 的 CSP 預設拒絕所有來源，禁止嵌框、base 與表單。頁面只接受同源程式、樣式、連線與字型，圖像另允許 blob、data，Worker 另允許 blob。使用 PixiJS 內建免動態編譯介面，毋須 unsafe-eval 或 unsafe-inline。
+- **部署**　正式環境須設定 `ALLOWED_ORIGINS`，用逗號分隔完整來源，未列入即拒絕帶 Origin 的 HTTP 與 WS。WS 缺 Origin 也拒絕。未設清單時限非正式環境的同源本機開發。預設採直連 IP，若前方有一層受信代理，僅在設定 `TRUSTED_PROXY_IP` 且直連位址相符時取代理追加的 X-Forwarded-For 最後一個 IP。代理須覆寫或正確追加真實來源。
+- **補同步**　[WS](../../apps/server/src/realtime.ts) 在 /api/events 握手時固定個人、所屬公會及可選開放 AOI，換區重新握手。預設每 20 秒送隨機 ping，下次仍缺對應 pong 即斷開。推播含 Outbox 的 UUIDv7 eventId、worldId、occurredAt，個人另含 revision。以 `ks:w:{worldId}:realtime:history` 記錄首次派發順序，同毫秒或補結算也依派發先後排序。只留最近 1,000 筆 ID，閒置 600 秒到期，可用 `WS_HEARTBEAT_MS`、`WS_HISTORY_SIZE`、`WS_HISTORY_TTL_MS` 調整。
+- **可見性**　[唯讀 GET](../../apps/server/src/realtime-sync.ts) /api/realtime/sync?afterEventId=… 重新核對工作階段、世界、領主與當前公會。AOI 要求同工作階段仍訂閱該區，並重查野地公開性與持有人。用 PG 原有事件主鍵取回最小通知，回 delta、events、latestEventId。游標缺漏、淘汰或失去可見性時回 resync_required。偽造歸屬回 403，他服游標回 404。GET /api/realtime/snapshot 讀權威快照，兩者皆用 REPEATABLE READ、READ ONLY，無須 Migration 0017。
+- **前端**　[同步管理器](../../apps/client/src/api/realtime.ts) 先重綁訂閱並暫存推播，再處理補差量。每會話記住最近 1,000 個 ID，同一事件跨頻道合併，丟棄不遞增的個人修訂。依序處理通知，同批個人異動合併讀取權威快照，失效游標自動全量讀取並刷新 AOI。成功後才推進游標。重試自 500 毫秒起倍增、加減 20% 抖動、最高 30 秒。認證失效或主動離線停止，頁面離開或換世界取消計時器、監聽器、讀取及緩衝。

@@ -13,6 +13,7 @@ import { createSettlementService } from '../apps/server/src/settlement.ts'
 import { createUuidV7 } from '../apps/server/src/uuid.ts'
 import { createGuestService } from '../apps/server/src/world-commands.ts'
 import { seededDraw } from './local-world.ts'
+import { clearTransport } from './transport-fixture.ts'
 
 if (existsSync('.env')) process.loadEnvFile()
 const options = postgresOptions(process.env)
@@ -26,7 +27,9 @@ const admin = createPostgres({ ...options,query_timeout:15000 })
 const connections = openConnections(process.env,{ ...options,database,max:24 })
 export const { pool,redis } = connections.game
 let draw=seededDraw(42)
-const app = createApp(clock,connections,undefined,undefined,max=>draw(max))
+// Two 16-way waves plus the setup orders share a frozen game instant.
+const app = createApp(clock,connections,undefined,undefined,max=>draw(max),undefined,undefined,
+  {namespace:database,quotas:{write:[48,1000]}})
 let created = false
 
 export const deadlocks = async () => Number((await admin.query(
@@ -57,6 +60,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   try {
+    if (redis.status==='ready') await clearTransport(redis,database)
     await app.close()
     if (created) expect(await deadlocks()).toBe(0)
   } finally {

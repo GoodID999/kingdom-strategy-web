@@ -12,7 +12,6 @@ type Claim = Extract<QuestAction, { kind: 'claim' }>
 type Result = Parameters<typeof recordEvent>[3]
 
 export async function questSnapshot(db: PoolClient, owner: Owner, config: ReturnType<typeof configFor>, now: Date, timezone: string) {
-  await subscribeQuests(db, owner, now)
   const params = [owner.worldId, owner.playerId]
   const { rows } = await db.query<QuestState>(`SELECT definition_id AS id,status,claimed_at AS "claimedAt",
     claimed_config_version AS "claimedConfigVersion",reward_snapshot->'reward' AS reward

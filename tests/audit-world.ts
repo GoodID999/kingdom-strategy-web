@@ -1,4 +1,5 @@
 import { serveClient } from './serve-client.ts'
+import { clearTransport } from './transport-fixture.ts'
 import type { GameClock } from '@kingdom/shared'
 type Pool = ReturnType<typeof openConnections>['game']['pool']
 import { createAdmissions } from '../apps/server/src/admissions.ts'
@@ -46,7 +47,7 @@ export async function auditWorld(clock: GameClock, seed = 42, area = false, buil
   const { pool,redis,connectRedis } = connections.game
   const create:typeof createApp = built
     ? (await import(new URL('../apps/server/dist/app.js',import.meta.url).href)).createApp : createApp
-  const app = create(clock,connections,undefined,undefined,seededDraw(seed))
+  const app = create(clock,connections,undefined,undefined,seededDraw(seed),undefined,undefined,{namespace:schema})
   const packets: {path:string,bytes:number,status:number}[] = []
   app.addHook('onSend', async (request,reply,payload) => {
     if (request.url.startsWith('/api/') && typeof payload === 'string') {
@@ -60,6 +61,7 @@ export async function auditWorld(clock: GameClock, seed = 42, area = false, buil
   async function close() {
     try {
       if (ticket) await admissions.revoke(ticket)
+      if (redis.status==='ready') await clearTransport(redis,schema)
     } finally {
       try {
         if (created) await pool.query('DROP SCHEMA '+schema+' CASCADE')

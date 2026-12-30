@@ -9,6 +9,7 @@ import { createSettlementService, prepareLines, recordEvent } from '../apps/serv
 import { digest, guarded, saveReceipt } from '../apps/server/src/request-lock.ts'
 import { once } from 'node:events'
 import { createServer } from 'vite'
+import { clearTransport } from './transport-fixture.ts'
 import { createAdmissions } from '../apps/server/src/admissions.ts'
 import { createApp } from '../apps/server/src/app.ts'
 import { openConnections, postgresOptions } from '../apps/server/src/connections.ts'
@@ -96,12 +97,13 @@ export async function startLocalWorld(clock = adjustableClock(), draw?: (max: nu
   const admissions = createAdmissions(redis, clock)
   let ticket: string | undefined
   let vite: Awaited<ReturnType<typeof createServer>> | undefined
-  const app = createApp(clock, connections, undefined, undefined, draw)
+  const app = createApp(clock, connections, undefined, undefined, draw,undefined,undefined,{namespace:schema})
   let created = false
   async function close() {
     try {
       await vite?.close()
       if (ticket) await admissions.revoke(ticket)
+      if (redis.status==='ready') await clearTransport(redis,schema)
       if (created) await pool.query('DROP SCHEMA ' + schema + ' CASCADE')
     } finally {
       await app.close()
@@ -201,7 +203,7 @@ export async function startLocalWorld(clock = adjustableClock(), draw?: (max: nu
       root: 'apps/client',
       define: { 'import.meta.env.VITE_LOCAL_WORLD': JSON.stringify('true'),
         'import.meta.env.VITE_ENABLE_DESIGNER_DEBUG': JSON.stringify('true') },
-      server: { host: ip, headers: { 'Cache-Control': 'no-store' }, proxy: { '/api': api, '/health': api } },
+      server: { host: ip, headers: { 'Cache-Control': 'no-store' }, proxy: { '/api': {target:api,ws:true}, '/health': api } },
       plugins: [{
         name: 'isolated-guest',
         transformIndexHtml() {

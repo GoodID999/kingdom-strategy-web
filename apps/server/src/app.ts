@@ -5,6 +5,9 @@ import { resetSchedule } from './game-time.ts'
 import { createUuidV7 } from './uuid.ts'
 import type { openConnections } from './connections.ts'
 import { registerGameApi } from './game-api.ts'
+import { createLimits, transportOptions, type TransportOptions } from './limits.ts'
+import { secure } from './transport.ts'
+import { createRealtime } from './realtime.ts'
 import type { Schedule } from './modules/market/actions.ts'
 import { worldPolicy } from './world-policy.ts'
 import metadata from '../package.json' with { type: 'json' }
@@ -27,13 +30,20 @@ export function createApp(
   policy = worldPolicy(),
   draw?: (max: number) => number,
   schedule?: Schedule, research?: ScheduleResearch,
+  options?: TransportOptions,
 ) {
   new Intl.DateTimeFormat('en', { timeZone: timezone })
-  const app = Fastify({ genReqId: createUuidV7(clock), requestIdHeader: false,
+  const config = transportOptions(options)
+  const app = Fastify({ genReqId: createUuidV7(clock), requestIdHeader: false, bodyLimit:4096,
     ajv: { customOptions: { coerceTypes: false, removeAdditional: false } } })
   app.addHook('onClose', connections.close)
+  secure(app,config)
   const game = connections.game
-  if (game) app.register(async api => registerGameApi(api, game, clock, policy, draw, schedule, research), { prefix: '/api' })
+  const realtime = game && createRealtime(game,clock,config,createLimits(game,clock,config))
+  if (game && realtime) {
+    realtime.attach(app)
+    app.register(async api => registerGameApi(api, game, clock, policy, realtime, draw, schedule, research), { prefix: '/api' })
+  }
   app.get<{ Querystring: { since: string } }>('/health/time', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')
     const since = request.query.since
@@ -57,5 +67,5 @@ export function createApp(
       redis,
     }
   })
-  return app
+  return Object.assign(app,{ deliverRealtime:realtime?.deliver })
 }

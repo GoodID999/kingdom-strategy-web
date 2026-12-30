@@ -1,6 +1,7 @@
 import { levels, percent } from './modules/academy/config.ts'
 import { readMarches } from './march-target.ts'
 import { questSnapshot } from './quests.ts'
+import { subscribeQuests } from './quest-events.ts'
 import { treatmentOrders, treatments } from './shelter.ts'
 import { readCommand } from './heroes.ts'
 import { trainingQueue } from './military.ts'
@@ -26,7 +27,8 @@ function formatHundredths(value: bigint) {
 }
 
 export async function readSnapshot(db: PoolClient, owner: { worldId: string, playerId: string },
-  player: { level: number, config_version: string, world_timezone: string }, now: Date): Promise<PlayerSnapshot> {
+  player: { level: number, config_version: string, world_timezone: string }, now: Date,
+  mode:'settle'|'read-only'='settle'): Promise<PlayerSnapshot> {
   const config = configFor(player.config_version)
   const params = [owner.worldId, owner.playerId]
   const sites = await readSites(db, owner, config)
@@ -101,6 +103,7 @@ export async function readSnapshot(db: PoolClient, owner: { worldId: string, pla
       constructionUntil:until && until>now ? until.toISOString() : null,marchSlots:baseMarchSlots+bonus }
     return { ...city,...capacity }
   })
+  if (mode==='settle') await subscribeQuests(db,owner,now)
   return { ...await questSnapshot(db, owner, config, now, player.world_timezone), configVersion: config.configVersion, level: player.level,
     marches: await readMarches(db, owner),
     unreadReportCount: await unreadReportCount(db, owner),

@@ -7,6 +7,7 @@ import { ManualGameClock } from '../apps/server/src/game-time.ts'
 import { migrate } from '../apps/server/src/migrations.ts'
 import { createSettlementService } from '../apps/server/src/settlement.ts'
 import { createUuidV7 } from '../apps/server/src/uuid.ts'
+import { clearTransport } from './transport-fixture.ts'
 
 if (existsSync('.env')) process.loadEnvFile()
 const config = postgresOptions(process.env)
@@ -19,6 +20,7 @@ if (!local.includes(config.host ?? '') ||
 export const clock = new ManualGameClock(new Date('2026-12-17T15:59:59.999Z'))
 export const uuid = createUuidV7(clock)
 const schema = 'kingdom_test_' + uuid().replaceAll('-', '')
+process.env.KS_REDIS_NAMESPACE = schema
 export const testDatabase = { ...config, options: config.options + ' -c search_path=' + schema }
 export const pool = createPostgres(testDatabase)
 export const redis = createRedis(process.env)
@@ -37,10 +39,11 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  redis.disconnect()
   try {
+    if (redis.status==='ready') await clearTransport(redis,schema)
     if (created) await pool.query('DROP SCHEMA ' + schema + ' CASCADE')
   } finally {
+    redis.disconnect()
     await pool.end()
   }
 })

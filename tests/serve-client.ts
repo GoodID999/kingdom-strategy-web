@@ -2,6 +2,8 @@ import { readFile, readdir } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import type { createApp } from '../apps/server/src/app.ts'
 
+if (import.meta.main) void import('./transport-browser.ts')
+
 export async function serveClient(app:ReturnType<typeof createApp>, guest?:{ worldId:string, requestId:string, ticket:string }) {
   const root = 'apps/client/dist'
   const html = await readFile(join(root,'index.html'),'utf8')

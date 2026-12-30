@@ -1,4 +1,5 @@
 import { ScopeError, sessionOwner } from './scope.ts'
+import type { createRealtime } from './realtime.ts'
 import { createAcademy, type ScheduleResearch } from './modules/academy/actions.ts'
 import type { ResearchIntent } from './modules/academy/contract.ts'
 import { createShop, ShopError } from './modules/shop/purchase.ts'
@@ -40,7 +41,7 @@ const maxPageCells = 16 * 16
 
 function schema(properties: Record<string, unknown>, required = Object.keys(properties)) {
   return { schema: { body: { type: 'object', additionalProperties: false, required,
-    properties } }, bodyLimit: 4096 }
+    properties } } }
 }
 
 function bearer(request: Pick<FastifyRequest, 'headers'>) {
@@ -70,14 +71,27 @@ const failures = new Map<string, [number, string]>([
 
 export function registerGameApi(
   api: FastifyInstance, game: ReturnType<typeof openConnections>['game'], clock: GameClock,
-  policy: ReturnType<typeof worldPolicy>, draw?: (max: number) => number,
+  policy: ReturnType<typeof worldPolicy>, realtime:ReturnType<typeof createRealtime>, draw?: (max: number) => number,
   schedule?: Schedule, research?: ScheduleResearch,
 ) {
   const { pool, redis, connectRedis } = game
   const admissions = createAdmissions(redis, clock)
   const commands = createWorldCommands(pool, redis, clock, { connectRedis, landing: policy.landing, draw })
-  api.addHook('onRequest', async (_req, reply) => { reply.header('Cache-Control', 'no-store') })
-  api.addHook('preValidation', async req => {
+  const { limits } = realtime
+  const reads = new Set(['/api/world','/api/world/aoi','/api/session/check','/api/offline/delta'])
+  function tier(req:FastifyRequest) {
+    const route = req.routeOptions.url!
+    if (route==='/api/guests' || route==='/api/guests/bind') return 'auth'
+    return req.method!=='POST' || reads.has(route) ? 'read' : 'write'
+  }
+  function group(route:string) {
+    const [, ,module,,action] = route.split('/')
+    return module==='cities' && action ? action : module
+  }
+  api.addHook('onRequest',async (req,reply)=>{
+    if (!await limits.http(reply,`${tier(req)}Ip`,limits.clientIp(req.raw) ?? req.ip)) return reply
+  })
+  api.addHook('preValidation', async (req,reply) => {
     const route = req.routeOptions.url
     const body = req.body as Partial<Owner> | undefined
     const query = req.query as Partial<Owner>
@@ -86,7 +100,9 @@ export function registerGameApi(
       return
     }
     const claims = [body,query].filter(c => c?.worldId!==undefined || c?.playerId!==undefined)
-    if (!claims.length) return
+    // Without a bearer or scope claims, preserve schema errors before the
+    // handler rejects missing credentials. The IP bucket was charged above.
+    if (!claims.length && !req.headers.authorization) return
     const actor = await sessionOwner(pool,bearer(req),clock)
     for (const claim of claims) {
       if (claim?.worldId!==undefined && claim.worldId!==actor.worldId &&
@@ -98,6 +114,8 @@ export function registerGameApi(
         throw new ScopeError('PLAYER_SCOPE')
       }
     }
+    const rule = tier(req)
+    if (rule!=='auth' && !await limits.http(reply,rule,actor.playerId,actor.worldId,rule==='write' ? group(route!) : '')) return reply
   })
   api.setErrorHandler((error, _request, reply) => {
     if (error instanceof ScopeError) {
@@ -132,28 +150,38 @@ export function registerGameApi(
     return admissions.verify(request.headers['x-admission'], request.body)
   }
 
-  api.post<{ Body: Guest }>('/guests', schema({ ...common, expectedRevision: { const: 0 }, region }), async req => {
+  api.get('/realtime/sync', async (req,reply)=>{
+    const result = await realtime.sync(bearer(req),new URL(req.url,'http://localhost').searchParams)
+    return reply.code(result.status).send(result.body)
+  })
+  api.get('/realtime/snapshot',{schema:{querystring:{type:'object',additionalProperties:false,
+    properties:{worldId:id,playerId:id}}}},async req=>realtime.snapshot(bearer(req)))
+
+  api.post<{ Body: Guest }>('/guests', schema({ ...common, expectedRevision: { const: 0 }, region }), async (req,reply) => {
     const grant = await authorize(req)
     if (grant.kind !== 'guest' || grant.region !== req.body.region) throw new Error('Invalid admission')
+    if (!await limits.http(reply,'account',grant.subjectHash)) return reply
     const start = createGuestService(pool, redis, clock, {
       allowIp: async ip => grant.ipHash === ip,
       verifyTurnstile: async () => grant.turnstileVerified,
     })
-    const result = await start({ ...req.body, subjectHash: grant.subjectHash, ipHash: admissions.ipHash(req.ip) },
+    const result = await start({ ...req.body, subjectHash: grant.subjectHash, ipHash: admissions.ipHash(limits.clientIp(req.raw) ?? req.ip) },
       grant.sessionId)
     return { ...result, sessionId: grant.sessionId }
   })
 
-  api.post<{ Body: Owner }>('/guests/bind', schema(owner), async req => {
+  api.post<{ Body: Owner }>('/guests/bind', schema(owner), async (req,reply) => {
     const request = player(req)
     const grant = await authorize(req)
     if (grant.kind !== 'bind' || grant.sessionId !== request.sessionId) throw new Error('Invalid admission')
+    if (!await limits.http(reply,'account',grant.subjectHash)) return reply
     return commands.submit({ request, intent: { kind: 'bind', provider: grant.provider, subjectHash: grant.subjectHash } })
   })
 
-  api.post<{ Body: Owner }>('/internal/cities/hibernate', schema(owner), async req => {
+  api.post<{ Body: Owner }>('/internal/cities/hibernate', schema(owner), async (req,reply) => {
     const grant = await authorize(req)
     if (grant.kind !== 'hibernate') throw new Error('Invalid admission')
+    if (!await limits.http(reply,'write',grant.playerId,grant.worldId,'hibernate')) return reply
     return commands.submit({ request: req.body, policy, intent: { kind: 'hibernate' } })
   })
 

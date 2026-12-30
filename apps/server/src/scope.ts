@@ -5,8 +5,8 @@ import type { PlayerRequest } from './database.ts'
 export class ScopeError extends Error {}
 
 export async function sessionOwner(db: Pool | PoolClient, sessionId: string, clock: GameClock) {
-  const { rows: [owner] } = await db.query<{ worldId:string, playerId:string, guildId:string|null }>(
-    `SELECT s.world_id AS "worldId",s.player_id AS "playerId",p.guild_id AS "guildId"
+  const { rows: [owner] } = await db.query<{ worldId:string, playerId:string, guildId:string|null, revision:number }>(
+    `SELECT s.world_id AS "worldId",s.player_id AS "playerId",p.guild_id AS "guildId",p.revision
        FROM player_sessions s JOIN players p USING(world_id,player_id)
        JOIN accounts a ON a.account_id=p.account_id AND a.world_id=p.world_id
       WHERE s.session_id=$1 AND s.revoked_at IS NULL AND s.expires_at>$2 AND a.deleted_at IS NULL`,

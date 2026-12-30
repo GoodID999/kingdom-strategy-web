@@ -1,5 +1,6 @@
 import { worldKey } from '../apps/server/src/world-keys.ts'
-import { afterAll, beforeAll, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
+import { clearTransport } from './transport-fixture.ts'
 import { createAdmissions } from '../apps/server/src/admissions.ts'
 import { inTransaction, lockCities } from '../apps/server/src/database.ts'
 import { createSettlementService } from '../apps/server/src/settlement.ts'
@@ -11,6 +12,14 @@ import { addTeam, battlefield } from './combat-fixture.ts'
 import { app, start } from './city-fixture.ts'
 import { clock, fixture, pool, redis, uuid } from './database-fixture.ts'
 
+// This suite deliberately runs up to six 16-way write races per group at one
+// frozen game instant. Keep both finite buckets active above those bursts.
+vi.hoisted(()=>{
+  vi.stubEnv('RL_WRITE','112')
+  vi.stubEnv('RL_WRITE_IP','600')
+})
+afterAll(()=>vi.unstubAllEnvs())
+afterEach(()=>clearTransport(redis,process.env.KS_REDIS_NAMESPACE!))
 const routes: string[] = []
 app.addHook('onRoute', route => {
   for (const method of [route.method].flat()) {
@@ -113,6 +122,7 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
           ...(grant && { 'x-admission': grant }) } })
       const result = await r.json()
       expect(r.headers.get('cache-control')).toBe('no-store')
+      for (const name of ['limit','remaining','reset']) expect(r.headers.get('x-ratelimit-'+name),route).toMatch(/^\d+$/)
       expect(r.status, route+' '+result.error).toBe(status)
       if (error) expect(market && result.code ? result.code : result.error,route).toBe(error)
     }

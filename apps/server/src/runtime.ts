@@ -2,7 +2,7 @@ import type { GameClock } from '@kingdom/shared'
 import { createApp } from './app.ts'
 import type { openConnections } from './connections.ts'
 import { createMarchService } from './marches.ts'
-import { createRealtime } from './realtime.ts'
+import type { TransportOptions } from './limits.ts'
 import { createCaravanQueue } from './workers/caravan.ts'
 import { createCityQueue } from './workers/city.ts'
 import { createOutboxQueue } from './workers/outbox.ts'
@@ -10,19 +10,17 @@ import { createResearchQueue } from './workers/research.ts'
 import { createWorldQueue } from './world-queue.ts'
 import { worldPolicy } from './world-policy.ts'
 
-export function createRuntime(clock:GameClock,connections:ReturnType<typeof openConnections>,prefix='kingdom') {
+export function createRuntime(clock:GameClock,connections:ReturnType<typeof openConnections>,prefix='kingdom',options?:TransportOptions) {
   const game = connections.game
   const { pool,redis,connectRedis } = game
-  const realtime = createRealtime(pool,clock)
   const research = createResearchQueue(game,clock,prefix+'-research')
   const caravans = createCaravanQueue(pool,redis,clock,prefix+'-market',connectRedis)
   const cities = createCityQueue(game,clock,prefix+'-city')
   const world = createWorldQueue(redis,createMarchService(pool,redis,clock,connectRedis),prefix+'-world-clock')
-  const outbox = createOutboxQueue(game,clock,realtime.deliver,prefix+'-outbox')
-  const queues = [world,cities,research,caravans,outbox]
   const app = createApp(clock,connections,process.env.WORLD_TIMEZONE,worldPolicy(process.env),
-    undefined,caravans.schedule,research.schedule)
-  realtime.attach(app)
+    undefined,caravans.schedule,research.schedule,options)
+  const outbox = createOutboxQueue(game,clock,app.deliverRealtime!,prefix+'-outbox')
+  const queues = [world,cities,research,caravans,outbox]
 
   // Queue excess HTTP work before it takes a connection. Leave room for deadline
   // workers to release the very rows that a burst of player requests may await.

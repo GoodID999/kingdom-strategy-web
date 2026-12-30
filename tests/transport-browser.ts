@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict'
+import { runCase } from '../tools/phase3-browser.ts'
+
+function observe() {
+  const live = new Map<object,{context:WebGLRenderingContext,type:string}>()
+  const created:Record<string,number> = {}, released:Record<string,number> = {}
+  const violations:string[] = []
+  let mipmaps = 0
+  document.addEventListener('securitypolicyviolation',e=>violations.push(e.violatedDirective))
+  for (const prototype of [WebGLRenderingContext.prototype,WebGL2RenderingContext.prototype]) {
+    for (const type of ['Texture','Buffer','Framebuffer','Renderbuffer','Shader','Program','VertexArray',
+      'Sampler','Query','TransformFeedback','Sync']) {
+      const make = type==='Sync' ? 'fenceSync' : 'create'+type
+      const remove = 'delete'+type
+      const create = Reflect.get(prototype,make)
+      const destroy = Reflect.get(prototype,remove)
+      if (!create || !destroy) continue
+      Reflect.set(prototype,make,function(this:WebGLRenderingContext,...args:unknown[]){
+        const obj = Reflect.apply(create,this,args) as object|null
+        if (obj) {
+          live.set(obj,{context:this,type})
+          created[type]=(created[type] ?? 0)+1
+        }
+        return obj
+      })
+      Reflect.set(prototype,remove,function(this:WebGLRenderingContext,obj:object){
+        if (live.delete(obj)) released[type]=(released[type] ?? 0)+1
+        return Reflect.apply(destroy,this,[obj])
+      })
+    }
+    const mip = prototype.generateMipmap
+    prototype.generateMipmap = function(target) {
+      mipmaps++
+      mip.call(this,target)
+    }
+  }
+  const measure = ()=>{
+    const detached = [...live.values()].filter(v=>!(v.context.canvas as HTMLCanvasElement).isConnected)
+    const active = detached.filter(v=>!v.context.isContextLost())
+    const textures = detached.filter(o=>o.type==='Texture').length
+    const buffers = active.filter(o=>o.type==='Buffer').length
+    const other = active.filter(o=>!['Texture','Buffer'].includes(o.type)).length
+    return {created,released,mipmaps,violations,textures,buffers,other,contextFreed:detached.length-active.length}
+  }
+  Object.assign(window,{measure})
+  return measure()
+}
+
+async function hud() {
+  await document.fonts.ready
+  const world = !!document.querySelector('.region-map')
+  const reference:Record<string,number[]>={
+    '.identity':[17,16,212,55],'.scenes':[17,79,192,32],'.castle-strip':[245,16,76,68],'.resources':[952,16,472,52],
+    '.quick-quest':[17,672,262,44],'.messages':[17,726,234,69],'.main-nav':[737,722,687,73],
+    ...(world ? {'.region-map':[1181,82,243,164],'.field-refresh':[1256,254,168],'.marches':[1256,306,168]} :
+      {'.city-view':[403.5,749,173,40],'.city-shortcuts':[1375,130,48,143]}),
+  }
+  const shift:string[]=[],overlap:string[]=[],overflow:string[]=[]
+  const boxes=Object.entries(reference).map(([name,expected])=>{
+    const el=document.querySelector(name)!
+    const {x,y,width,height}=el.getBoundingClientRect()
+    if(expected.some((v,i)=>v!==[x,y,width,height][i])) shift.push(name)
+    if(x<0 || y<0 || x+width>innerWidth || y+height>innerHeight ||
+      el.scrollWidth>el.clientWidth || el.scrollHeight>el.clientHeight) overflow.push(name)
+    return {name,x,y,width,height}
+  })
+  for(const [i,a] of boxes.entries()) for(const b of boxes.slice(0,i)) {
+    if(a.x<b.x+b.width && b.x<a.x+a.width && a.y<b.y+b.height && b.y<a.y+a.height) overlap.push(a.name+'/'+b.name)
+  }
+  return {shift,overlap,overflow}
+}
+
+await runCase('chrome',async ({page,record,begin,capture,world})=>{
+  const errors = {console:0,page:0,http404:0,blocked:0}
+  let sockets=0
+  page.on('websocket',ws=>{
+    if (new URL(ws.url()).pathname==='/api/events') sockets++
+  })
+  page.on('console',message=>{
+    if (message.type()==='error') {
+      errors.console++
+      console.error(message.text().slice(0,200))
+    }
+  })
+  page.on('pageerror',()=>errors.page++)
+  page.on('requestfailed',()=>errors.blocked++)
+  page.on('response',r=>{ if (r.status()===404) errors.http404++ })
+  await page.addInitScript(observe)
+  const root = page.waitForResponse(world.url+'/')
+  const sync = page.waitForResponse(r=>r.url().includes('/api/realtime/sync?'))
+  const snapshot = page.waitForResponse(r=>r.url().includes('/api/realtime/snapshot?'))
+  await begin()
+  const policy = (await root).headers()['content-security-policy']!
+  assert(policy.includes("script-src 'self'") && !policy.includes('unsafe-eval'))
+  assert.equal((await sync).status(),200)
+  assert.equal((await snapshot).status(),200)
+  assert(sockets>0)
+  const measure = async (label:string)=>{
+    await page.waitForTimeout(550)
+    const stats = await page.evaluate(()=> (window as unknown as {measure:typeof observe}).measure())
+    record('webgl',{label,...stats})
+    assert.deepEqual([stats.textures,stats.buffers,stats.other,stats.mipmaps,stats.violations],[0,0,0,0,[]])
+    if (label!=='exit') {
+      const metrics = await page.evaluate(hud)
+      record('hud',{label,...metrics})
+      assert.deepEqual(metrics,{shift:[],overlap:[],overflow:[]})
+    }
+    return stats
+  }
+  await measure('opening')
+  for (let round=1;round<=3;round++) {
+    for (const [index,name,selector] of [[1,'world','canvas[data-scale=near][data-state=ready]'],[0,'city','.city canvas[data-state=ready]']] as const) {
+      await page.locator('.scenes button').nth(index).click()
+      await page.locator(selector).waitFor()
+      await measure(name+round)
+      if (round===1) await capture(name)
+    }
+  }
+  await page.locator('.scenes button').nth(2).click()
+  await page.locator('.npc-plaza').waitFor()
+  const last = await measure('exit')
+  assert(last.created.Texture!>0 && last.created.Buffer!>0)
+  assert.equal(last.created.Texture,last.released.Texture)
+  assert.equal(last.created.Buffer,last.released.Buffer)
+  record('network',{errors,sockets,policy})
+  assert.deepEqual(Object.values(errors),[0,0,0,0])
+},false,42,'2026-12-27T16:00:00Z',true,'.cache/wo-036',true)

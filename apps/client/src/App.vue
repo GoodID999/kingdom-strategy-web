@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// Pixi's CSP adapter replaces runtime Function compilation with static code.
+import 'pixi.js/unsafe-eval'
 import type { ExtraQuest, PlayerSnapshot, MarchState, HeroState, QuestState, QuestTarget } from '@kingdom/shared'
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import type { LocalStep } from './designer-panel'
@@ -35,7 +37,10 @@ const fieldRefresh = ref(0)
 const timezone = ref('Asia/Taipei')
 const feedback = shallowRef<string[]>([])
 type Client = ReturnType<typeof createGameClient>
+let appliedRevision = -1
 function apply(result: Awaited<ReturnType<ReturnType<Client['prepare']>>>) {
+  if (result.revision<appliedRevision) return
+  appliedRevision = result.revision
   command.value = result.command
   tutorial.value = result.tutorial
   extraQuests.value = result.extraQuests
@@ -141,6 +146,7 @@ async function sync(action: 'wake' | 'resync' | 'return' | 'boundary' = 'wake', 
       else wake.value++
     }
     live.value = result.data
+    client.connect(()=>appliedRevision,apply,()=>{ refresh.value++ })
     updateTime()
     latestSync.value = new Intl.DateTimeFormat('zh-TW', {
       timeZone: result.timezone, dateStyle: 'short', timeStyle: 'medium', hourCycle: 'h23',
@@ -161,6 +167,7 @@ function wakeClock() {
 
 function disconnectPreview() {
   simulatedOffline = true
+  client?.disconnect()
   request?.abort()
   status.value = live.value ? 'disconnected' : 'offline'
 }
@@ -196,14 +203,25 @@ function setCityCount(count: number) {
   cityId.value = city.value.id
 }
 
+function leave() {
+  request?.abort()
+  client?.disconnect()
+}
+function restore(event:{persisted:boolean}) {
+  if (event.persisted) void sync()
+}
 onMounted(() => {
+  globalThis.addEventListener('pagehide',leave)
+  globalThis.addEventListener('pageshow',restore)
   detach = onWake(wakeClock)
   interval = globalThis.setInterval(updateTime, 1000)
   void sync()
 })
 onUnmounted(() => {
+  globalThis.removeEventListener('pagehide',leave)
+  globalThis.removeEventListener('pageshow',restore)
+  leave()
   detach?.()
-  request?.abort()
   globalThis.clearInterval(interval)
 })
 </script>

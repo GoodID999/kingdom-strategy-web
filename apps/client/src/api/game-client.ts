@@ -6,6 +6,7 @@ import type { Intent, Overview, Plaza, Resource, Sort } from '../../../server/sr
 import type { Catalog, Purchase, QueueCapacity, ShopReceipt } from '../../../server/src/modules/shop/contract'
 import type { LocalStep } from '../designer-panel'
 import { camera, WorldData } from '../pixi/world-map-model'
+import { startRealtime, type Catchup } from './realtime'
 import { buildingCopy, militaryCopy, hudCopy, mapCopy, zhTW } from '../i18n/zh-TW'
 import { interpolate } from '../i18n/interpolate'
 import type { HudCity, HudRuler } from '../components/hud/hud-model'
@@ -98,7 +99,7 @@ function project(snapshot: PlayerSnapshot, playerId: string) {
     quests: snapshot.quests, targets: snapshot.targets, command: snapshot.command, ruler, cities, wallet: { gold: shared('gold'), gem: shared('premium') } }
 }
 
-export function createGameClient(storage: StoragePort = sessionStorage, getGrant = pageGrant, send = fetch) {
+export function createGameClient(storage: StoragePort = sessionStorage, getGrant = pageGrant, transport = fetch) {
   const saved = storage.getItem(sessionKey)
   let session: Session | undefined = saved ? JSON.parse(saved) : undefined
   let grant: Admission | undefined
@@ -106,8 +107,49 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
   let data: WorldData | undefined
   let cursor = session?.expectedRevision ?? 0
   let conflict: GameError | undefined
+  let realtime:ReturnType<typeof startRealtime>|undefined
+  let chunk:string|undefined
+
+  function disconnect() {
+    realtime?.stop()
+    realtime = undefined
+  }
+  const send:typeof fetch = async (url,init)=>{
+    const response = await transport(url,init)
+    if (response.status===401 || response.status===403) disconnect()
+    return response
+  }
+
+  // Subscribe to the nearest open chunk, including cached viewport changes.
+  class SubscribedWorld extends WorldData {
+    override async load(...args:Parameters<WorldData['load']>) {
+      const cells = await super.load(...args)
+      const [view,signal] = args
+      signal.throwIfAborted()
+      const x = view.x+(view.width-1)/2, y = view.y+(view.height-1)/2
+      let distance = Infinity
+      let nearest:WorldCell|undefined
+      for (const cell of cells) {
+        const d = (cell.x-x)**2+(cell.y-y)**2
+        if (d<distance) { nearest=cell; distance=d }
+      }
+      if (nearest) {
+        chunk = Math.floor(nearest.x/this.map.chunkWidth)+','+Math.floor(nearest.y/this.map.chunkHeight)
+        realtime?.subscribe(chunk)
+      }
+      return cells
+    }
+  }
 
   function save(value: Session) {
+    if (session && session.worldId===value.worldId && session.sessionId===value.sessionId &&
+      value.expectedRevision<session.expectedRevision) return session
+    if (session && (value.worldId!==session.worldId || value.sessionId!==session.sessionId)) {
+      disconnect()
+      chunk = undefined
+      data = world = undefined
+      cursor = 0
+    }
     session = value
     storage.setItem(sessionKey, JSON.stringify(value))
     return value
@@ -216,7 +258,7 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
     return async (signal: AbortSignal) => {
       const result = await post<Check>(route,
         { ...body, expectedRevision }, signal, undefined, requestId)
-      return { ...project(result.snapshot, session!.playerId), timestamp: Date.parse(result.serverNow),
+      return { ...project(result.snapshot, session!.playerId), revision:result.revision, timestamp: Date.parse(result.serverNow),
         configVersion: result.snapshot.configVersion }
     }
   }
@@ -258,7 +300,7 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
       current = await check()
     }
     if (!data) {
-      const source = new WorldData(world.map, async (area, abort) => {
+      const source = new SubscribedWorld(world.map, async (area, abort) => {
         const result = await post<Receipt & { chunks: Record<string, WorldCell[]> }>('world/aoi', { ...area }, abort)
         return Object.values(result.chunks).flat()
       }, world.world_id)
@@ -290,7 +332,7 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
       time = current.serverNow
       cursor = current.revision
     }
-    return { ...project(current.snapshot, session.playerId), data, mapChanged, feedback, configVersion: current.snapshot.configVersion,
+    return { ...project(current.snapshot, session.playerId), revision:current.revision, data, mapChanged, feedback, configVersion: current.snapshot.configVersion,
       timestamp: Date.parse(time), timezone: world.world_timezone }
   }
   type Pending = { key: string, intent: Purchase, revision: number }
@@ -336,7 +378,7 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
     async sync(signal: AbortSignal,skuId:string) {
       const result = await post<Check>('session/check',{},signal)
       remember(skuId)
-      return { ...project(result.snapshot,session!.playerId), timestamp:Date.parse(result.serverNow),
+      return { ...project(result.snapshot,session!.playerId), revision:result.revision, timestamp:Date.parse(result.serverNow),
         configVersion:result.snapshot.configVersion }
     },
   }
@@ -375,7 +417,7 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
     },
     async sync(signal:AbortSignal) {
       const result = await post<Check>('session/check',{},signal)
-      return { ...project(result.snapshot,session!.playerId),timestamp:Date.parse(result.serverNow),
+      return { ...project(result.snapshot,session!.playerId),revision:result.revision,timestamp:Date.parse(result.serverNow),
         configVersion:result.snapshot.configVersion }
     },
   }
@@ -386,7 +428,33 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
     },
     sync:market.sync,
   }
-  return { sync, prepare, localControl, prepareRead, shop, market, academy,
+  function connect(revision:()=>number, apply:(state:Awaited<ReturnType<typeof market.sync>>)=>void, invalidate:()=>void) {
+    if (!session || realtime) return
+    const {worldId,playerId} = session
+    realtime = startRealtime(session,{
+      revision,
+      open:(path,protocols)=>new WebSocket(new URL(path,location.href),protocols),
+      fetch:(path,signal)=>get<Catchup>(path,signal),
+      async apply(events,full,signal) {
+        if (full || events.some(e=>e.channel==='personal')) {
+          const result = await get<Omit<Check,'requestId'> & {worldId:string,playerId:string}>(
+            'realtime/snapshot?worldId='+worldId+'&playerId='+playerId,signal)
+          if (result.worldId!==worldId || result.playerId!==playerId || !Number.isSafeInteger(result.revision) ||
+            events.some(e=>e.revision!==undefined && e.revision>result.revision)) throw new GameError('INVALID_RESPONSE')
+          if (result.revision>revision() && result.revision>=session!.expectedRevision) {
+            apply({...project(result.snapshot,playerId),revision:result.revision,timestamp:Date.parse(result.serverNow),
+              configVersion:result.snapshot.configVersion})
+            accept(result.revision)
+          }
+        }
+        if (full || events.length) {
+          data?.clear()
+          invalidate()
+        }
+      },
+    },chunk)
+  }
+  return { sync, prepare, localControl, prepareRead, shop, market, academy, connect, disconnect,
     field: (id: string, signal: AbortSignal) => get<FieldDetail>('world/fields/' + id, signal),
     reports: (cursor: string | null, signal: AbortSignal) => get<Inbox>('reports?limit=20' +
       (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), signal),

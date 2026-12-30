@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { afterAll, expect, it, vi } from 'vitest'
 import * as balance from '../apps/server/src/balance.ts'
 import { inTransaction } from '../apps/server/src/database.ts'
 import { lockSession } from '../apps/server/src/identity.ts'
@@ -8,6 +8,13 @@ import { start } from './city-fixture.ts'
 import { clock, pool, uuid } from './database-fixture.ts'
 import { stockGuest } from './local-world.ts'
 
+// The 15-step receipt audit deliberately replays up to 19 writes per quest
+// without moving the logical clock between adjacent claims.
+vi.hoisted(()=>{
+  vi.stubEnv('RL_WRITE','285')
+  vi.stubEnv('RL_WRITE_IP','320')
+})
+afterAll(()=>vi.unstubAllEnvs())
 type Guest = Awaited<ReturnType<typeof start>>
 const minute = 60_000
 const claim = (f: Guest, n: number, rev: number, panel: boolean, id = uuid()) =>
