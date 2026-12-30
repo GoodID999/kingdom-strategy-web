@@ -834,7 +834,7 @@ it.each([false,true])('keeps the world asleep under details and invalidates a re
     reader: live ? reader : undefined, prepare: live ? vi.fn() : undefined }) })
   app.mount(root)
   try {
-    await vi.waitFor(() => expect(activeWorldTextures()).toBe(5))
+    await vi.waitFor(() => expect(activeWorldTextures()).toBe(7))
     const canvas = elements(root).find(n => n.tag === 'canvas')! as unknown as EventTarget
     for (let i = 0; i < 120; i++) host.tick(i * 1000 / 120)
     expect(host.render).toHaveBeenCalledTimes(10)

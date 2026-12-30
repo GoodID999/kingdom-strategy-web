@@ -5,7 +5,7 @@ import type { HudCity } from '../components/hud/hud-model'
 import { SceneTextures, worldFrames, type Rect } from './asset-loader'
 import { createRenderLoop, createWorldStage } from './render-lifecycle'
 import { createWorldArt } from './world-map-art'
-import { project, screen, tileAt, unproject } from './projection'
+import { midpoint, project, screen, tileAt, tileWidth, unproject } from './projection'
 import { camera, key, sameTarget, validPoint, type Point, type Scale, type WorldData } from './world-map-model'
 
 interface Events {
@@ -20,6 +20,8 @@ interface Events {
 export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: readonly HudCity[],
   home: Point, events: Events, covered: boolean) {
   const { map } = data
+  // Only a mounted detail view needs off-screen grove owners and badge exclusions.
+  const margin = 2
   const textures = new SceneTextures('world')
   const { signal } = textures
   const layers = createWorldStage()
@@ -30,6 +32,8 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
   let center: Point = { x: home.x, y: home.y }
   let view: Rect = camera(map, center, scale)
   let goal = view, from = view, started = 0
+  let rendered = view
+  let awaitingDetail: 'jump' | 'zoom' | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let query: AbortController | undefined
   let selection: WorldCell | undefined
@@ -76,12 +80,13 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
     let result: WorldCell[]
     try {
       const pin = city ?? selection
-      if (scale !== 'full') result = await data.load(goal, request.signal, refresh)
+      if (scale !== 'full') result = await data.load(goal, request.signal, refresh, margin)
       else if (pin) result = await data.load({ x: pin.x, y: pin.y, width: 1, height: 1 }, request.signal, refresh)
       else result = []
     } catch (error) {
       if (request.signal.aborted) return
       request.abort()
+      awaitingDetail = undefined
       cells = []
       art.rebuild(cells, scale, goal, center)
       reconcile()
@@ -90,6 +95,10 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
       return
     }
     if (request.signal.aborted) return
+    if (awaitingDetail === 'jump') view = goal
+    if (awaitingDetail === 'zoom') started = performance.now()
+    awaitingDetail = undefined
+    rendered = goal
     cells = result.filter(cell => !cell.expires_at || Date.parse(cell.expires_at) > events.now())
     art.rebuild(cells, scale, goal, center)
     if (scale !== 'full') art.highlight(selection ?? focus)
@@ -105,15 +114,25 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
   function move(point: Point, mode: Scale, instant = false) {
     center = { x: Math.min(map.width - 1, Math.max(0, point.x)), y: Math.min(map.height - 1, Math.max(0, point.y)) }
     art?.hover()
+    awaitingDetail = !instant && mode !== 'full' && (mode !== scale || awaitingDetail) ? 'zoom' : undefined
     scale = mode
     from = view
     goal = camera(map, center, scale)
     started = performance.now()
-    if (instant) view = goal
+    // Request the next AOI before the outer grove owners enter the screen.
+    // Keep the last complete frame on large jumps until the new pages arrive.
+    const offset = project(rendered, midpoint(goal))
+    const travel = Math.max(Math.abs(offset.x - screen.width/2), Math.abs(offset.y - screen.height/2)) / tileWidth(rendered)
+    const cached = instant && !!drag && travel > .75 && !data.needsRefresh(goal, margin)
+    if (instant) {
+      if (travel <= 1) view = goal
+      else awaitingDetail = 'jump'
+    }
     loop?.interact()
     clearTimeout(timer)
     query?.abort()
-    timer = setTimeout(() => void load().catch(fail), 100)
+    const delay = mode === 'full' ? 260 : cached ? 0 : 100
+    timer = setTimeout(() => void load().catch(fail), delay)
     if (!drag) events.viewport(goal, scale)
   }
   function locate(point: Point, jump: boolean) {
@@ -209,7 +228,7 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
 
   function tick(time: number) {
     try {
-      if (view !== goal) {
+      if (view !== goal && !awaitingDetail) {
         const progress = Math.min(1, Math.max(0, time - started) / 260)
         const ease = (a: number, b: number) => b + (a - b) * (1 - progress) ** 3
         view = progress === 1 ? goal : { x: ease(from.x, goal.x), y: ease(from.y, goal.y),
@@ -227,10 +246,11 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
     const options = { alpha: false, stencil: true }
     const context = canvas.getContext('webgl2', options) ?? canvas.getContext('webgl', options)
     if (!context || !('getExtension' in context)) return fail()
-    const frames = await worldFrames(signal)
+    const [frames, brush] = await Promise.all([worldFrames(signal), textures.roadBrush()])
+    if (signal.aborted) return
     const gl = new WebGLRenderer()
     try {
-      art = createWorldArt(canvas, layers, textures, map, cities, frames)
+      art = createWorldArt(canvas, layers, textures, map, cities, frames, brush, data.seed)
       art.setMarches(marches)
       await gl.init({ canvas, ...screen, background: art.background, skipExtensionImports: true })
     } catch {
@@ -280,7 +300,7 @@ export function mountWorld(canvas: HTMLCanvasElement, data: WorldData, cities: r
     },
     refresh() { void load(true).catch(fail) },
     wake() {
-      if (scale !== 'full' && data.needsRefresh(goal)) void load().catch(fail)
+      if (scale !== 'full' && data.needsRefresh(goal, margin)) void load().catch(fail)
     },
     expire(now: number) {
       if (document.hidden || !cells.some(cell => cell.expires_at && Date.parse(cell.expires_at) <= now)) return

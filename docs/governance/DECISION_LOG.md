@@ -579,3 +579,10 @@
 - **圖資契約**　維持穩定 ID、路徑、圖集倍率、裁切、錨點及建築座標。7 份圖集 JSON 與原檔相同。僅以交付內容更新正式圖檔長度和雜湊及測試固定值。道路、森林、預覽、PixiJS 與伺服器不變。W5、MeshRope 及跨格森林留待 WO-034。
 - **場景索引**　[載入器](../../apps/client/src/pixi/asset-loader.ts)會比對場景索引的檔名、尺寸、長度及 SHA-256。C1a 從 1,866,522 變為 2,528,654 bytes，沿用舊索引會使晨星城載入失敗。WO-033-P1 核准同步兩份索引，沿用載入器完整交叉檢查。
 - **WO-033-P1 · PASS（2026-12-29）**　爾後若原地更新晨星城 C1a 底圖，同步更新兩份場景索引 JSON 的 `terrain.bytes`/`terrain.sha256` 與 manifest 索引雜湊屬必要對齊動作，不影響剩餘 21 張原型圖隔離。本次僅更動兩份索引各兩個欄位，更新 manifest 與測試固定值。核對 [索引雜湊與隔離檔數](../../.cache/wo-033/boundary.json)及[正式包雙場景實測](../../.cache/wo-033/review.html)後，WO-033 結案為 PASS。
+
+## WO-034 · W5 土路與跨格林帶（2026-12-29）
+
+- **交付邊界**　依本單明示例外，工坊僅唯讀一次 batch-w5 交付清單及其指定的 WebP。只交付 [world-road-brush-dirt.webp](../../apps/client/public/assets/world-map/world-road-brush-dirt.webp)，512×128、87,074 bytes，SHA-256 `748ad072d261d5ab45d9be8e545771b67acbf5f0512c6657401af6edf9be507b`。[manifest](../../packages/shared/src/assets/asset-manifest.json) 以 `worldMap.textures` 收錄獨立貼圖 `world.road.brush.dirt`，保留 W1–W4 原始圖集及 42 幀。未存取 03、99。匯入後既有 WO-033 提交 `a732727` 同時收錄這張貼圖，Git 物件與本單核對的內容相同，保留提交歷史。
+- **道路**　沿用服端 `world_id` 推導視覺種子。由[路網](../../apps/client/src/pixi/world-roads.ts)依開放分區、禁格、道路資料與己城產生固定世界座標的 Catmull–Rom 主幹及平滑支線。各站在投影法線方向改變寬度，依兩側弧長、局部平均寬及筆刷長寬比累計 UV，再裁成可見段。MeshRope 停用自動更新，避免覆蓋頂點。取樣 U 重複、V 邊緣夾緊，無 Mipmap。圖層沿用地形、道路、陰影、實體、選取、特效、標籤。依本單擴充既有全圖概覽，加入基礎路網和己城聯絡線，維持全圖不遍查 AOI。地塊選取、行軍與通行判定不變。
+- **林帶**　[森林散點](../../apps/client/src/pixi/world-forest.ts)共用 W1 林木幀在場景內生成的柔邊遮罩貼圖。群聚中心與散點依種子、格位及序號決定，依投影 Y、X 排序。以整個樹叢外框排除道路四邊形、城池、野地、等級及狀態標籤。近景和區域共用淨空範圍，僅掛載細節地圖後讀取視口外緩衝，保留登入查詢預算。進入全圖時淡出林木。
+- **回收**　重建與卸載均遞迴銷毀樹叢及容器。每條道路銷毀時同步呼叫 `geometry.destroy(true)` 釋放頂點、UV 及索引緩衝。W5、W1 共用林冠貼圖由場景持有，離場才銷毀貼圖來源。以 [Chrome WebGL 紀錄](../../.cache/wo-034/chrome/case.json) 與 [Vitest](../../tests/world-landscape.test.ts) 分別查驗 GPU 及 Pixi 物件。

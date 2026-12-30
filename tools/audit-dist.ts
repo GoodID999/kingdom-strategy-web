@@ -6,6 +6,8 @@ import manifest from '@kingdom/shared/asset-manifest.json' with { type: 'json' }
 import { createHash } from 'node:crypto'
 
 const world = Object.values(manifest.worldMap.atlases).flatMap(page=>[page,page.json])
+world.push(...Object.values(manifest.worldMap.textures))
+assert.equal(world.length,9)
 const hud = manifest.assets.filter(asset=>asset.scene==='ui-hud').flatMap(icon=>[icon,...icon.variants!])
 assert.equal(hud.length,38)
 const city = manifest.assets.filter(asset=>asset.id.startsWith('morningstar.'))
@@ -27,7 +29,7 @@ for (const [scene,files] of [['world-map',world],['ui-hud',hud],
   console.log(scene,files.length,'verified files')
 }
 
-const excluded = ['morningstar-terrain.webp','morningstar-terrain-master.png','morningstar.terrain.master','wo-026',
+const excluded = ['wo-034','wo-033','morningstar-terrain.webp','morningstar-terrain-master.png','morningstar.terrain.master','wo-026',
   'wo-032','impact-fixture','impact.database','impact-audit','impact-browser','kingdom_impact_','IMPACT_STOCK','WO032_RESULT',
   'wo-028','wo-029','wo-030','wo-031','kingdom_d6_','d6-fixture','d6-server','d6-actions','d6-calendar','d6-release','d6-audit',
   'p4-release-af9d4789fd04e450','p4-release-193d094b5db11f43',

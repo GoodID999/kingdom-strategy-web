@@ -220,6 +220,22 @@ export class SceneTextures {
     }
   }
 
+  async roadBrush() {
+    const brush = manifest.worldMap.textures['world.road.brush.dirt']
+    if (brush.scene !== 'world-map' || brush.artTier !== 'production' || brush.mipmap !== false ||
+        brush.addressModeU !== 'repeat' || brush.addressModeV !== 'clamp-to-edge' ||
+        brush.width !== brush.height * 4 || brush.width * brush.height * 4 !== brush.vramMiB * 1024 ** 2) {
+      throw new Error('Invalid road brush')
+    }
+    const texture = await this.image(1, { url: fileUrl(brush), size: [brush.width, brush.height] })
+    this.signal.throwIfAborted()
+    const style = texture.source.style
+    style.addressModeU = brush.addressModeU
+    style.addressModeV = brush.addressModeV
+    style.update()
+    return texture
+  }
+
   // One Tier 1 source per page. All completed stages are ready for synchronous pair swaps.
   buildingTextures(opening: Building[]) {
     this.signal.throwIfAborted()

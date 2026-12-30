@@ -37,8 +37,10 @@ export function clip(map: MapConfig, view: Rect): Rect {
 }
 
 // Batch tiny chunks and subdivide oversized ones. No request can expand to the whole world.
-export function pages(map: MapConfig, view: Rect) {
-  const bounded = clip(map, view)
+export function pages(map: MapConfig, view: Rect, margin = 0) {
+  const padding = 2 * margin
+  const bounded = clip(map, { x: view.x - padding, y: view.y - padding,
+    width: view.width + 2 * padding, height: view.height + 2 * padding })
   const stride = (chunk: number, size: number) =>
     Math.min(Math.ceil(size / 2), chunk * Math.ceil(6 / chunk), 16)
   const w = stride(map.chunkWidth, map.width), h = stride(map.chunkHeight, map.height)
@@ -49,8 +51,8 @@ export function pages(map: MapConfig, view: Rect) {
       if ('tileSize' in view) {
         const p = project(view, midpoint(area))
         const radius = (area.width + area.height) * tileWidth(view) / 4
-        if (Math.abs(p.x - screen.width / 2) > screen.width / 2 + radius ||
-            Math.abs(p.y - screen.height / 2) > screen.height / 2 + radius / 2 + tileWidth(view) / 2) continue
+        if (Math.abs(p.x - screen.width / 2) > screen.width / 2 + radius + margin * tileWidth(view) ||
+            Math.abs(p.y - screen.height / 2) > screen.height / 2 + radius / 2 + Math.max(.5, margin) * tileWidth(view)) continue
       }
       areas.push(area)
     }
@@ -85,12 +87,14 @@ export function cellDisplay(cell: WorldCell, cities: readonly HudCity[], now: nu
 
 export class WorldData {
   readonly map: MapConfig
+  readonly seed: number
   private readonly query: Query
   private readonly cache = new Map<string, { cells: WorldCell[], until: number }>()
 
-  constructor(map: MapConfig, query: Query) {
+  constructor(map: MapConfig, query: Query, worldId = 'preview') {
     this.map = map
     this.query = query
+    this.seed = Array.from(worldId).reduce((n, ch) => Math.imul(n ^ ch.charCodeAt(0), 16777619), 2166136261) >>> 0
   }
 
   get count() {
@@ -105,13 +109,13 @@ export class WorldData {
 
   clear() { this.cache.clear() }
 
-  needsRefresh(view: Rect) {
+  needsRefresh(view: Rect, margin = 0) {
     const now = performance.now()
-    return pages(this.map, view).some(area => (this.cache.get(key(area))?.until ?? 0) <= now)
+    return pages(this.map, view, margin).some(area => (this.cache.get(key(area))?.until ?? 0) <= now)
   }
 
-  async load(view: Rect, signal: AbortSignal, refresh = false) {
-    const queue = pages(this.map, view)
+  async load(view: Rect, signal: AbortSignal, refresh = false, margin = 0) {
+    const queue = pages(this.map, view, margin)
     const result: WorldCell[] = []
     const worker = async () => {
       while (queue.length) {

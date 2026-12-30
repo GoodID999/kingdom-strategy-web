@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
-import { Assets, ColorMatrixFilter, Graphics, Sprite } from 'pixi.js'
+import { Assets, ColorMatrixFilter, Graphics, MeshRope, Sprite } from 'pixi.js'
 import { expect, it, vi } from 'vitest'
 import type { BuildingSite, MarchState, WorldCell } from '@kingdom/shared'
 import manifest from '@kingdom/shared/asset-manifest.json'
@@ -13,7 +13,8 @@ import { cityPlots, wallPlot } from '../apps/client/src/pixi/city-layout.ts'
 import { marchRoute } from '../apps/client/src/pixi/march-motion.ts'
 import { project, tileAt, tileWidth, unproject } from '../apps/client/src/pixi/projection.ts'
 import { createCityStage, createWorldStage } from '../apps/client/src/pixi/render-lifecycle.ts'
-import { createWorldArt, terrainAt } from '../apps/client/src/pixi/world-map-art.ts'
+import { createWorldArt } from '../apps/client/src/pixi/world-map-art.ts'
+import { terrainAt } from '../apps/client/src/pixi/world-roads.ts'
 import { camera, pages, previewMap } from '../apps/client/src/pixi/world-map-model.ts'
 import { dimensions, installCityHost, mockCityCanvas } from './city-host.ts'
 
@@ -161,6 +162,8 @@ it('verifies four RGBA8 pages, both digests per page, 42 anchored frames and 12 
     }
   }
   expect(total).toBe(12)
+  expect(files).toHaveLength(8)
+  files.push('world-road-brush-dirt.webp')
   expect((await readdir(root + '/assets/world-map')).sort()).toEqual(files.sort())
   expect(index).toEqual(frames)
   expect(Object.keys(index)).toHaveLength(42)
@@ -218,7 +221,8 @@ it('switches real parsed frames between painted pairs, six markers and a sprite-
   const textures = new SceneTextures('world'), layers = createWorldStage()
   try {
     const resolve = await worldFrames(textures.signal)
-    const art = createWorldArt(mockCityCanvas() as unknown as HTMLCanvasElement,layers,textures,previewMap,[],resolve)
+    const brush = await textures.roadBrush()
+    const art = createWorldArt(mockCityCanvas() as unknown as HTMLCanvasElement,layers,textures,previewMap,[],resolve,brush,42)
     const cells: WorldCell[] = []
     for (const [i,kind] of ['castle',...kinds].entries()) {
       for (const tier of (kind === 'castle' ? [1] : [1,2,3])) {
@@ -259,7 +263,9 @@ it('switches real parsed frames between painted pairs, six markers and a sprite-
     const full = camera(previewMap,home,'full')
     art.rebuild(cells,'full',full,home)
     art.paint(full,0)
-    for (const layer of [layers.terrain,layers.roads,layers.shadows,layers.entities,layers.selection]) {
+    expect(layers.roads.children.length).toBeGreaterThan(0)
+    expect(layers.roads.children.every(c=>c instanceof MeshRope && c.texture === brush)).toBe(true)
+    for (const layer of [layers.terrain,layers.shadows,layers.entities,layers.selection]) {
       expect(layer.children.every(c=>c instanceof Graphics)).toBe(true)
     }
     expect(layers.selection.children[0]!.width).toBeGreaterThan(0)

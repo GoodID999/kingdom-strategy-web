@@ -1,4 +1,6 @@
-import { Graphics, Sprite } from 'pixi.js'
+import { Graphics, Sprite, type Texture } from 'pixi.js'
+import { canopy, forestLayer, scatter } from './world-forest'
+import { noise, roadMesh, roadNetwork, terrainAt } from './world-roads'
 import { marchRoute, marching } from './march-motion'
 import type { MarchState, WorldCell } from '@kingdom/shared'
 import type { HudCity } from '../components/hud/hud-model'
@@ -29,30 +31,6 @@ function palette(canvas: HTMLCanvasElement) {
   }
 }
 
-function hash(x: number, y: number) {
-  const n = Math.imul(x, 73856093) ^ Math.imul(y, 19349663)
-  return Math.imul(n ^ n >>> 13, 1597334677) >>> 0
-}
-
-function roadAxes({ x, y }: Point, cell?: WorldCell) {
-  // Sparse worlds have no road_ids on their ambient ground. Continue each
-  // deterministic lane across page boundaries and draw both axes at junctions.
-  const ids = cell?.road_ids ?? []
-  const east = ids.some(id => id.includes('east')) || y % 18 === 8
-  const north = ids.some(id => id.includes('north')) || x % 24 === 14
-  return { east, north: north || (!east && (ids.length > 0 || cell?.terrain_id === 'road')) }
-}
-
-// Fill the gaps in sparse AOI pages without synthesizing selectable cells.
-export function terrainAt({ x, y }: Point, cell?: WorldCell, banned = false) {
-  if (banned || ['mountain', 'blocked', 'forbidden'].includes(cell?.terrain_id ?? '')) return 'mountain'
-  const { east, north } = roadAxes({ x, y }, cell)
-  if (east || north) return 'road'
-  if (cell?.city_id || cell?.target_id) return 'grass'
-  const grove = hash(Math.floor(x / 3), Math.floor(y / 2)) % 6 === 0
-  return cell?.terrain_id === 'forest' || (grove && hash(x, y) % 4 !== 0) ? 'forest-edge' : 'grass'
-}
-
 function polygon(rect: Rect) {
   const left = rect.x - .5, top = rect.y - .5, right = left + rect.width, bottom = top + rect.height
   return [diamond({ x: left, y: top }), diamond({ x: right, y: top }),
@@ -60,7 +38,8 @@ function polygon(rect: Rect) {
 }
 
 export function createWorldArt(canvas: HTMLCanvasElement, layers: Layers, textures: SceneTextures,
-  map: MapConfig, cities: readonly HudCity[], resolve: WorldFrames) {
+  map: MapConfig, cities: readonly HudCity[], resolve: WorldFrames, brush: Texture, seed: number) {
+  const crowns = canopy(textures, resolve('world.terrain.forest-edge'))
   const c = palette(canvas)
   const selection = layers.selection.addChild(new Graphics())
   const routes = layers.vfx.addChild(new Graphics())
@@ -77,13 +56,17 @@ export function createWorldArt(canvas: HTMLCanvasElement, layers: Layers, textur
   let lastView: Rect | undefined
   const hits = new Map<WorldCell, Sprite>()
   const pins = cities.filter(city => city.status === 'on_map')
+  const overview = tileWidth(camera(map, { x: 0, y: 0 }, 'full'))
+  let woodland: ReturnType<typeof forestLayer> | undefined
 
   function sprite(layer: Layers['entities'], id: Frame, at: Point) {
     const texture = resolve(id)
     const item = layer.addChild(new Sprite({ texture, label: id, anchor: texture.defaultAnchor }))
     item.position.copyFrom(diamond(at))
     item.scale.set(1 / (id.startsWith('ui.') ? 128 : 256))
-    item.zIndex = at.x + at.y
+    // Ground is already in depth order. Setting zIndex on a ground tile
+    // enables Pixi sorting and would move the canopy behind the grass.
+    if (layer !== layers.terrain) item.zIndex = at.x + at.y
     return item
   }
 
@@ -123,12 +106,14 @@ export function createWorldArt(canvas: HTMLCanvasElement, layers: Layers, textur
     scale = lod
     lastView = undefined
     hovered = undefined
+    woodland = undefined
     hits.clear()
     for (const layer of [layers.entities, layers.shadows, layers.terrain, layers.roads]) {
-      for (const child of layer.removeChildren()) child.destroy()
+      for (const child of layer.removeChildren()) child.destroy({ children: true })
     }
     const ground = layers.terrain.addChild(new Graphics())
-    const roads = layers.roads.addChild(new Graphics())
+    const roads = roadNetwork(map, seed, pins, cells)
+    for (const road of roads) layers.roads.addChild(roadMesh(road, brush))
     const width = tileWidth(view)
     const colors = [c.land, c.pine, c.roof, c.earth, c.leaf]
     for (const [i, region] of regions.entries()) {
@@ -149,50 +134,36 @@ export function createWorldArt(canvas: HTMLCanvasElement, layers: Layers, textur
     }
     selection.clear()
     const index = new Map(cells.map(cell => [key(cell), cell]))
-    const area = clip(map, view)
+    const area = clip(map, { x: view.x - 4, y: view.y - 4, width: view.width + 8, height: view.height + 8 })
     const open = new Set(regions.map(key))
     const tiles: Point[] = []
     for (let y = Math.floor(area.y); y < area.y + area.height; y++) {
       for (let x = Math.floor(area.x); x < area.x + area.width; x++) {
         if (!open.has(key({ x: Math.floor(x / map.regionWidth), y: Math.floor(y / map.regionHeight) }))) continue
         const p = project(view, { x, y })
-        if (p.x < -width || p.x > screen.width + width || p.y < -width || p.y > screen.height + width) continue
+        if (p.x < -2 * width || p.x > screen.width + 2 * width ||
+            p.y < -2 * width || p.y > screen.height + 2 * width) continue
         tiles.push({ x, y })
       }
     }
     const depth = (a: Point, b: Point) => a.x + a.y - b.x - b.y || a.x - b.x
-    const accents: { at: Point, id: Frame }[] = []
+    const mountains: Point[] = [], groves: Point[] = []
     for (const at of tiles.sort(depth)) {
       const cell = index.get(key(at))
       const { x, y } = at
-      const land = terrainAt(at, cell, forbidden.has(key(at)))
+      const land = terrainAt(at, cell, forbidden.has(key(at)), seed)
       const base = sprite(layers.terrain, 'world.terrain.grass', at)
-      if (hash(x, y) & 1) base.scale.x *= -1
+      if (noise(seed, x, y) < .5) base.scale.x *= -1
       if (cell?.terrain_id === 'water') base.tint = c.sky
-      if (scale === 'region') base.alpha = .58
-      if (land === 'road') {
-        const { east, north } = roadAxes(at, cell)
-        if (scale === 'near') {
-          const road = sprite(layers.roads, 'world.terrain.road', at)
-          if (east) road.scale.x *= -1
-          if (east && north) {
-            const crossing = sprite(layers.roads, 'world.terrain.road', at)
-            crossing.alpha = .5
-          }
-        } else {
-          for (const delta of [{ x: .5, y: 0 }, { x: 0, y: .5 }]) {
-            if (delta.x ? !east : !north) continue
-            const a = diamond({ x: x - delta.x, y: y - delta.y }), b = diamond({ x: x + delta.x, y: y + delta.y })
-            roads.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ color: c.stone, width: 3 / width, cap: 'round' })
-          }
-        }
-      } else if (land !== 'grass') accents.push({ at, id: `world.terrain.${land}` })
+      if (land === 'forest-edge') groves.push(at)
+      if (land === 'mountain') mountains.push(at)
     }
-    for (const { at, id } of accents) {
-      const item = sprite(layers.terrain, id, at)
+    for (const at of mountains) {
+      const item = sprite(layers.terrain, 'world.terrain.mountain', at)
       if (scale === 'region') item.alpha = .82
     }
     objects = cells.filter(cell => cell.city_id || cell.target_id).sort(depth)
+    woodland = layers.terrain.addChild(forestLayer(scatter(map, seed, groves, roads, objects), crowns))
     for (const cell of objects) entity(cell)
   }
 
@@ -261,6 +232,7 @@ export function createWorldArt(canvas: HTMLCanvasElement, layers: Layers, textur
 
   function paint(view: Rect, now: number) {
     const zoom = tileWidth(view), origin = project(view, { x: 0, y: 0 })
+    if (woodland) woodland.alpha = Math.min(1, Math.max(0, (zoom - overview) / (64 - overview)))
     for (const layer of [layers.terrain, layers.roads, layers.shadows, layers.entities, layers.selection]) {
       layer.scale.set(zoom)
       layer.position.copyFrom(origin)

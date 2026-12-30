@@ -261,7 +261,7 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
       const source = new WorldData(world.map, async (area, abort) => {
         const result = await post<Receipt & { chunks: Record<string, WorldCell[]> }>('world/aoi', { ...area }, abort)
         return Object.values(result.chunks).flat()
-      })
+      }, world.world_id)
       const home = current!.snapshot.cities.find(c => c.status === 'on_map')
       if (home && home.x !== null && home.y !== null) {
         await source.load(camera(world.map, { x: home.x, y: home.y }, 'near'), signal)
