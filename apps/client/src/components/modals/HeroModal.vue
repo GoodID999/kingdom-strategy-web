@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { allocationBonus, statTotal, type HeroStats } from '@kingdom/shared'
 import type { Equipment, Hero, HeroState } from '@kingdom/shared'
 import { formatFullNumber, truncateDisplayName } from '../../display-format'
 import { interpolate } from '../../i18n/interpolate'
@@ -37,6 +38,10 @@ const { busy, locked, error, retry, send, resend } = useMilitaryOrder(props, act
     selected.value = Math.max(0, props.command.heroes.length - 1)
     emit('success', t.recruited)
   }
+  if (action.kind === 'allocate' || action.kind === 'reset') {
+    clearDraft()
+    emit('success', t.done)
+  }
   if (action.kind === 'learn' || action.kind === 'equip' || action.kind === 'unequip') emit('success',t.done)
   if (action.kind === 'refresh') emit('success', t.refreshed)
 }, code => {
@@ -70,6 +75,32 @@ const short = computed(() => (candidate.value?.gold ?? 0) > props.gold)
 const inspect = ref<number | 'books' | 'bag'>()
 watch(tab, () => { inspect.value = undefined })
 const deployed = computed(() => props.command.formations.some(f => f.heroId === hero.value?.heroId && f.status !== 'idle'))
+const confirming = ref(false)
+const draft = ref<HeroStats>({ attack:0, defense:0, internal:0 })
+const used = computed(() => statTotal(draft.value))
+const allocated = computed(() => hero.value ? statTotal(hero.value.allocatedStats) : 0)
+const remaining = computed(() => (hero.value?.freePoints ?? 0) - used.value)
+const unavailable = computed(() => deployed.value ? t.errors.HERO_LOCKED_IN_DEPLOYMENT : '')
+const statusHint = computed(() => {
+  if (unavailable.value) return unavailable.value
+  if (!hero.value) return ''
+  const { attack:a, defense:d, internal:i }=hero.value.allocatedStats
+  return [!hero.value.freePoints && t.noPoints, allocated.value ? interpolate(t.invested,{a,d,i}) : t.noAllocation]
+    .filter(Boolean).join(' · ')
+})
+const resetReason = computed(() => unavailable.value || (!allocated.value ? t.resetLock : ''))
+function clearDraft() {
+  confirming.value = false
+  draft.value = { attack:0, defense:0, internal:0 }
+}
+watch([tab, () => hero.value?.heroId, () => hero.value?.freePoints, deployed], clearDraft)
+function stat(key: typeof assignable[number]) {
+  return key==='administration' ? 'internal' : key
+}
+function preview(key: keyof HeroStats) {
+  const { allocatedStats, growthMilli } = hero.value!
+  return allocationBonus(allocatedStats[key]+draft.value[key],growthMilli)-allocationBonus(allocatedStats[key],growthMilli)
+}
 const part = computed(() => typeof inspect.value === 'number' ? props.command.slots?.[inspect.value] : undefined)
 const worn = computed(() => hero.value?.equipment.map(id => props.command.equipment?.find(g => g.equipmentInstanceId === id)))
 const brackets: Record<string,string> = { ORD_L1: 'Lv.1', ORD_L2_3: 'Lv.2–3', ORD_L4_30: 'Lv.4–30' }
@@ -98,6 +129,7 @@ const books = computed(() => (props.command.books ?? []).map(book => {
   return { ...book, reason, label: level ? t.improve : t.study }
 }))
 function assignment(h: Hero) {
+  if (h.governorCityId) return props.cities.find(c=>c.id===h.governorCityId)?.name + ' · ' + t.governor
   const team = props.command.formations.find(f => f.heroId === h.heroId)
   if (!team) return t.idle
   const city = props.cities.find(c => c.id === team.cityId)
@@ -119,7 +151,19 @@ function recruit() {
 </script>
 
 <template>
-  <KsModal size="heroes" :model-value="true" :title="hudCopy.destinations.heroes" @update:model-value="!busy && emit('close')">
+  <KsModal v-if="confirming && hero" :model-value="true" :title="t.confirmReset" @update:model-value="!busy && (confirming=false)">
+    <p>{{ interpolate(t.resetCost,{name:hero.name,n:allocated}) }}</p>
+    <p class="stock">{{ t.scroll }} · {{ interpolate(t.tickets,{count:command.statResetScrolls}) }}</p>
+    <p v-if="!command.statResetScrolls" class="short">{{ t.buyScroll }}</p>
+    <p v-if="error" class="short" role="alert">{{ error }}</p>
+    <KsActionFeedback v-if="retry" state="retryable" :message="buildingCopy.failure" @retry="resend" @dismiss="emit('close')" />
+    <template #actions>
+      <KsButton :disabled="busy" @click="confirming=false">{{ t.cancel }}</KsButton>
+      <KsButton class="reset-confirm" variant="danger" :disabled="locked || !!resetReason || !command.statResetScrolls"
+        @click="send({kind:'reset',heroId:hero.heroId})">{{ t.confirmReset }}</KsButton>
+    </template>
+  </KsModal>
+  <KsModal v-else size="heroes" :model-value="true" :title="hudCopy.destinations.heroes" @update:model-value="!busy && emit('close')">
     <KsTabs v-model="tab" :items="tabs" :label="hudCopy.destinations.heroes" :state="locked ? 'disabled' : 'default'">
       <div class="heroes ks-numeric" :class="{ mine, inspecting: inspect !== undefined }">
         <section v-if="mine && hero && inspect !== undefined" class="list inset inventory">
@@ -138,6 +182,7 @@ function recruit() {
             </button>
           </template>
           <template v-else-if="inspect === 'bag'">
+            <p class="stock">{{ t.scroll }} × {{ command.statResetScrolls }}</p>
             <button v-for="(type,i) in command.slots" :key="type" @click="inspect = i">
               <HudIcon :name="type" />{{ t.partNames[type] }}
               <strong>{{ command.equipment?.filter(g => !g.equippedHeroId && g.slotType === type).length }}</strong>
@@ -167,7 +212,7 @@ function recruit() {
             <div class="scroll">
             <button v-for="{h,i} in listed" :key="h.heroId" class="hero-row" :aria-pressed="selected === i" @click="choose(i)">
               <HeroPortrait :hero="h" />
-              <span><b :title="h.name">{{ truncateDisplayName(h.name, 5) }}</b> Lv.{{ h.level }}<br><HeroRole :role="h.role" /></span>
+              <span><b :title="h.name">{{ truncateDisplayName(h.name, 5) }}</b> Lv.{{ h.level }}<br><HeroRole :role="h.role" /> <small v-if="h.governorCityId">{{ t.governing }}</small></span>
             </button>
             </div>
             <header>{{ t.filter }}</header>
@@ -214,26 +259,32 @@ function recruit() {
             <p class="biography">{{ story(profile).biography }}</p>
           </div>
           <div class="panels">
-            <section class="inset summary attributes" :class="{ points: mine }" :title="mine ? t.pointLock : undefined">
+            <section class="inset summary attributes" :class="{ points: mine }" :title="mine ? unavailable || (!remaining ? t.noPoints : undefined) : undefined">
               <div v-for="key in assignable" :key="key" :data-stat="key">
                 {{ t.stats[key] }} <b>{{ profile[key] }}</b>
                 <template v-if="mine">
-                  <button disabled :aria-label="t.stats[key]+' +'">+</button>
-                  <button disabled :aria-label="t.stats[key]+' −'">−</button>
+                  <span class="gain" v-if="draft[stat(key)]" :title="interpolate(t.preview,{n:draft[stat(key)]})">+{{ preview(stat(key)) }}</span>
+                  <button :disabled="locked || deployed || remaining<=0" :aria-label="t.stats[key]+' +'"
+                    @click="draft[stat(key)]++">+</button>
+                  <button :disabled="locked || deployed || !draft[stat(key)]" :aria-label="t.stats[key]+' −'"
+                    @click="draft[stat(key)]--">−</button>
                 </template>
               </div>
-              <template v-if="mine">
-                <div>{{ t.free }} <b>{{ level === 1 ? 0 : t.unavailable }}</b></div>
+              <template v-if="mine && hero">
+                <div>{{ t.free }} <b>{{ remaining }}</b></div>
                 <div class="point-actions">
-                  <button disabled :title="t.resetLock">{{ t.reset }}</button>
-                  <button disabled>{{ t.assign }}</button>
+                  <button :disabled="locked || !!resetReason" :title="resetReason || t.confirmReset" @click="confirming=true">{{ t.reset }}</button>
+                  <button :disabled="locked || deployed || !used || remaining<0" :title="unavailable || (!used ? t.pointLock : t.assign)"
+                    @click="send({kind:'allocate',heroId:hero.heroId,...draft})">{{ t.assign }}</button>
                 </div>
               </template>
             </section>
             <section class="inset summary talents">
               <div v-for="(name,key) in t.talents" :key="key" :title="t.firstGain">
-                {{ name }} <b>+{{ command.levelTwoTalents[profile.role][key] }}</b>
+                {{ name }} <b>{{ profile.talents[stat(key)] }}</b>
+                <span class="gain" v-if="profile.nextTalentBonus"><span v-if="inspect===undefined">{{ t.nextTalent }} </span>+{{ profile.nextTalentBonus[stat(key)] }}</span>
               </div>
+              <div class="growth">{{ t.growth }} <b>{{ profile.growth.toFixed(2) }}</b></div>
               <div class="stats">
                 <span data-stat="command">{{ t.stats.command }} <b>{{ profile.command }}</b></span>
                 <span data-stat="capacity">{{ t.troopLimit }} <b>{{ profile.capacity }}</b></span>
@@ -283,6 +334,7 @@ function recruit() {
               <button disabled :title="t.unavailable">{{ t.publish }}</button>
               <button class="bag" :disabled="locked" @click="inspect = 'bag'; bubble = undefined">{{ t.bag }}</button>
             </div>
+            <small class="stat-hint">{{ statusHint }}</small>
           </section>
         </aside>
         <div v-if="!profile" class="empty">
@@ -372,7 +424,11 @@ small { display: block; margin-top: 4px }
 .heroes:not(.mine) .detail, .heroes:not(.mine) .roster { height: 456px }
 .summary { padding: 7px 10px; display: grid; grid-template-rows: repeat(3,27px) 1fr; gap: 4px; min-width: 0 }
 .mine .summary { grid-template-rows: repeat(5,1fr) }
-.mine .stats { grid-row: span 2 }
+.talents.summary { grid-template-rows: repeat(5,1fr) }
+.talents .stats { margin: 0; padding: 0 }
+.gain, .stock, .points button:enabled { color: var(--ks-gold-bright) }
+.stock { padding: 12px 8px }
+.points button:enabled:hover { border-color: var(--ks-gold-primary); background: var(--ks-gold-glow) }
 .equipment header, .operations header { border-bottom: var(--ks-hud-frame); padding: 0; height: 28px }
 .summary > div:not(.stats), .stats span { display: flex; align-items: center; gap: 4px; padding: 0 6px; font-size: var(--ks-font-xs); color: var(--ks-text-secondary); background: var(--ks-bg-panel) }
 .summary b { margin-left: auto; color: var(--ks-text-primary); font-size: var(--ks-font-sm) }
@@ -387,6 +443,7 @@ small { display: block; margin-top: 4px }
 .operations, .equipment { padding: 4px 9px 10px }
 .operations > div, .equipment > div { display: grid; grid-template-columns: repeat(2,1fr); gap: 7px; margin-top: 10px }
 .operations button { height: 39px; font-size: var(--ks-font-sm) }
+.stat-hint { display:block; margin-top:9px; line-height:18px; text-wrap:balance }
 .operations .bag { border: var(--ks-hud-rim); color: var(--ks-gold-bright) }
 .equipment button { height: 49px; justify-content: center; border-radius: var(--ks-radius-sm) }
 .equipment .ks-item-slot { inline-size: 100%; aspect-ratio: auto; height: 100%; background: var(--ks-bg-card) }

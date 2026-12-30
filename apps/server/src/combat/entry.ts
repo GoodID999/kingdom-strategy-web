@@ -1,6 +1,6 @@
-import { baseStats } from '../growth.ts'
+import { baseStats, progressionColumns } from '../growth.ts'
 import { randomInt } from 'node:crypto'
-import type { HeroProfile } from '@kingdom/shared'
+import type { Hero, HeroProfile } from '@kingdom/shared'
 import { createBattleSession, injectReinforcement, type BattleTeam, type BattleSession } from '@kingdom/shared/combat'
 import { CityActionError, type PlayerRequest } from '../database.ts'
 import { StaleRevision } from '../identity.ts'
@@ -20,10 +20,10 @@ async function formation(tx: Transaction, input: Dispatch, now: Date, defending 
   const { db, worldId, config } = tx
   const { playerId, cityId, formationId } = input
   const args = [worldId, playerId, cityId, formationId]
-  const { rows: [row] } = await db.query<{
+  const { rows: [row] } = await db.query<Pick<Hero,'growthMilli'|'talents'|'allocatedStats'> & {
     status: string, revision: number, city_map_status: string, hero_id: string | null,
     display_name: string, role: HeroProfile['role'], level: number, administration: number, attack: number, defense: number, skills: HeroProfile['skills'], capacity: number
-  }>(`SELECT t.status,t.revision,t.capacity,c.city_map_status,t.hero_id,h.display_name,h.role,h.level,h.administration::float,h.attack,h.defense,h.skills
+  }>(`SELECT t.status,t.revision,t.capacity,c.city_map_status,t.hero_id,h.display_name,h.role,h.level,h.administration::float,h.attack,h.defense,h.skills,${progressionColumns}
     FROM teams t JOIN cities c USING(world_id,player_id,city_id)
     LEFT JOIN heroes h USING(world_id,player_id,hero_id)
     WHERE t.world_id=$1 AND t.player_id=$2 AND t.city_id=$3 AND t.team_id=$4 FOR UPDATE OF t`, args)

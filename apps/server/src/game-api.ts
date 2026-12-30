@@ -10,7 +10,7 @@ import type { Query } from './modules/market/overview.ts'
 import type { Purchase } from './modules/shop/contract.ts'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { activeConfig } from './balance.ts'
-import type { GameClock, Troops, UnitId } from '@kingdom/shared'
+import type { GameClock, HeroStats, Troops, UnitId } from '@kingdom/shared'
 import { createAdmissions } from './admissions.ts'
 import { createReportInbox, inboxOwner } from './combat/reports.ts'
 import { createMarchService, type Dispatch } from './marches.ts'
@@ -299,6 +299,14 @@ export function registerGameApi(
     return { ...options, schema: { ...options.schema,
       params: { type: 'object', required: ['heroId'], properties: { heroId: id } } } }
   }
+  api.post<HeroRoute<HeroStats>>('/heroes/:heroId/stats/allocate',
+    heroSchema({ attack:revision, defense:revision, internal:revision }), async (req,reply) => {
+      const { attack, defense, internal } = req.body
+      if (!attack && !defense && !internal) return reply.code(400).send({ error:'INVALID_HERO_STATS' })
+      return commands.submit({ request:player(req), intent:{ kind:'allocate', heroId:req.params.heroId, attack, defense, internal } })
+    })
+  api.post<HeroRoute<unknown>>('/heroes/:heroId/stats/reset',heroSchema({}),
+    async req => commands.submit({ request:player(req),intent:{ kind:'reset',heroId:req.params.heroId } }))
   const slotType = { type: 'string', enum: activeConfig.growth.heroEquipments.map(g => g.slotType) }
   api.post<HeroRoute<{ slotType: string, equipmentInstanceId: string }>>('/heroes/:heroId/equipment/equip',
     heroSchema({ slotType, equipmentInstanceId: id }), async req => commands.submit({ request: player(req),
@@ -312,6 +320,9 @@ export function registerGameApi(
 
   const formations = '/cities/:cityId/formations/'
   const heroId = { anyOf: [id, { type: 'null' }] }
+  api.post<Route<{ heroId:string|null }>>('/cities/:cityId/governor',citySchema({ heroId }),
+    async req => commands.submit({ request:player(req),
+      intent:{ kind:'governor',cityId:req.params.cityId,heroId:req.body.heroId } }))
   const troops = { type: 'object', additionalProperties: false,
     properties: Object.fromEntries(activeConfig.rules.units.map(unit => [unit.id, revision])) }
   api.post<Route<{ troops: Troops }>>('/cities/:cityId/shelter/heal', citySchema({ troops }),

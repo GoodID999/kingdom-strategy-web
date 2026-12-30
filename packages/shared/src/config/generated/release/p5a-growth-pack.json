@@ -1,4 +1,97 @@
 {
+  "heroProgression": {
+    "freePointsPerLevel": 3,
+    "talentDivisor": 400,
+    "governorXpPerHour": 12,
+    "fieldXpPerEnemyPopByTier": {
+      "1": 10,
+      "2": 15,
+      "3": 20
+    },
+    "pvpXpPerEnemyPop": 0,
+    "templates": {
+      "ORD_VANGUARD_01": {
+        "growth": 1.15,
+        "talents": {
+          "attack": 1150,
+          "defense": 840,
+          "internal": 800
+        }
+      },
+      "ORD_VANGUARD_02": {
+        "growth": 1.12,
+        "talents": {
+          "attack": 1100,
+          "defense": 900,
+          "internal": 850
+        }
+      },
+      "ORD_VANGUARD_03": {
+        "growth": 1.18,
+        "talents": {
+          "attack": 1180,
+          "defense": 780,
+          "internal": 820
+        }
+      },
+      "ORD_VANGUARD_04": {
+        "growth": 1.2,
+        "talents": {
+          "attack": 1200,
+          "defense": 800,
+          "internal": 750
+        }
+      },
+      "ORD_GUARD_01": {
+        "growth": 1.14,
+        "talents": {
+          "attack": 880,
+          "defense": 1120,
+          "internal": 820
+        }
+      },
+      "ORD_GUARD_02": {
+        "growth": 1.17,
+        "talents": {
+          "attack": 820,
+          "defense": 1160,
+          "internal": 860
+        }
+      },
+      "ORD_GUARD_03": {
+        "growth": 1.19,
+        "talents": {
+          "attack": 850,
+          "defense": 1190,
+          "internal": 760
+        }
+      },
+      "ORD_ADMIN_01": {
+        "growth": 1.1,
+        "talents": {
+          "attack": 850,
+          "defense": 900,
+          "internal": 1100
+        }
+      },
+      "ORD_ADMIN_02": {
+        "growth": 1.15,
+        "talents": {
+          "attack": 800,
+          "defense": 860,
+          "internal": 1150
+        }
+      },
+      "ORD_ADMIN_03": {
+        "growth": 1.18,
+        "talents": {
+          "attack": 750,
+          "defense": 830,
+          "internal": 1200
+        }
+      }
+    }
+  },
   "combat": {
     "capPercent": 60,
     "gearSteps": [

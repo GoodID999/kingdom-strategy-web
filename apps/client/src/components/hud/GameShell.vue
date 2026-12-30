@@ -402,7 +402,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
       :city="city" :site="site" :gold="wallet.gold" :prepare="prepareBuilding" :pending="pending" :now="now"
       :completed="recent.some(row => row.id === site?.slotId)" @close="slot = undefined"
       @cancelled="cancelled" @purchased="success(militaryCopy.success)" />
-    <BuildingActionModal v-else-if="site && prepareBuilding" :site="site" :city="city" :now="now"
+    <BuildingActionModal v-else-if="site && prepareBuilding" :command="command" :site="site" :city="city" :now="now"
       :completed="recent.some(row => row.id === site?.slotId)" :prepare="prepareBuilding" :pending="pending"
       @close="slot = undefined" @select="slot = $event" @cancelled="cancelled" />
     <KsMarketModal v-if="marketTab && market" :api="market" :initial="marketTab" :now="now" :wake="wake"

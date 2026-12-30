@@ -57,6 +57,9 @@ export function loadConfig(profile: Rules['configProfile'], root = new URL('./ge
       throw new Error('Balance checksum mismatch')
     }
     growth = freeze({ ...parseGrowth(JSON.parse(pack),parsed.skills), version: manifest.growth.version })
+    const templates = new Set(parsed.candidates.map(c => c.template))
+    const ids = Object.keys(growth.heroProgression.templates)
+    if (templates.size !== ids.length || ids.some(id => !templates.has(id))) throw new Error('Invalid hero templates')
   }
   const supplemental = JSON.parse(extra)
   const hash = digest(JSON.stringify({ rules: parsed, sources, supplemental, status }))

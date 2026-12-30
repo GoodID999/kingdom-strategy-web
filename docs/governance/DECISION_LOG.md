@@ -613,3 +613,14 @@
 - **補同步**　[WS](../../apps/server/src/realtime.ts) 在 /api/events 握手時固定個人、所屬公會及可選開放 AOI，換區重新握手。預設每 20 秒送隨機 ping，下次仍缺對應 pong 即斷開。推播含 Outbox 的 UUIDv7 eventId、worldId、occurredAt，個人另含 revision。以 `ks:w:{worldId}:realtime:history` 記錄首次派發順序，同毫秒或補結算也依派發先後排序。只留最近 1,000 筆 ID，閒置 600 秒到期，可用 `WS_HEARTBEAT_MS`、`WS_HISTORY_SIZE`、`WS_HISTORY_TTL_MS` 調整。
 - **可見性**　[唯讀 GET](../../apps/server/src/realtime-sync.ts) /api/realtime/sync?afterEventId=… 重新核對工作階段、世界、領主與當前公會。AOI 要求同工作階段仍訂閱該區，並重查野地公開性與持有人。用 PG 原有事件主鍵取回最小通知，回 delta、events、latestEventId。游標缺漏、淘汰或失去可見性時回 resync_required。偽造歸屬回 403，他服游標回 404。GET /api/realtime/snapshot 讀權威快照，兩者皆用 REPEATABLE READ、READ ONLY，無須 Migration 0017。
 - **前端**　[同步管理器](../../apps/client/src/api/realtime.ts) 先重綁訂閱並暫存推播，再處理補差量。每會話記住最近 1,000 個 ID，同一事件跨頻道合併，丟棄不遞增的個人修訂。依序處理通知，同批個人異動合併讀取權威快照，失效游標自動全量讀取並刷新 AOI。成功後才推進游標。重試自 500 毫秒起倍增、加減 20% 抖動、最高 30 秒。認證失效或主動離線停止，頁面離開或換世界取消計時器、監聽器、讀取及緩衝。
+
+## WO-037 · 普通英雄養成與本城執政官（2026-12-30）
+
+- **適用範圍**　Phase 5B-1 取代先前依定位估算的下一級預覽及戰報英雄經驗占位。沿用 WO-025 戰鬥加成總上限 60%、統帥與帶兵容量 1:1、WO-035 世界隔離與 WO-036 分級限流。四資源產率公式不變，執政額外加成 0%。
+- **鎖版**　[成長包](../../packages/shared/src/config/generated/release/p5a-growth-pack.json) `p5a-0bf8472191105fcd` 的 `heroProgression` 記錄十個普通模板及養成參數。SHA-256 `0bf8472191105fcdf228ac5305707148c794954bb290e074284a9d0676f157f6`。兩份 manifest 及載入器同步鎖定，缺檔或改動 1 byte 啟動退出 1。P4 `p4-release-9de92cd902be212c` 仍為 `b5f3bfa2f436e98ca0b7771a47528e5fd21dcf1efd7c666e8a29632cc35d35ab`。
+- **屬性與等級**　[共用公式](../../packages/shared/src/progression.ts) 採累積 XP，按門檻一次判定跨級，Lv.60 封頂 1,485,260 XP。自由點數為 `(level - 1) × 3` 扣除攻、防、內已配總和。各屬性分別累加 `floor((level - 1) × talent / 400)` 及 `floor(allocated × growthMilli / 1000)`，預覽取相鄰等級或配點前後差額。招募固化天賦與成長率，既有英雄保留基礎值，天賦與已配點預設 0，成長率 1.000。面板和戰鬥各只計一次先天技能，Lv.1 零配點數值不變。
+- **戰鬥入帳**　[戰鬥分攤](../../apps/server/src/combat/hero-xp.ts) 取 NPC 傷亡數乘各兵種人口，野地 Lv.1／2／3 每人口 10／15／20 XP，PvP 為 0。按實際敵損人口貢獻比例逐隊向下取整，無英雄隊列入分母，份額直接捨棄。中途離場先給付，終局只補後續敵損形成的差額。戰報 `heroXp` 記錄封頂後實得值。戰鬥與執政共用 `HERO_XP_GRANTED`，跨級另記 `HERO_LEVEL_UP`，同交易持久化收據及 Outbox。
+- **執政任期**　[0017](../../apps/server/migrations/0017_hero_progression_and_governor.sql) 以複合外鍵、部分唯一索引、在圖任期檢查及雙向觸發器限制同世界同領主的一名閒置英雄僅能執政一城，與未解散隊伍互斥。`POST /api/cities/:cityId/governor` 傳英雄 ID 指派或換任，傳 `heroId: null` 離任。休眠前先結算並離任。
+- **惰性結算**　[任期結算](../../apps/server/src/governor.ts) 依 GameClock 與世界時區（預設 Asia/Taipei）每日 00:00 切段。每小時 12 XP，每 300,000 毫秒結算 1 XP。在任時餘數存於城市，離任時轉存本人，重新上任時帶回，繼任者不能承接。讀寫時補算已滿 1 XP 的任期及跨日進度，換任、離任、配點、洗點和休眠結至操作時間，不用逐秒排程。
+- **配點與方案 A**　`POST /api/heroes/:heroId/stats/allocate` 接受攻、防、內非負整數增量，總和須大於 0 且不超過餘額。`POST /api/heroes/:heroId/stats/reset` 僅在已有配點時扣 1 張券，歸零並返還全部已配點。兩者均拒絕外派英雄，分別記 `HERO_STATS_ALLOCATED`、`HERO_STATS_RESET`。既有 `shop_catalog_items` 第 22 筆 `stat-reset` 單價 1,500 金幣，每週及單次上限各 3 張，對應領主可堆疊道具 `statResetScroll`。購買與消耗沿用不可變流水。
+- **安全**　三支新增 POST 走 L2，沿用工作階段、世界與歸屬驗證、`requestId`、`expectedRevision`、世界 Redis 鍵及固定順序行鎖。先驗權後補算，重送取既有收據。沿用 L3 讀取及繁中介面。驗收見[施工帳本](WORK_ORDER_LEDGER.md)。

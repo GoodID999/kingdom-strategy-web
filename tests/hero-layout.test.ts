@@ -23,13 +23,13 @@ it('fits the hero card, four lines, six-digit XP and the recruitment footer at 1
       import './styles/tokens.css'
       import './styles/base.css'
       const templates = ${JSON.stringify(templates)}
-      const profile = { level:1, xp:250000, nextLevelXp:500000, name:'H1', attack:15, defense:13, administration:11,
+      const profile = { talents:{attack:1180,defense:780,internal:820},growth:1.18,growthMilli:1180,
+        nextTalentBonus:{attack:2,defense:1,internal:2},allocatedStats:{attack:0,defense:0,internal:0},freePoints:0,level:1, xp:250000, nextLevelXp:500000, name:'H1', attack:15, defense:13, administration:11,
         command:99919, capacity:99999, skills:[{source:'innate',family:'attack',tier:1},...Array(9).fill(null)] }
       const slots = templates.map((template,i)=>({...profile,template,role:template.split('_')[1].toLowerCase(),
         name:'H'+(i+1), candidateId:String(i),gold:8000,qualified:true}))
       const city={id:'a',name:'A'}
-      const command={levelTwoTalents:{vanguard:{attack:2,defense:1,administration:1},guard:{attack:1,defense:2,administration:1},
-        admin:{attack:1,defense:1,administration:2}},maxLevel:60,invitations:0,leaderlessCapacity:8,
+      const command={governorXpPerHour:12,statResetScrolls:0,maxLevel:60,invitations:0,leaderlessCapacity:8,
         roster:{snapshotId:'daily',dayKey:'2026-12-17',bracketId:'ORD_L1',nextReset:'2026-12-17T16:00:00Z',slots},
         heroes:[slots[2],{...slots[0],xp:0,nextLevelXp:120},{...slots[1],level:60,xp:1485260,nextLevelXp:null}]
           .map((h,i)=>({...h,heroId:String(i),equipment:Array(8).fill(null)})),formations:[]}

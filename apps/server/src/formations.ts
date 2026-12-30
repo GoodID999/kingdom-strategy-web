@@ -39,11 +39,13 @@ export async function readFormations(db: PoolClient, owner: Owner) {
 
 async function heroCapacity(db: PoolClient, owner: Owner, heroId: string | null) {
   if (heroId === null) return leaderlessCapacity
-  const { rows: [hero] } = await db.query<{ capacity: number, assigned: boolean }>(
-    `SELECT capacity,EXISTS (SELECT 1 FROM teams WHERE hero_id=$3 AND status<>'disbanded') AS assigned
+  const { rows: [hero] } = await db.query<{ capacity: number, assigned: boolean, governor: boolean }>(
+    `SELECT capacity,EXISTS (SELECT 1 FROM teams WHERE hero_id=$3 AND status<>'disbanded') AS assigned,
+       EXISTS (SELECT 1 FROM cities WHERE world_id=$1 AND governor_hero_id=$3) AS governor
      FROM heroes WHERE world_id=$1 AND player_id=$2 AND hero_id=$3 FOR UPDATE`,
     [owner.worldId, owner.playerId, heroId])
   if (!hero) throw new CityActionError('HERO_OWNERSHIP')
+  if (hero.governor) throw new CityActionError('HERO_IS_GOVERNOR')
   if (hero.assigned) throw new CityActionError('HERO_ASSIGNED')
   return heroLimit(db,owner,heroId)
 }

@@ -1,3 +1,4 @@
+import { heroBonuses, statTotal } from '@kingdom/shared'
 import type { Equipment, GrowthAction, Hero, HeroState } from '@kingdom/shared'
 import type { PoolClient } from 'pg'
 import { activeConfig } from './balance.ts'
@@ -58,9 +59,17 @@ async function books(db: PoolClient, owner: Owner, now: Date) {
   return rows
 }
 
+export const progressionColumns = `growth_milli AS "growthMilli",
+  json_build_object('attack',talent_attack,'defense',talent_defense,'internal',talent_internal) AS talents,
+  json_build_object('attack',allocated_attack,'defense',allocated_defense,'internal',allocated_internal) AS "allocatedStats"`
+
 // Candidate terms already include the tier-one innate effect at recruitment.
-export function baseStats(hero: Pick<Hero,'attack'|'defense'|'administration'|'skills'>) {
-  const base = { attack: hero.attack, defense: hero.defense, administration: hero.administration }
+export function baseStats(hero: Pick<Hero,'attack'|'defense'|'administration'|'skills'|
+  'level'|'growthMilli'|'talents'|'allocatedStats'>) {
+  const { current, nextTalentBonus, freePoints, earnedFreePoints } = heroBonuses(hero,pack.heroProgression)
+  const base = { attack: hero.attack + current.attack, defense: hero.defense + current.defense,
+    administration: hero.administration + current.internal, freePoints, earnedFreePoints,
+    growth: hero.growthMilli / 1000, nextTalentBonus: hero.level < activeConfig.rules.heroes.maxLevel ? nextTalentBonus : null }
   for (const s of hero.skills) {
     if (s?.source !== 'innate') continue
     if (s.family === 'attack' || s.family === 'guard' || s.family === 'administration') {
@@ -93,10 +102,17 @@ function effective(hero: Hero, pieces: Equipment[]) {
 
 async function heroesFor(db: PoolClient, owner: Owner, heroId?: string) {
   const { rows } = await db.query<Hero>(`SELECT hero_id AS "heroId",template_id AS template,display_name AS name,
-    role,level,xp::int,attack,defense,administration::float,command::float,capacity,skills FROM heroes
+    role,level,xp::int,attack,defense,administration::float,command::float,capacity,skills,${progressionColumns},
+    (SELECT city_id FROM cities c WHERE c.governor_hero_id=heroes.hero_id AND c.world_id=heroes.world_id) AS "governorCityId" FROM heroes
     WHERE world_id=$1 AND player_id=$2 AND ($3::uuid IS NULL OR hero_id=$3) ORDER BY hero_id ${heroId ? 'FOR UPDATE' : ''}`,
   [owner.worldId,owner.playerId,heroId])
   return rows
+}
+
+async function scrolls(db: PoolClient, owner: Owner, now: Date) {
+  return (await db.query<{ id: string, count: number }>(`SELECT asset_id AS id,balance::int AS count FROM asset_balances
+    WHERE world_id=$1 AND player_id=$2 AND bucket='item' AND asset_key='statResetScroll' AND balance>0
+    AND (expires_at IS NULL OR expires_at>$3) ORDER BY expires_at NULLS LAST,asset_id`,[owner.worldId,owner.playerId,now])).rows
 }
 
 export async function readGrowth(db: PoolClient, owner: Owner, now: Date) {
@@ -107,7 +123,8 @@ export async function readGrowth(db: PoolClient, owner: Owner, now: Date) {
     const count = stock.reduce((n,s) => s.itemId === b.itemId ? n + s.count : n,0)
     return count ? [{ ...b,count }] : []
   })
-  return { heroes, equipment, slots, books: items }
+  const statResetScrolls = (await scrolls(db,owner,now)).reduce((n,row) => n+row.count,0)
+  return { heroes, equipment, slots, books: items, statResetScrolls }
 }
 
 export async function heroLimit(db: PoolClient, owner: Owner, heroId: string) {
@@ -116,7 +133,7 @@ export async function heroLimit(db: PoolClient, owner: Owner, heroId: string) {
   return effective(hero,(await inventory(db,owner)).filter(g => g.equippedHeroId === heroId)).capacity
 }
 
-export async function changeGrowth(db: PoolClient, owner: Owner, intent: GrowthAction, now: Date, uuid: () => string) {
+export async function changeGrowth(db: PoolClient, owner: Owner, intent: Exclude<GrowthAction,{kind:'governor'}>, now: Date, uuid: () => string) {
   const params = [owner.worldId,owner.playerId]
   if (intent.kind === 'dismiss' || intent.kind === 'reopen') {
     const status = intent.kind === 'reopen' ? 'open' : intent.completed ? 'completed' : 'dismissed'
@@ -133,6 +150,30 @@ export async function changeGrowth(db: PoolClient, owner: Owner, intent: GrowthA
     WHERE world_id=$1 AND player_id=$2 AND hero_id=$3 AND status<>'disbanded' FOR UPDATE`,[...params,heroId])
   if (team && team.status !== 'idle') throw new CityActionError('HERO_LOCKED_IN_DEPLOYMENT')
   const evidence = { heroId, growthVersion: pack.version }
+  if (intent.kind === 'allocate' || intent.kind === 'reset') {
+    const before = hero.allocatedStats
+    const after = { attack:0, defense:0, internal:0 }
+    const reset = intent.kind === 'reset'
+    const changes = []
+    if (reset) {
+      if (!statTotal(before)) throw new CityActionError('HERO_NO_ALLOCATED_STATS')
+      const [ticket] = await scrolls(db,owner,now)
+      if (!ticket) throw new CityActionError('STAT_RESET_SCROLL_REQUIRED')
+      changes.push({ assetId:ticket.id, delta:-1 })
+    } else {
+      const keys = ['attack','defense','internal'] as const
+      if (keys.some(k => !Number.isSafeInteger(intent[k]) || intent[k]<0) || !statTotal(intent)) {
+        throw new CityActionError('INVALID_HERO_STATS')
+      }
+      if (statTotal(intent)>heroBonuses(hero,pack.heroProgression).freePoints) throw new CityActionError('HERO_POINTS_INSUFFICIENT')
+      for (const k of keys) after[k] = before[k] + intent[k]
+    }
+    const { lines } = await prepareLines(db,owner,changes,uuid,now)
+    await db.query(`UPDATE heroes SET allocated_attack=$4,allocated_defense=$5,allocated_internal=$6,
+      updated_at=$7,revision=revision+1 WHERE world_id=$1 AND player_id=$2 AND hero_id=$3`,
+    [...params,heroId,after.attack,after.defense,after.internal,now])
+    return { ...evidence,before,after,lines,reasonCode:reset ? 'HERO_STATS_RESET' : 'HERO_STATS_ALLOCATED' }
+  }
   if (intent.kind === 'learn') {
     const book = pack.heroSkillBooks.find(b => b.itemId === intent.skillBookItemId)
     if (!book) throw new CityActionError('INVALID_SKILL_BOOK')

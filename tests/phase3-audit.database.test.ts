@@ -88,6 +88,9 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
     [city+'shelter/expand-slots']: {}, [city+'formations/create']: { heroId: null, troops },
     [city+'formations/:formationId/update']: { troops }, [city+'formations/:formationId/disband']: {},
     'tutorial/dismiss': {}, 'tutorial/reopen': {},
+    [city+'governor']: { heroId },
+    'heroes/:heroId/stats/allocate': { attack:1, defense:0, internal:0 },
+    'heroes/:heroId/stats/reset': {},
     'heroes/:heroId/equipment/equip': { slotType: 'weapon',equipmentInstanceId },
     'heroes/:heroId/equipment/unequip': { slotType: 'weapon' },
     'heroes/:heroId/skills/learn': { skillBookItemId: 'book.command.1' },
@@ -102,7 +105,7 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
     'world/aoi': { x: 0, y: 0, width: 1, height: 1 },
   }
   expect(routes.sort()).toEqual(Object.keys(matrix).map(p => 'POST /api/'+p).sort())
-  expect(routes).toHaveLength(42)
+  expect(routes).toHaveLength(45)
   for (const [route, fields] of Object.entries(matrix)) {
     const guest = route === 'guests', worker = route === 'internal/cities/hibernate', bind = route === 'guests/bind'
     const requestId = uuid(), expectedRevision = guest ? 0 : order.revision
@@ -185,6 +188,7 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
   const formation = await addTeam(sleeping,{infantry:1})
   const work = await sleeping.send('construct',2,plaza)
   expect(work.status).toBe(200)
+  matrix[city+'governor'] = { heroId:null }
   matrix[city+'buildings/upgrade'] = sleeping.upgrade('town-hall')
   matrix[city+'buildings/cancel'] = {jobId:work.job.jobId}
   await pool.query("UPDATE cities SET city_map_status='dormant',cell_id=null WHERE city_id=$1",[sleeping.cityId])

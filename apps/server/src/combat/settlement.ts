@@ -1,3 +1,4 @@
+import { settleBattleXp } from './hero-xp.ts'
 import { battleReport, type BattleSession, type CombatConfig } from '@kingdom/shared/combat'
 import type { PoolClient } from 'pg'
 import type { PlayerRequest } from '../database.ts'
@@ -97,6 +98,7 @@ async function returnTroops(tx: Transaction, team: Team, battleId: string, at: D
 
 export async function persistParticipants(tx: Transaction, prior: BattleSession, state: BattleSession, at: Date) {
   const { db } = tx
+  await settleBattleXp(tx,prior,state,at)
   for (const [index, team] of state.teams.entries()) {
     // A fractional deadline can finish the battle without incrementing the segment.
     if (prior.teams[index]!.exitedSegment !== null) continue

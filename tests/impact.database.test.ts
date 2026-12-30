@@ -165,10 +165,40 @@ it.each([0,1])('B2 arrives %i ms after the final segment, with one clear, one re
   const {row,kinds,reports}=await reconcile(world,before,'B2+'+offset,16)
   expect([row.reports,kinds('GOLD_FIELD_CLEARED').length]).toEqual([1,1])
   expect(kinds('GOLD_FIELD_CLEARED')[0]!.s.amounts.gold).toBe(300)
-  expect(reports[0]!.payload_json.targetId).toBe(target)
+  const payload=reports[0]!.payload_json
+  expect(payload.targetId).toBe(target)
+  const xp=Math.floor(payload.replayEvents.reduce((n,e)=>e.type==='loss' && e.teamId==='npc.'+target ?
+    n+(e.contributions.find(c=>c.sourceTeamId===first)?.count ?? 0)*
+    activeConfig.combat!.units.find(u=>u.id===e.unitId)!.populationCost*10 : n,0))
+  expect(xp).toBeGreaterThan(0)
+  expect(payload.attackers.find(t=>t.teamId===first)!.heroXp).toBe(xp)
+  expect(kinds('HERO_XP_GRANTED').map(e=>e.s.granted)).toEqual([xp])
+  expect(kinds('HERO_LEVEL_UP')).toHaveLength(1)
   expect(kinds(offset?'ARRIVAL_TARGET_EXPIRED':'BATTLE_REINFORCED').map(e=>e.s.marchId)).toEqual([late.marchId])
 },30000)
 
+
+it('settles the eliminated hero at exit and only subsequent casualty carry at the final boundary',async()=>{
+  const world=await arena(), a=await lord(world,{infantry:1,archer:3})
+  const before=await census(world),target=await field(a)
+  const first=await a.form({infantry:1},true), second=await a.form({archer:3})
+  const trip=await a.dispatch(first,target)
+  const reinforcement=await a.dispatch(second,target)
+  const segmentMs=activeConfig.combat!.combatRules.segmentSeconds*1000
+  expect(Date.parse(reinforcement.arrivesAt)-Date.parse(trip.arrivesAt)).toBeGreaterThan(0)
+  expect(Date.parse(reinforcement.arrivesAt)-Date.parse(trip.arrivesAt)).toBeLessThan(segmentMs)
+  at(trip.arrivesAt)
+  await advance(world)
+  const {rows:[battle]}=await pool.query('SELECT battle_id FROM battles WHERE world_id=$1',[world])
+  clock.advance(3*segmentMs)
+  await wave(8,()=>segment(world,battle.battle_id))
+  expect((await pool.query('SELECT 1 FROM battle_reports WHERE world_id=$1',[world])).rowCount).toBe(0)
+  expect((await pool.query('SELECT xp::int FROM heroes WHERE hero_id=$1',[a.heroId])).rows[0].xp).toBe(47)
+  await finish(world)
+  const {reports,kinds}=await reconcile(world,before,'exit-xp',8)
+  expect(kinds('HERO_XP_GRANTED').map(e=>[e.s.segment,e.s.granted])).toEqual([[3,10],[5,1]])
+  expect(reports[0]!.payload_json.attackers.find(t=>t.teamId===first)!.heroXp).toBe(11)
+},30000)
 
 it('C2 races formation stock, hero assignment, dispatch and exact receipt retries one ms before arrival',async()=>{
   const world=await arena(),a=await lord(world,{infantry:8,archer:4})
@@ -315,6 +345,8 @@ it('D collides market, building, treatment and training with three consecutive l
       if (kind!=='MARKET_DELIVERED') expect(kinds(kind).at(-1)!.s.occurredAt,kind).toBe(new Date(end).toISOString())
     }
     expect(row.reports).toBe(round)
+    expect(kinds('HERO_XP_GRANTED')).toHaveLength(round)
+    expect(kinds('HERO_XP_GRANTED').every(e=>e.s.granted>0 && e.s.heroId===a.heroId)).toBe(true)
     expect(kinds('WOUNDED_RETURNED_TO_SHELTER').length).toBeGreaterThanOrEqual(round)
     expect(kinds('MARKET_LISTED')).toHaveLength(4*round)
     expect(kinds('MARKET_CANCELLED')).toHaveLength(2*round)

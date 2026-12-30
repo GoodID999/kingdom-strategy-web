@@ -1,3 +1,5 @@
+import type { HeroStats } from './progression.ts'
+export { advanceHero, allocationBonus, heroBonuses, statTotal, type HeroStats } from './progression.ts'
 import type { GrowthPack } from './config/growth.ts'
 import type { BuildingType, CombatBalance, Rules } from './config/schema.ts'
 
@@ -31,7 +33,11 @@ export type MilitaryAction = { kind: 'purchase-manpower', quantity: number }
 type Book = GrowthPack['heroSkillBooks'][number]
 type Gear = GrowthPack['heroEquipments'][number]
 export type Equipment = Gear & { equipmentInstanceId: string, equippedHeroId: string | null }
-export type GrowthAction = { kind: 'dismiss', completed?: boolean } | { kind: 'reopen' }
+export type GrowthAction =
+  | { kind: 'governor', cityId: string, heroId: string | null }
+  | ({ kind: 'allocate', heroId: string } & HeroStats)
+  | { kind: 'reset', heroId: string }
+  | { kind: 'dismiss', completed?: boolean } | { kind: 'reopen' }
   | { kind: 'equip', heroId: string, equipmentInstanceId: string, slotType: string }
   | { kind: 'unequip', heroId: string, slotType: string }
   | { kind: 'learn', heroId: string, skillBookItemId: string }
@@ -70,7 +76,11 @@ export interface HeroProfile extends Pick<CombatBalance['heroes'], 'rarity' | 'e
   attack: number, defense: number, administration: number, command: number, capacity: number
   skills: (null | (Omit<Book,'itemId'> & { source: 'innate' | 'learned' }))[]
 }
-export interface Hero extends HeroProfile {
+interface HeroPotential {
+  talents: HeroStats, growth: number, growthMilli: number, nextTalentBonus: HeroStats | null
+}
+export interface Hero extends HeroProfile, HeroPotential {
+  allocatedStats: HeroStats, earnedFreePoints: number, freePoints: number, governorCityId: string | null
   heroId: string, level: number, xp: number, equipment: (string | null)[]
 }
 export interface Formation {
@@ -79,12 +89,12 @@ export interface Formation {
 }
 type HeroProgress = { level: number, xp: number, nextLevelXp: number | null }
 export interface HeroState {
-  levelTwoTalents: Record<HeroProfile['role'], Pick<HeroProfile,'attack'|'defense'|'administration'>>
+  governorXpPerHour: number, statResetScrolls: number
   equipment?: Equipment[], books?: (Book & { count: number })[], slots?: Gear['slotType'][]
   heroes: (Hero & HeroProgress)[], maxLevel: number, invitations: number, leaderlessCapacity: number, formations: Formation[]
   roster?: {
     snapshotId: string, dayKey: string, bracketId: string, nextReset: string
-    slots: (null | (HeroProfile & HeroProgress & { candidateId: string, gold: number, qualified: boolean }))[]
+    slots: (null | (HeroProfile & HeroProgress & HeroPotential & { candidateId: string, gold: number, qualified: boolean }))[]
   }
 }
 

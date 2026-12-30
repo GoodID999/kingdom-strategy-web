@@ -72,7 +72,7 @@ export async function auditWorld(clock: GameClock, seed = 42, area = false, buil
     await pool.query('CREATE SCHEMA '+schema)
     created = true
     const migrations = await migrate(pool,clock)
-    if (migrations.length!==16 || migrations[15]!=='0016_world_recovery.sql') throw new Error('Migration mismatch')
+    if (migrations.length!==17 || migrations[16]!=='0017_hero_progression_and_governor.sql') throw new Error('Migration mismatch')
     const worldId = area ? uuid() : await createTestWorld(pool)
     if (area) {
       const { right, bottom } = activeConfig.areaA!

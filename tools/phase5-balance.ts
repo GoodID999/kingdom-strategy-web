@@ -72,7 +72,7 @@ async function review({page,world,time,begin,close,record,capture}:Session) {
   const catalogResponse=page.waitForResponse('**/api/shop/catalog')
   await page.locator('.main-nav button').first().click()
   const catalog:Catalog=await (await catalogResponse).json()
-  assert.equal(catalog.items.length,21)
+  assert.equal(catalog.items.length,22)
   const cards=page.locator('.shop-card')
   await cards.first().waitFor()
   for (const [i,category] of (['gold_shop','gem_bundles','healing_expansion'] as const).entries()) {

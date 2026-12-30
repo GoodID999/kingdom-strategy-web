@@ -4,7 +4,7 @@ import { families, skill, type Rules } from './schema.ts'
 // Bind only the verified base. The base hash excludes the independently versioned extension.
 export function growthForRelease(version: string) {
   if (version !== 'p4-release-9de92cd902be212c') return
-  const sha256 = 'c11edf45f6ac7df3c73d30a7185bc2c20c3e7b728793b242df0dec5057310bce'
+  const sha256 = '0bf8472191105fcdf228ac5305707148c794954bb290e074284a9d0676f157f6'
   return { version:'p5a-' + sha256.slice(0,16), sha256 }
 }
 
@@ -21,7 +21,18 @@ const quest = z.strictObject({
     'HERO_EQUIPPED','HERO_SKILL_LEARNED','GOLD_FIELD_CLEARED','RESOURCE_FIELD_CLEARED','RESOURCE_GARRISON_ACTIVE'])).nonempty(),
   reward: z.strictObject({ gold: amount.positive(), renown: amount.positive(), equipment: z.array(key), books: z.array(key) }),
 })
+const talent = z.int().positive()
 const schema = z.strictObject({
+  heroProgression: z.strictObject({
+    freePointsPerLevel: talent, talentDivisor: talent,
+    governorXpPerHour: talent.refine(n => 3_600_000 % n === 0),
+    fieldXpPerEnemyPopByTier: z.strictObject({ '1': talent, '2': talent, '3': talent }),
+    pvpXpPerEnemyPop: z.literal(0),
+    templates: z.record(z.string().regex(/^ORD_(VANGUARD|GUARD|ADMIN)_\d{2}$/), z.strictObject({
+      growth: z.number().positive().multipleOf(0.001),
+      talents: z.strictObject({ attack: talent, defense: talent, internal: talent }),
+    })),
+  }),
   combat: z.strictObject({
     capPercent: z.int().min(60).max(80),
     gearSteps: z.array(z.number().min(1.5).max(3)).nonempty()

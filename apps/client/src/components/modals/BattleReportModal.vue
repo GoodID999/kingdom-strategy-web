@@ -270,7 +270,7 @@ onBeforeUnmount(() => { stop(); controller.abort() })
                   <KsItemSlot v-for="(part,j) in commandCopy.parts" :key="part" :label="part" :title="part" :silhouette="equipment[j]"
                     :item="team.hero?.visibleEquipment?.[j] ? { assetId: team.hero.visibleEquipment[j]!, fallback: equipment[j]!, rarity: rarity.get(team.hero.visibleEquipment[j]!) } : undefined" />
                 </div>
-                <small v-if="team.hero" class="xp">— XP</small>
+                <small v-if="team.hero" class="xp">{{ team.heroXp ? '+' + team.heroXp : '—' }} XP</small>
                 <div class="lines">
                   <div v-for="u in team.troops" :key="u.unitId" :aria-label="unitName(u.unitId)+' · '+t.wounded+' '+u.wounded+' · '+t.dead+' '+u.dead">
                     <svg v-if="guards[u.unitId]" class="portrait guard" viewBox="0 0 32 32" :data-unit="u.unitId"

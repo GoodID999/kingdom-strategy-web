@@ -38,7 +38,7 @@ export const deadlocks = async () => Number((await admin.query(
 beforeAll(async () => {
   for (const [file,hash] of [
     ['p4-release-9de92cd902be212c','b5f3bfa2f436e98ca0b7771a47528e5fd21dcf1efd7c666e8a29632cc35d35ab'],
-    ['p5a-growth-pack','c11edf45f6ac7df3c73d30a7185bc2c20c3e7b728793b242df0dec5057310bce'],
+    ['p5a-growth-pack','0bf8472191105fcdf228ac5305707148c794954bb290e074284a9d0676f157f6'],
   ]) {
     const data = readFileSync('packages/shared/src/config/generated/release/'+file+'.json')
     expect(createHash('sha256').update(data).digest('hex')).toBe(hash)
@@ -46,7 +46,7 @@ beforeAll(async () => {
   expect(database).toMatch(/^kingdom_impact_[a-f0-9]{32}$/)
   await admin.query('CREATE DATABASE '+database+' TEMPLATE template0')
   created = true
-  expect(await migrate(pool,clock)).toHaveLength(16)
+  expect(await migrate(pool,clock)).toHaveLength(17)
   // Subtransactions (notably SAVEPOINT user_order) have distinct xmin values.
   // Observe the top-level commit ID only inside this disposable database.
   await pool.query(`CREATE TABLE impact_commits (event_id uuid PRIMARY KEY,tx xid8 NOT NULL);

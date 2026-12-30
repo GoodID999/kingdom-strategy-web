@@ -1,3 +1,4 @@
+import { activeConfig } from '../apps/server/src/balance.ts'
 import { cancellationRefund } from '@kingdom/shared'
 import type { BattleReportPayload } from '@kingdom/shared/combat'
 import { expect } from 'vitest'
@@ -36,7 +37,7 @@ const total = (u:Line) => u.home+u.away+u.wounded+u.treatment+u.dead
 export async function reconcile(world:string,before:Awaited<ReturnType<typeof census>>,scenario:string,parallel:number) {
   await checkLive(world)
   const after=await census(world)
-  expect(after.heroes).toEqual(before.heroes)
+  expect(after.heroes.map(h=>h.hero_id)).toEqual(before.heroes.map(h=>h.hero_id))
   const {rows:events}=await pool.query(`SELECT e.kind,e.player_id,e.result_snapshot s,
     c.tx::text tx,r.event_id receipt,o.event_id broadcast FROM domain_events e
     JOIN impact_commits c USING(event_id)
@@ -120,6 +121,15 @@ export async function reconcile(world:string,before:Awaited<ReturnType<typeof ce
   expect(counts).toEqual({active:0,busy:0,receipts:events.length,outbox:events.length,battles:reports.length,
     deliveries:kinds('BATTLE_REPORT_DELIVERED').length})
   expect(kinds('BATTLE_RESOLVED')).toHaveLength(reports.length)
+  const grants=kinds('HERO_XP_GRANTED')
+  const keys=grants.map(e=>[e.s.battleId,e.s.formationId,e.s.segment].join('/'))
+  expect(new Set(keys).size).toBe(keys.length)
+  for (const start of before.heroes) {
+    const earned=grants.filter(e=>e.s.heroId===start.hero_id).reduce((n,e)=>n+e.s.granted,0)
+    const xp=Number(start.xp)+earned
+    const level=activeConfig.rules.growth.findLast(l=>l.xp<=xp)!.level
+    expect(after.heroes.find(h=>h.hero_id===start.hero_id)).toEqual({...start,xp:String(xp),level})
+  }
   const losses=new Map<string,number>()
   for (const {report_id,payload_json:p} of reports) {
     expect(kinds('BATTLE_RESOLVED').filter(e=>e.s.reportId===report_id && e.s.battleId===p.battleId)).toHaveLength(1)
@@ -129,6 +139,10 @@ export async function reconcile(world:string,before:Awaited<ReturnType<typeof ce
     for (const team of teams) {
       const match=(kind:string)=>kinds(kind).filter(e=>e.s.battleId===p.battleId && e.s.formationId===team.teamId)
       expect(match('BATTLE_SURVIVOR_UPDATED')).toHaveLength(1)
+      const xp=match('HERO_XP_GRANTED')
+      expect(xp.reduce((n,e)=>n+e.s.granted,0)).toBe(team.heroXp ?? 0)
+      for (const event of xp) expect(event.s.heroId).toBe(team.hero?.heroId)
+      if (!team.hero || !p.defenders.some(d=>d.participantType==='npc')) expect(xp).toHaveLength(0)
       for (const [kind,key] of [['WOUNDED_RETURNED_TO_SHELTER','wounded'],['BATTLE_CASUALTY_DEAD','dead']] as const) {
         const entries=match(kind)
         expect(entries).toHaveLength(team.troops.some(u=>u[key])?1:0)

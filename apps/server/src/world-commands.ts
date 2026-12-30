@@ -1,6 +1,7 @@
 import { authorizeEntities } from './scope.ts'
 import { worldKey } from './world-keys.ts'
 import { lockQueue } from './modules/academy/settlement.ts'
+import { changeGovernor } from './governor.ts'
 import { changeGrowth } from './growth.ts'
 import { checkClaim, claimQuest, unlockNext, viewGoldField } from './quests.ts'
 import { changeShelter } from './shelter.ts'
@@ -147,9 +148,11 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
       const military = intent.kind === 'purchase-manpower' || intent.kind === 'enqueue'
       const heroes = intent.kind === 'recruit' || intent.kind === 'refresh'
       const formation = intent.kind === 'create' || intent.kind === 'update' || intent.kind === 'disband'
-      const growth = intent.kind === 'dismiss' || intent.kind === 'reopen' || intent.kind === 'equip' ||
+      const governor = intent.kind === 'governor'
+      const stats = intent.kind === 'allocate' || intent.kind === 'reset'
+      const growth = stats || intent.kind === 'dismiss' || intent.kind === 'reopen' || intent.kind === 'equip' ||
         intent.kind === 'unequip' || intent.kind === 'learn'
-      const withSnapshot = growth || quest || shelter || heroes || formation || building || military || intent.kind === 'catchUp'
+      const withSnapshot = governor || growth || quest || shelter || heroes || formation || building || military || intent.kind === 'catchUp'
       if (!previous && (intent.kind === 'update' || intent.kind === 'disband')) await guardCombat(db, request, intent)
       if (!previous) {
         if (heroes) await checkRoster(db,request,player,now,intent.snapshotId)
@@ -166,11 +169,12 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
         return { receipt: previous as Result, revision: player.revision,
           snapshot: withSnapshot ? await readSnapshot(db, request, player, now) : undefined }
       }
-      if (growth || quest) await lockQueue(db,request)
-      if (growth || quest) await db.query(
+      if (governor || growth || quest || intent.kind === 'hibernate') await lockQueue(db,request)
+      if (governor || growth || quest || intent.kind === 'hibernate') await db.query(
         'SELECT city_id FROM cities WHERE world_id=$1 AND player_id=$2 ORDER BY city_id ASC FOR UPDATE',[worldId,playerId])
       const completed = intent.kind !== 'bind' && await settleCityEvents(db, request, player, now, uuid,
-        formation || building || military || shelter ? intent : intent.kind === 'catchUp' ? 'catchUp' : heroes || quest || growth ? 'view' : 'map')
+        formation || building || military || shelter ? intent : intent.kind === 'catchUp' ? 'catchUp' : heroes || quest || growth || governor ? 'view' : 'map',
+        undefined, governor || stats || intent.kind==='hibernate' ? intent : undefined)
       const result: Result = {
         eventId: uuid(), requestId, configVersion: player.config_version, committedRevision: player.revision + 1,
         reasonCode: intent.kind === 'catchUp' ? 'NATURAL_PRODUCTION' : intent.kind.toUpperCase(),
@@ -179,7 +183,12 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
       let kind: string
       let cityIds: string[] = []
       let nextQuest: string | undefined
-      if (growth) {
+      if (governor) {
+        const change = await changeGovernor(db,request,intent.cityId,intent.heroId,now)
+        Object.assign(result,change)
+        cityIds = [intent.cityId]
+        kind = change.reasonCode
+      } else if (growth) {
         const change = await changeGrowth(db, request, intent, now, uuid)
         Object.assign(result, change)
         kind = change.reasonCode
@@ -241,6 +250,11 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
           const busy = await db.query("SELECT 1 FROM marches WHERE world_id=$1 AND player_id=$2 AND status<>'completed' LIMIT 1",
             [worldId,playerId])
           if (busy.rowCount) throw new CityActionError('MARCH_IN_PROGRESS')
+          const terms = await db.query<{ city_id:string }>(`SELECT city_id FROM cities
+            WHERE world_id=$1 AND player_id=$2 AND governor_hero_id IS NOT NULL ORDER BY city_id`,[worldId,playerId])
+          const removed = []
+          for (const row of terms.rows) removed.push(await changeGovernor(db,request,row.city_id,null,now))
+          if (removed.length) Object.assign(result,{ removed })
         }
         kind = 'map.' + intent.kind
         result.map = await changeMap(db, worldId, playerId, intent, now, uuid, options.landing)

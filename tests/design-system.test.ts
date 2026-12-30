@@ -1287,18 +1287,17 @@ it('routes the castle shortcut to training and notifies the next delivery once',
 })
 
 function commandState(cityId: string) {
-  const profile = { template: 'ORD_VANGUARD_03', level: 1, xp: 0, nextLevelXp: 120, role: 'vanguard' as const, name: 'H1', attack: 9, defense: 6,
+  const profile = { template: 'ORD_VANGUARD_03', level: 1, xp: 0, nextLevelXp: 120,
+    talents:{attack:1180,defense:780,internal:820}, growth:1.18, growthMilli:1180, nextTalentBonus:{attack:2,defense:1,internal:2}, role: 'vanguard' as const, name: 'H1', attack: 9, defense: 6,
     administration: 6, command: 26, capacity: 26,
     skills: [{ ...activeConfig.skill('attack',1), source: 'innate' as const }, ...Array(9).fill(null)] }
   return reactive<HeroState>({
-    levelTwoTalents: {
-      vanguard: { attack:2, defense:1, administration:1 }, guard: { attack:1, defense:2, administration:1 },
-      admin: { attack:1, defense:1, administration:2 },
-    },
+    governorXpPerHour:12,statResetScrolls:0,
     maxLevel: 60, invitations: 0, leaderlessCapacity: 8,
     roster: { snapshotId: 'daily', dayKey: '2026-12-17', bracketId: 'ORD_L1', nextReset: '2026-12-17T16:00:00Z',
       slots: Array.from({ length: 10 }, (_,i) => ({ ...profile, candidateId: String(i), gold: 8000, qualified: true })) },
-    heroes: [{ ...profile, heroId: 'h', equipment: Array(8).fill(null) }],
+    heroes: [{ ...profile, heroId: 'h', governorCityId:null, earnedFreePoints:0, freePoints:0,
+      allocatedStats:{attack:0,defense:0,internal:0}, equipment: Array(8).fill(null) }],
     formations: [
       { formationId: 'a', cityId, heroId: 'h', capacity: 26, troops: { infantry: 3 }, status: 'idle' },
       { formationId: 'b', cityId, heroId: null, capacity: 8, troops: { infantry: 1 }, status: 'marching' },

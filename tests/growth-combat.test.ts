@@ -24,7 +24,7 @@ function segment(deficit: boolean, skills: Identity['skills'], gear: boolean) {
 }
 
 it('C3 validates all 54 books and rejects unknown rewards and divergence from the shipped skill rows',()=>{
-  const pack = structuredClone({combat:growth.combat,research:growth.research,taxGoldPerResident:growth.taxGoldPerResident,tutorialSteps:growth.tutorialSteps,sideQuests:growth.sideQuests,dailyQuests:growth.dailyQuests,
+  const pack = structuredClone({heroProgression:growth.heroProgression,combat:growth.combat,research:growth.research,taxGoldPerResident:growth.taxGoldPerResident,tutorialSteps:growth.tutorialSteps,sideQuests:growth.sideQuests,dailyQuests:growth.dailyQuests,
     heroSkillBooks:growth.heroSkillBooks,heroEquipments:growth.heroEquipments})
   expect(new Set(pack.heroSkillBooks.map(b=>b.family)).size).toBe(18)
   expect(new Set(pack.heroSkillBooks.map(b=>b.itemId))).toEqual(new Set(pack.dailyQuests.flatMap(q=>q.reward.books)))
@@ -84,7 +84,7 @@ it('pins the same 12% variance for PvP and field battles',()=>{
   expect(config.rules.combatRules.variancePercent).toBe(12)
   expect(growth.combat.pvpVariancePercent).toBe(config.rules.combatRules.variancePercent)
   const { version, ...pack } = growth
-  expect(version).toBe('p5a-c11edf45f6ac7df3')
+  expect(version).toBe('p5a-0bf8472191105fcd')
   expect(()=>parseGrowth({...pack,combat:{...pack.combat,pvpVariancePercent:68}},config.rules.skills)).toThrow()
 })
 

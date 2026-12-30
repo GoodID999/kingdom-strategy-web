@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto'
 import { readGrowth } from './growth.ts'
 import { Temporal } from '@js-temporal/polyfill'
+import { heroBonuses } from '@kingdom/shared'
 import type { HeroAction, HeroProfile, HeroState } from '@kingdom/shared'
 import type { PoolClient } from 'pg'
 import { activeConfig, configFor } from './balance.ts'
@@ -40,6 +41,15 @@ export function drawRoster(level: number, draw: Draw = randomInt) {
   const slots = Array.from({ length: heroes.roster }, () => pick(pool))
   if (slots.filter(qualifies).length < heroes.minimumQualified) slots[draw(slots.length)] = pick(qualified)
   return { slots, bracketId }
+}
+
+function potential(template: string) {
+  const rules = activeConfig.growth.heroProgression
+  const { talents, growth } = rules.templates[template]!
+  const growthMilli = Math.round(growth * 1000)
+  const { nextTalentBonus } = heroBonuses({ level:1, talents, growthMilli,
+    allocatedStats: { attack:0, defense:0, internal:0 } },rules)
+  return { talents, growth, growthMilli, nextTalentBonus }
 }
 
 function profile(c: Candidate, index: number): Terms {
@@ -123,13 +133,16 @@ export async function changeHeroes(db: PoolClient, owner: Owner, player: Player,
   if (!wallet || BigInt(wallet.balance) < BigInt(c.gold)) throw new CityActionError('INSUFFICIENT_GOLD')
   const { lines } = await prepareLines(db, owner, [{ assetId: wallet.id, delta: -c.gold }], uuid, now)
   const heroId = uuid()
+  const { talents, growthMilli } = potential(c.template)
   await db.query(`INSERT INTO heroes(world_id,player_id,origin_world_id,hero_id,updated_at,template_id,display_name,
-    role,level_cap,attack,defense,administration,command,capacity,skills)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+    role,level_cap,attack,defense,administration,command,capacity,skills,
+    talent_attack,talent_defense,talent_internal,growth_milli)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
   [owner.worldId,owner.playerId,player.origin_world_id,heroId,now,c.template,c.name,c.role,
-    config.rules.heroes.maxLevel,c.attack,c.defense,c.administration,c.command,c.capacity,JSON.stringify(c.skills)])
+    config.rules.heroes.maxLevel,c.attack,c.defense,c.administration,c.command,c.capacity,JSON.stringify(c.skills),
+    talents.attack,talents.defense,talents.internal,growthMilli])
   await db.query('UPDATE hero_candidates SET hero_id=$1 WHERE world_id=$3 AND candidate_id=$2', [heroId, row.candidate_id, owner.worldId])
-  return { snapshotId, slotIndex, candidateId: row.candidate_id, heroId, terms: c, gold: c.gold, lines,
+  return { snapshotId, slotIndex, candidateId: row.candidate_id, heroId, terms: { ...c,talents,growthMilli }, gold: c.gold, lines,
     reasonCode: 'HERO_RECRUITED' }
 }
 
@@ -142,12 +155,7 @@ export async function readCommand(db: PoolClient, owner: Owner, timezone: string
   const nextLevelXp = (level: number) => level >= maxLevel ? null : curve[level]!.xp
   const initial = curve[0]!
   const state: HeroState = {
-    // Canonical rules §19. These are first-level-up previews, never applied to combat or stored totals.
-    levelTwoTalents: {
-      vanguard: { attack:2, defense:1, administration:1 },
-      guard: { attack:1, defense:2, administration:1 },
-      admin: { attack:1, defense:1, administration:2 },
-    },
+    governorXpPerHour: activeConfig.growth.heroProgression.governorXpPerHour,
     ...growth, formations, leaderlessCapacity, maxLevel,
     heroes: growth.heroes.map(hero => ({ ...hero, nextLevelXp: nextLevelXp(hero.level) })),
     invitations: (await invitations(db, owner, now)).reduce((sum, row) => sum + Number(row.balance), 0) }
@@ -157,7 +165,7 @@ export async function readCommand(db: PoolClient, owner: Owner, timezone: string
        FROM hero_candidates WHERE world_id=$2 AND snapshot_id=$1 ORDER BY slot_index`, [snapshot.snapshotId, owner.worldId])
     state.roster = { ...snapshot, nextReset: resetSchedule(now, timezone).nextDailyReset,
       slots: rows.map(({ candidateId, terms, hired }) => hired ? null : {
-        ...terms, candidateId, level: initial.level, xp: initial.xp, nextLevelXp: nextLevelXp(initial.level),
+        ...terms, ...potential(terms.template), candidateId, level: initial.level, xp: initial.xp, nextLevelXp: nextLevelXp(initial.level),
       }) }
   }
   return state

@@ -37,6 +37,7 @@ export interface UnitResult {
 
 export interface TeamState extends Omit<BattleTeam, 'troops'> {
   side: Side
+  heroXp?: number
   powerTrace?: { segment: number, shortage: boolean, unitId: string, attack: number, defenseInfantry: number }[]
   enteredSegment: number | null
   reinforcement: boolean

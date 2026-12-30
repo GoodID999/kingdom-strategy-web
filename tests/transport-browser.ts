@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { output, review, verifyProgression } from '../tools/progression-browser.ts'
 import { runCase } from '../tools/phase3-browser.ts'
 
 function observe() {
@@ -70,7 +71,9 @@ async function hud() {
   return {shift,overlap,overflow}
 }
 
-await runCase('chrome',async ({page,record,begin,capture,world})=>{
+const progression = process.argv.includes('--progression')
+await runCase('chrome',async session=>{
+  const {page,record,begin,capture,world}=session
   const errors = {console:0,page:0,http404:0,blocked:0}
   let sockets=0
   page.on('websocket',ws=>{
@@ -83,13 +86,17 @@ await runCase('chrome',async ({page,record,begin,capture,world})=>{
     }
   })
   page.on('pageerror',()=>errors.page++)
-  page.on('requestfailed',()=>errors.blocked++)
+  page.on('requestfailed',r=>{
+    errors.blocked++
+    record('request-failed',{path:new URL(r.url()).pathname,reason:r.failure()?.errorText})
+  })
   page.on('response',r=>{ if (r.status()===404) errors.http404++ })
   await page.addInitScript(observe)
   const root = page.waitForResponse(world.url+'/')
   const sync = page.waitForResponse(r=>r.url().includes('/api/realtime/sync?'))
   const snapshot = page.waitForResponse(r=>r.url().includes('/api/realtime/snapshot?'))
-  await begin()
+  if (progression) await verifyProgression(session)
+  else await begin()
   const policy = (await root).headers()['content-security-policy']!
   assert(policy.includes("script-src 'self'") && !policy.includes('unsafe-eval'))
   assert.equal((await sync).status(),200)
@@ -124,4 +131,5 @@ await runCase('chrome',async ({page,record,begin,capture,world})=>{
   assert.equal(last.created.Buffer,last.released.Buffer)
   record('network',{errors,sockets,policy})
   assert.deepEqual(Object.values(errors),[0,0,0,0])
-},false,42,'2026-12-27T16:00:00Z',true,'.cache/wo-036',true)
+},false,42,progression ? '2026-12-19T12:00:00Z' : '2026-12-27T16:00:00Z',true,progression ? output : '.cache/wo-036',true)
+if (progression) review()

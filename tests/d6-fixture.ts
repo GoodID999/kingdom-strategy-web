@@ -29,7 +29,7 @@ function stage(root:string, id:Release, built:boolean) {
   const baseline = read(generated+'/release/'+releases.R1.version+'.json')
   assert.equal(sha(baseline),releases.R1.sha256)
   const growth = generated+'/release/p5a-growth-pack.json'
-  assert.equal(sha(read(growth)),'c11edf45f6ac7df3c73d30a7185bc2c20c3e7b728793b242df0dec5057310bce')
+  assert.equal(sha(read(growth)),'0bf8472191105fcdf228ac5305707148c794954bb290e074284a9d0676f157f6')
   if (id==='R1') return source
   const dir = join(root,id)
   const runtime = join(dir,'runtime')
@@ -117,11 +117,11 @@ export async function isolatedWorld<T>(built:boolean, work:(world:{
     await admin.query('CREATE DATABASE '+database+' TEMPLATE template0')
     created = true
     const migrations = await migrate(pool,{now})
-    assert.equal(migrations.length,16)
-    assert.equal(migrations.at(-1),'0016_world_recovery.sql')
+    assert.equal(migrations.length,17)
+    assert.equal(migrations.at(-1),'0017_hero_progression_and_governor.sql')
     const {rows:[storage]} = await pool.query(`SELECT current_setting('server_version') AS postgres, count(*)::int tables
       FROM pg_tables WHERE schemaname=current_schema() AND tablename NOT IN ('schema_migrations','shop_catalog_items')`)
-    assert.equal((await pool.query('SELECT 1 FROM shop_catalog_items')).rowCount,21)
+    assert.equal((await pool.query('SELECT 1 FROM shop_catalog_items')).rowCount,22)
     assert.equal(storage.tables,42)
     assert.match(storage.postgres,/^16\./)
     const { right,bottom } = activeConfig.areaA!

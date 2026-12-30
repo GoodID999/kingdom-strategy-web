@@ -243,7 +243,13 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
         { beneficiaryCityId: action.beneficiaryCityId, replaceTargetId: action.replaceTargetId }
     } else if (kind === 'heal' || kind === 'expand-slots') route = city + 'shelter/' + kind
     else if (kind === 'dismiss' || kind === 'reopen') route = 'tutorial/' + kind
-    else if (kind === 'learn' || kind === 'equip' || kind === 'unequip') {
+    else if (kind === 'governor') {
+      route = city + kind
+      body = { heroId:action.heroId }
+    } else if (kind === 'allocate' || kind === 'reset') {
+      route = 'heroes/' + action.heroId + '/stats/' + kind
+      body = kind==='allocate' ? { attack:action.attack, defense:action.defense, internal:action.internal } : {}
+    } else if (kind === 'learn' || kind === 'equip' || kind === 'unequip') {
       const { heroId,...data } = payload as Omit<Extract<GrowthAction,{ heroId: string }>,'kind'>
       route = 'heroes/' + heroId + (kind === 'learn' ? '/skills/' : '/equipment/') + kind
       body = data

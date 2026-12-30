@@ -45,6 +45,7 @@ const dirty = computed(() => heroId.value !== (team.value?.heroId ?? null) ||
   units.value.some(u => original(u.id) !== (draft.value[u.id] ?? 0)))
 const readOnly = computed(() => props.city.status !== 'on_map' || !!team.value && team.value.status !== 'idle')
 const block = computed(() => {
+  if (heroId.value && hero(heroId.value)?.governorCityId) return t.errors.HERO_IS_GOVERNOR
   if (heroId.value && !team.value && !available.value.some(h => h.heroId === heroId.value)) return t.errors.HERO_ASSIGNED
   if (!used.value) return t.errors.FORMATION_EMPTY
   if (used.value > capacity.value) return t.errors.FORMATION_CAPACITY
@@ -165,9 +166,9 @@ function disband() {
         </div>
         <div v-else class="choices inset">
           <button v-for="h in [undefined,...available]" :key="h?.heroId ?? 'none'" :aria-pressed="heroId === (h?.heroId ?? null)"
-            :disabled="!editable" @click="heroId = h?.heroId ?? null; error = ''">
+            :disabled="!editable || !!h?.governorCityId" :title="h?.governorCityId ? t.errors.HERO_IS_GOVERNOR : undefined" @click="heroId = h?.heroId ?? null; error = ''">
             <HeroPortrait :hero="h" />
-            <b>{{ h?.name ?? t.none }}</b><small>{{ h ? t.roles[h.role] : '—' }}</small>
+            <b>{{ h?.name ?? t.none }}</b><small>{{ h?.governorCityId ? t.governing : h ? t.roles[h.role] : '—' }}</small>
           </button>
         </div>
         <header>{{ readOnly ? t.members : t.pool }} <span>{{ t.stats.capacity }} {{ used }} / {{ capacity }}</span></header>

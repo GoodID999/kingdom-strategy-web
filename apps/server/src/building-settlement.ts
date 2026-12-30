@@ -1,3 +1,4 @@
+import { governorTerms, settleGovernor } from './governor.ts'
 import { lockQueue, settleCompletedResearch, taxes } from './modules/academy/settlement.ts'
 import { healTroops, treatments } from './shelter.ts'
 import { deliver, trainingQueue, weeklyDeadlines, weeklyGrant } from './military.ts'
@@ -35,7 +36,8 @@ async function finish(db: PoolClient, owner: Owner, origin: string, job: Buildin
 // Player lock first. Lock the entire affected city set once, before any per-deadline work.
 // Internal request keys contain '/' which is outside the client request alphabet.
 export async function settleCityEvents(db: PoolClient, owner: Owner, player: Player, now: Date,
-  uuid: () => string, mode: 'view' | 'map' | 'catchUp' | { cityId: string, kind?:string }, acquire?: () => Promise<void>) {
+  uuid: () => string, mode: 'view' | 'map' | 'catchUp' | { cityId: string, kind?:string }, acquire?: () => Promise<void>,
+  force?: Parameters<typeof governorTerms>[4]) {
   const research = await lockQueue(db,owner,now)
   const builds = await activeBuilds(db, owner, now)
   const batches = (await trainingQueue(db, owner)).filter(b => Date.parse(b.finishesAt) <= now.getTime())
@@ -50,7 +52,9 @@ export async function settleCityEvents(db: PoolClient, owner: Owner, player: Pla
     ...heals.map(heal => ({ cityId: heal.cityId, at: new Date(heal.finishesAt), heal })),
   ].sort((a, b) => a.at.getTime() - b.at.getTime())
   const action = typeof mode === 'object'
-  if (!due.length && !action && !research && mode!=='catchUp') return false
+  const terms = await governorTerms(db,owner,player.world_timezone,now,force)
+  const cityWork = due.length || action || research || mode==='catchUp'
+  if (!cityWork && !terms.length) return false
   await acquire?.()
   const { worldId, playerId } = owner
   const config = configFor(player.config_version)
@@ -62,7 +66,9 @@ export async function settleCityEvents(db: PoolClient, owner: Owner, player: Pla
       [worldId, playerId])
     ids.push(...cities.rows.map(c => c.city_id))
   }
-  const locked = await lockCities(db, worldId, playerId, ids)
+  const locked = (await lockCities(db, worldId, playerId, [...ids,...terms.map(t=>t.cityId)])).filter(id=>ids.includes(id))
+  for (const term of terms) await settleGovernor(db,owner,player,uuid,now,term)
+  if (!cityWork) return true
   type Posting = Pick<Parameters<typeof recordEvent>[3], 'lines' | 'reasonCode'>
   async function append<T extends Posting>(cityId: string | null, at: Date, kind: string, requestId: string, posting: T) {
     const request = { worldId, playerId, expectedRevision: player.revision, requestId }
@@ -125,5 +131,5 @@ export async function settleCityEvents(db: PoolClient, owner: Owner, player: Pla
   const income = await collect(now,populationChange)
   // Explicit catch-up posts its own last segment using the caller's request key.
   if (mode !== 'catchUp') for (const id of locked) await segment(id, now)
-  return due.length > 0 || !!research || income
+  return due.length > 0 || !!research || income || !!terms.length
 }

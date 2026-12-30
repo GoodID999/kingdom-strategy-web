@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
-import { cancellationRefund, type BuildingAction, type BuildingSite } from '@kingdom/shared'
+import { cancellationRefund, type HeroState, type BuildingAction, type BuildingSite } from '@kingdom/shared'
 import { GameError } from '../../api/game-client'
 import { paintSite } from '../../pixi/site-art'
 import { resolveBuildingStageAsset } from '../../assets'
 import { formatFullNumber as number } from '../../display-format'
 import { interpolate } from '../../i18n/interpolate'
-import { buildingCopy as t, militaryCopy, hudCopy as hud, zhTW } from '../../i18n/zh-TW'
+import { commandCopy, buildingCopy as t, militaryCopy, hudCopy as hud, zhTW } from '../../i18n/zh-TW'
 import { remainingSeconds, resourceKinds, type HudCity, type PrepareCityAction } from '../hud/hud-model'
 import HudIcon from '../hud/HudIcon.vue'
 import BuildingPreview from '../BuildingPreview.vue'
@@ -14,10 +14,11 @@ import KsActionFeedback from '../ui/KsActionFeedback.vue'
 import KsButton from '../ui/KsButton.vue'
 import KsModal from '../ui/KsModal.vue'
 import KsProgressBar from '../ui/KsProgressBar.vue'
+import GovernorModal from './GovernorModal.vue'
 import EmptySiteModal from './EmptySiteModal.vue'
 
 const props = defineProps<{
-  site: BuildingSite, city: HudCity, now: number, prepare: PrepareCityAction, pending?: boolean, completed?: boolean
+  command?: HeroState, site: BuildingSite, city: HudCity, now: number, prepare: PrepareCityAction, pending?: boolean, completed?: boolean
 }>()
 const emit = defineEmits<{ close: [], select: [slotId: string], cancelled: [] }>()
 const name = computed(() => t.names[props.site.type])
@@ -34,6 +35,7 @@ watchEffect(() => {
   ctx.clearRect(0, 0, element.width, element.height)
   paintSite(ctx, props.site.type, element.width, element.height)
 })
+const governing = ref(false)
 const confirming = ref(false)
 const title = computed(() => confirming.value ? t.confirm : empty.value ? t.empty + ' · ' + name.value : name.value)
 const cancellable = computed(() => {
@@ -140,7 +142,9 @@ function submit() {
 </script>
 
 <template>
-  <KsModal :key="confirming ? 'refund' : 'details'" :title="title" :model-value="true" @update:model-value="dismiss">
+  <GovernorModal v-if="governing && command" :command="command" :city="city" :prepare="prepare" :pending="pending"
+    @close="governing=false" />
+  <KsModal v-else :key="confirming ? 'refund' : 'details'" :title="title" :model-value="true" @update:model-value="dismiss">
     <div class="building-action ks-numeric">
       <template v-if="confirming && job">
         <strong class="refund-job">{{ job.name }}</strong>
@@ -204,6 +208,8 @@ function submit() {
         @retry="retry && send(retry)" @dismiss="emit('close')" />
     </div>
     <template #actions>
+      <KsButton v-if="site.type==='town-hall' && command && !confirming" class="manage-governor"
+        :disabled="locked" @click="governing=true">{{ commandCopy.governor }}</KsButton>
       <template v-if="confirming">
         <KsButton :disabled="locked" @click="dismiss">{{ t.keep }}</KsButton>
         <KsButton variant="danger" class="confirm-work" :loading="busy" :disabled="locked || !cancellable"

@@ -91,7 +91,8 @@ export async function economy(s: Session, visuals: boolean) {
   return {city,post,at,train,intent,build,state:()=>snapshot}
 }
 
-export async function firstTeam(s:Session,visuals:boolean) {
+type Hire = (slotIndex:number) => Promise<string>
+export async function firstTeam(s:Session,visuals:boolean,hire?:Hire) {
   const actions=await economy(s,visuals)
   const {train,at,post,state,intent}=actions
   await train('scout',1)
@@ -106,14 +107,15 @@ export async function firstTeam(s:Session,visuals:boolean) {
   const roster = state().command.roster!
   const slotIndex = roster.slots.findIndex(s=>s?.attack === 9 && s.gold === 8000)
   assert(slotIndex>=0)
-  await post('heroes/recruit',{ snapshotId:roster.snapshotId,slotIndex })
-  await intent('formations/create',{heroId:state().command.heroes[0]!.heroId,troops:{infantry:8,scout:1}})
+  if (!hire) await post('heroes/recruit',{ snapshotId:roster.snapshotId,slotIndex })
+  const heroId=hire ? await hire(slotIndex) : state().command.heroes[0]!.heroId
+  await intent('formations/create',{heroId,troops:{infantry:8,scout:1}})
   return actions
 }
 
-export async function prepare(s:Session,visuals:boolean) {
+export async function prepare(s:Session,visuals:boolean,hire?:Hire) {
   const {page,record}=s
-  const actions=await firstTeam(s,visuals)
+  const actions=await firstTeam(s,visuals,hire)
   const {post,state}=actions
   for (const q of state().quests.slice(0,11)) {
     await post('quests/'+q.id+'/claim',{entrySource:'quest-panel'})
@@ -124,6 +126,7 @@ export async function prepare(s:Session,visuals:boolean) {
   assert(gold && snapshot!.quests[11]!.status === 'active')
   record('B11',{claims:11,guards:gold.guards,team:snapshot!.command.formations[0]!.troops,expires:gold.expiresAt})
   if (visuals) await artFixtures(s)
+  if (hire) await page.waitForLoadState('networkidle')
   await page.reload()
   await page.locator('.quick-quest[data-quest=B12]').waitFor()
   return {gold,...actions}
