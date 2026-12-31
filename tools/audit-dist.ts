@@ -15,7 +15,7 @@ const production = city.filter(asset=>asset.artTier==='production')
 const pages = Object.values(manifest.innerCity.atlases).flatMap(page=>[page,page.json])
 const prototype = city.filter(asset=>asset.path.startsWith('/assets/prototype/'))
 assert.deepEqual(production.map(asset=>asset.id),['morningstar.terrain.opening'])
-assert.equal(pages.length,8)
+assert.equal(pages.length,10)
 assert.equal(prototype.length,14)
 for (const [scene,files] of [['world-map',world],['ui-hud',hud],
   ['production/morningstar-castle',[...production,...pages]],['prototype/morningstar-castle',prototype]] as const) {
@@ -29,7 +29,7 @@ for (const [scene,files] of [['world-map',world],['ui-hud',hud],
   console.log(scene,files.length,'verified files')
 }
 
-const excluded = ['wo-038','c2c-browser',...['warehouse','granary','house'].flatMap(type=>[
+const excluded = ['wo-039','c2d-browser','city-probe','cityProbe','wo-038','c2c-browser',...['warehouse','granary','house'].flatMap(type=>[
   type+'-lv1.png',type+'-lv1-shadow.png',type+'-lv1-master.png','morningstar.building.'+type+'.lv1.master']),
   'wo-037','progression-browser','progression.database','wo-034','wo-033','morningstar-terrain.webp','morningstar-terrain-master.png','morningstar.terrain.master','wo-026',
   'wo-032','impact-fixture','impact.database','impact-audit','impact-browser','kingdom_impact_','IMPACT_STOCK','WO032_RESULT',
@@ -37,7 +37,7 @@ const excluded = ['wo-038','c2c-browser',...['warehouse','granary','house'].flat
   'p4-release-af9d4789fd04e450','p4-release-193d094b5db11f43',
   '959d3cd235ab6e23db800a72d76b4984fefe1cd59b1b0a50cfd4d887d368e359',
   '52e3774c2fac3439f38d6ea7de60efb4db2af9f42cd3b2f4cffb7c4af817ad2f',
-  ...['seminary','plaza','arena','shelter'].flatMap(type=>[1,2,3].flatMap(level=>[
+  ...['seminary','plaza','arena','shelter','barracks','range'].flatMap(type=>[1,2,3].flatMap(level=>[
     type+'-lv'+level+'-master.png',type+'-lv'+level+'-shadow.png',type+'-lv'+level+'.png',
     'morningstar.building.'+type+'.lv'+level+'.master'])),
   'town-hall-lv1.png','town-hall-lv1-shadow.png','town-hall-lv1-master.png','morningstar.building.town-hall.lv1.master','wo-027',

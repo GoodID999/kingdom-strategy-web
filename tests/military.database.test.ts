@@ -88,6 +88,23 @@ it.each([['infantry','barracks',1],['archer','range',1],['cavalry','stable',2],[
       deliveredAt: order.batch.finishesAt, reasonCode: 'TRAINING_BATCH_DELIVERED' }])
   })
 
+it.each([['infantry','barracks'],['archer','range']] as const)(
+  'keeps %s locked until the facility completion event', async (unit, buildingType) => {
+    const f = await setup(['plaza'])
+    await pool.query("UPDATE city_buildings SET completed_level=3 WHERE city_id=$1 AND building_type='town-hall'",[f.cityId])
+    expect((await f.train(1,1,unit)).error).toBe('FACILITY_REQUIRED')
+    const slotId = 'morningstar.'+buildingType+'.01'
+    const order = await f.send('construct',1,{buildingType,slotId})
+    expect(order.status).toBe(200)
+    clock.advance(Date.parse(order.job.finishesAt)-clock.now().getTime()-1)
+    expect((await f.train(order.revision,1,unit)).error).toBe('FACILITY_REQUIRED')
+    expect(await f.events('BUILDING_COMPLETED')).toEqual([])
+    clock.advance(1)
+    const done = await f.delta(order.revision)
+    expect(await f.events('BUILDING_COMPLETED')).toMatchObject([{job:{slotId,buildingType,targetLevel:1}}])
+    expect((await f.train(done.revision,1,unit)).batch).toMatchObject({unitId:unit,facility:buildingType})
+  })
+
 it('serializes the fifth slot, supports independent facilities and delivers the prepaid queue once', async () => {
   const f = await setup(['barracks','range'])
   const id = uuid()

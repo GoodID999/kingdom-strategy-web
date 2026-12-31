@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { output, review, verifyProgression } from '../tools/progression-browser.ts'
-import { checkDecodes, cityOutput, reviewCity, verifyCity } from '../tools/c2c-browser.ts'
+import { checkDecodes } from '../tools/city-probe.ts'
+import { militaryOutput, reviewMilitary, verifyMilitary } from '../tools/c2d-browser.ts'
+import { cityOutput, reviewCity, verifyCity } from '../tools/c2c-browser.ts'
 import { runCase } from '../tools/phase3-browser.ts'
 
 function observe() {
@@ -48,7 +50,7 @@ function observe() {
   return measure()
 }
 
-async function hud() {
+async function hud(military:boolean) {
   await document.fonts.ready
   const world = !!document.querySelector('.region-map')
   const reference:Record<string,number[]>={
@@ -57,7 +59,8 @@ async function hud() {
     ...(world ? {'.region-map':[1181,82,243,164],'.field-refresh':[1256,254,168],'.marches':[1256,306,168]} :
       {'.city-view':[403.5,749,173,40],'.city-shortcuts':[1375,130,48,143]}),
   }
-  const shift:string[]=[],overlap:string[]=[],overflow:string[]=[]
+  if (military && !world) reference['.construction'] = []
+  const shift:string[]=[],overlap:string[]=[],overflow:string[]=[],clipped:string[]=[]
   const boxes=Object.entries(reference).map(([name,expected])=>{
     const el=document.querySelector(name)!
     const {x,y,width,height}=el.getBoundingClientRect()
@@ -69,10 +72,20 @@ async function hud() {
   for(const [i,a] of boxes.entries()) for(const b of boxes.slice(0,i)) {
     if(a.x<b.x+b.width && b.x<a.x+a.width && a.y<b.y+b.height && b.y<a.y+a.height) overlap.push(a.name+'/'+b.name)
   }
-  return {shift,overlap,overflow}
+  if (military) {
+    for (const el of document.querySelectorAll('.resources strong')) {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      const box = el.getBoundingClientRect(), text = range.getBoundingClientRect()
+      if (range.getClientRects().length!==1 || text.left<box.left || text.right>box.right ||
+          text.top<box.top || text.bottom>box.bottom) clipped.push(el.textContent)
+    }
+  }
+  return {shift,overlap,overflow,clipped,resources:boxes.find(b=>b.name==='.resources')!}
 }
 
 const hudFailures:string[] = []
+const military = process.argv.includes('--c2d')
 const city = process.argv.includes('--c2c')
 const progression = process.argv.includes('--progression')
 await runCase('chrome',async session=>{
@@ -99,15 +112,16 @@ await runCase('chrome',async session=>{
   const sync = page.waitForResponse(r=>r.url().includes('/api/realtime/sync?'))
   const snapshot = page.waitForResponse(r=>r.url().includes('/api/realtime/snapshot?'))
   const checkHud = async (label:string)=>{
-    const metrics = await page.evaluate(hud)
-    record('hud',{label,...metrics})
-    const expected = {shift:[],overlap:[],overflow:[]}
+    const {resources,...metrics} = await page.evaluate(hud,military)
+    record('hud',{label,resources,...metrics})
+    const expected = {shift:[],overlap:[],overflow:[],clipped:[]}
     if (!city) assert.deepEqual(metrics,expected)
     else for (const [key,items] of Object.entries(metrics)) {
       for (const item of items) hudFailures.push(label+' '+key+' '+item)
     }
   }
-  if (city) await verifyCity(session,checkHud)
+  if (military) await verifyMilitary(session,checkHud)
+  else if (city) await verifyCity(session,checkHud)
   else if (progression) await verifyProgression(session)
   else await begin()
   const policy = (await root).headers()['content-security-policy']!
@@ -120,7 +134,7 @@ await runCase('chrome',async session=>{
     const stats = await page.evaluate(()=> (window as unknown as {measure:typeof observe}).measure())
     record('webgl',{label,...stats})
     assert.deepEqual([stats.textures,stats.buffers,stats.other,stats.mipmaps,stats.violations],[0,0,0,0,[]])
-    if (city) await checkDecodes(session,label)
+    if (city || military) await checkDecodes(session,label)
     if (label!=='exit') await checkHud(label)
     return stats
   }
@@ -130,7 +144,8 @@ await runCase('chrome',async session=>{
       await page.locator('.scenes button').nth(index).click()
       await page.locator(selector).waitFor()
       await measure(name+round)
-      if (round===1) await capture(name)
+      if (military) await capture(name+round)
+      else if (round===1) await capture(name)
     }
   }
   await page.locator('.scenes button').nth(2).click()
@@ -141,8 +156,9 @@ await runCase('chrome',async session=>{
   assert.equal(last.created.Buffer,last.released.Buffer)
   record('network',{errors,sockets,policy})
   assert.deepEqual(Object.values(errors),[0,0,0,0])
-},false,42,progression ? '2026-12-19T12:00:00Z' : '2026-12-27T16:00:00Z',true,city ? cityOutput : progression ? output : '.cache/wo-036',true)
-if (city) {
+},false,42,progression ? '2026-12-19T12:00:00Z' : '2026-12-27T16:00:00Z',true,military ? militaryOutput : city ? cityOutput : progression ? output : '.cache/wo-036',true)
+if (military) reviewMilitary()
+else if (city) {
   reviewCity(hudFailures)
   assert.deepEqual(hudFailures,[])
 } else if (progression) review()

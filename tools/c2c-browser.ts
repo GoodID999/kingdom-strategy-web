@@ -3,104 +3,16 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import manifest from '@kingdom/shared/asset-manifest.json' with { type:'json' }
 import { cityPlots } from '../apps/client/src/pixi/city-layout.ts'
 import type { Session } from './phase3-browser.ts'
+import { clearance, installProbe, type Probe } from './city-probe.ts'
 
 export const cityOutput = '.cache/wo-038'
 const types = ['warehouse','granary','house']
 const plots = cityPlots.filter(p=>types.includes(p.slotId.split('.')[1]!))
 const { frames } = manifest.innerCity
-const keys = Object.entries(frames).filter(([,f])=>f.atlas==='morningstar-c2c')
-const uv = keys.map(([id,f])=>({id,u:f.x/1024,v:f.y/512,r:(f.x+f.width)/1024,b:(f.y+f.height)/512}))
-
-// Pixi's DefaultBatcher uploads x, y, u, v and two packed words per vertex.
-// Observe submitted geometry without exporting the game stage or changing the build.
-function watchCity(rects:typeof uv) {
-  const quads:Record<string,number[][]> = {}
-  const crops:number[][] = []
-  const blobs = new WeakSet<Blob>(), bitmaps = new WeakSet<ImageBitmap>()
-  const decoded = { opened:0, closed:0 }
-  const blob = Response.prototype.blob
-  Response.prototype.blob = async function() {
-    const result = await blob.call(this)
-    if (this.url.includes('/morningstar-c2c-atlas.png?')) blobs.add(result)
-    return result
-  }
-  const decode = window.createImageBitmap
-  window.createImageBitmap = new Proxy(decode,{async apply(fn,self,args) {
-    const bitmap = await Reflect.apply(fn,self,args)
-    if (blobs.has(args[0])) {
-      bitmaps.add(bitmap)
-      decoded.opened++
-    }
-    return bitmap
-  }})
-  const close = ImageBitmap.prototype.close
-  ImageBitmap.prototype.close = function() {
-    if (bitmaps.has(this)) decoded.closed++
-    close.call(this)
-  }
-  const ctx = CanvasRenderingContext2D.prototype
-  ctx.drawImage = new Proxy(ctx.drawImage,{apply(fn,self,args) {
-    if (bitmaps.has(args[0])) crops.push(args.slice(1,5))
-    return Reflect.apply(fn,self,args)
-  }})
-  for (const gl of [WebGLRenderingContext.prototype,WebGL2RenderingContext.prototype]) {
-    for (const method of ['bufferData','bufferSubData'] as const) {
-      const original = gl[method]
-      Reflect.set(gl,method,function(this:WebGLRenderingContext,...args:unknown[]) {
-        const data = args[method==='bufferData' ? 1 : 2]
-        if (args[0]===this.ARRAY_BUFFER && ArrayBuffer.isView(data) &&
-            this.canvas instanceof HTMLCanvasElement && this.canvas.closest('.city')) {
-          const a = new Float32Array(data.buffer,data.byteOffset,Math.floor(data.byteLength/4))
-          const batch:Record<string,number[][]> = {}
-          for (let i=0;i+23<a.length;i+=6) {
-            const frame = rects.find(f=>f.u===a[i+2] && f.v===a[i+3] && f.r===a[i+14] && f.b===a[i+15])
-            if (frame) (batch[frame.id] ??= []).push([a[i]!,a[i+1]!,a[i+12]!,a[i+13]!])
-          }
-          Object.assign(quads,batch)
-        }
-        return Reflect.apply(original,this,args)
-      })
-    }
-  }
-  Object.assign(window,{cityProbe:{quads,decoded,crops}})
-  return {quads,decoded,crops}
-}
-
-type Probe = Window & {cityProbe:ReturnType<typeof watchCity>}
-export async function checkDecodes({page,record}:Session,label:string) {
-  const counts = await page.evaluate(()=>(window as unknown as Probe).cityProbe.decoded)
-  record('bitmap',{label,...counts})
-  assert.equal(counts.opened, label==='opening' ? 1 : label==='exit' ? 4 : Number(label.at(-1))+Number(label.startsWith('city')))
-  assert.equal(counts.closed, counts.opened-Number(label==='opening'||label.startsWith('city')))
-}
-
-async function clearance({page,record}:Session) {
-  const hud = await page.evaluate(()=>Array.from(document.querySelectorAll(
-    '.identity,.scenes,.construction,.castle-strip,.resources,.city-shortcuts,.messages,.quick-quest,.main-nav,.city-view'),
-    el=>el.getBoundingClientRect().toJSON() as DOMRect))
-  assert.equal(hud.length,10)
-  assert.equal(cityPlots.length,53)
-  assert.equal(plots.length,7)
-  const gap = (a:typeof cityPlots[number]['bounds'],b:typeof a) =>
-    Math.hypot(Math.max(0,a.x-b.x-b.width,b.x-a.x-a.width),Math.max(0,a.y-b.y-b.height,b.y-a.y-a.height))
-  const gaps = cityPlots.map(({slotId,bounds:a})=>{
-    assert(a.x>=0 && a.y>=0 && a.x+a.width<=1440 && a.y+a.height<=810,slotId)
-    const adjacent = cityPlots.filter(p=>p.slotId!==slotId)
-    const nearest = Math.min(...adjacent.map(p=>gap(a,p.bounds)))
-    const hudGap = Math.min(...hud.map(box=>gap(a,box)))
-    assert(nearest>0 && hudGap>0,slotId)
-    return {slotId,nearest,hudGap}
-  })
-  const homes = plots.filter(p=>p.slotId.includes('.house.'))
-  const houseGaps = homes.map(p=>Math.min(...homes.filter(h=>h!==p).map(h=>gap(h.bounds,p.bounds))))
-  assert.equal(houseGaps.length,5)
-  record('clearance',{count:gaps.length,houseGaps,gaps,overlap:0,overflow:0,covered:0})
-}
-
 const captions = new Map<string,string>()
 export async function verifyCity(s:Session,checkHud:(label:string)=>Promise<void>) {
   const {page,world,record,begin,wake,close,capture} = s
-  await page.addInitScript(watchCity,uv)
+  await installProbe(s,'morningstar-c2c')
   await begin()
   await page.waitForLoadState('networkidle')
   const shot = async (file:string,text:string)=>{

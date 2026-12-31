@@ -180,6 +180,40 @@ it('pins C2c bytes, 18 paired frames, both scene indexes and the remaining proto
   ].sort())
 })
 
+it('pins the C2d production page and all twelve untrimmed military frames', async () => {
+  const { atlases, frames } = manifest.innerCity
+  const atlas = 'morningstar-c2d', page = atlases[atlas]
+  const png = await readFile(root + page.path), json = await readFile(root + page.json.path)
+  expect(page).toMatchObject({ scene:'morningstar-city', artTier:'production', width:1024, height:512,
+    scale:2, vramMiB:2, mipmap:false, padding:8, extrude:1, bytes:243632,
+    sha256:'6698de6665c9e079aa1ae906d0c55aa1853703244f9255469079e956781b2051',
+    json:{ bytes:5717, scale:1, sha256:'843e7c1ed9108cb66eded636672a8c0be456fc2af6711984d113d2fd64bf7eaf' } })
+  expect(dimensions(png)).toEqual([1024,512])
+  for (const [file,bytes] of [[page,png],[page.json,json]] as const)
+    expect([bytes.length,sha(bytes)]).toEqual([file.bytes,file.sha256])
+  const data = JSON.parse(json.toString())
+  expect(data.meta).toMatchObject({ image:'morningstar-c2d-atlas.png', scale:'1', size:{w:1024,h:512},
+    format:'RGBA8888', mipmap:false, padding:8, extrude:1 })
+  const ids:string[] = []
+  for (const [type,sizes] of [
+    ['barracks',[[124,100,148,86],[140,112,164,96],[156,140,180,96]]],
+    ['range',[[186,104,202,94],[200,114,216,102],[216,124,228,108]]],
+  ] as const) {
+    for (const [i,[w,h,sw,sh]] of sizes.entries()) {
+      for (const [suffix,width,height] of [['',w,h],['.shadow',sw,sh]] as const) {
+        const id = ('morningstar.building.'+type+'.lv'+(i+1)+suffix) as keyof typeof frames
+        const {x,y} = frames[id], anchor = { x:.5, y:1 }
+        ids.push(id)
+        expect(frames[id]).toEqual({atlas,x,y,width,height,anchor})
+        expect(data.frames[id]).toMatchObject({ frame:{x,y,w:width,h:height}, anchor, trimmed:false, rotated:false })
+        expect(buildingArt(id)).toBe(page.path+'?hash=6698de6665c9')
+      }
+    }
+  }
+  expect(Object.keys(data.frames).sort()).toEqual(ids.sort())
+  expect(Object.entries(frames).filter(([,f])=>f.atlas===atlas).map(([id])=>id).sort()).toEqual(ids)
+})
+
 it('verifies four RGBA8 pages, both digests per page, 42 anchored frames and 12 MiB with mipmaps off', async () => {
   expect(Object.keys(atlases)).toEqual(['world-w1','world-w2','world-w3','world-w4'])
   const files: string[] = [], index: Record<string, { atlas: string, frame: string }> = {}
@@ -368,7 +402,7 @@ it('selects complete body/shadow pairs at the three thresholds and falls back at
       .toBe(prefix+'lv1')
   }
   expect(resolveBuildingStageAsset('arena',30).art?.id).toBe('morningstar.building.arena.lv3')
-  expect(resolveBuildingStageAsset('barracks',30).art).toBeUndefined()
+  expect(resolveBuildingStageAsset('stable',30).art).toBeUndefined()
 })
 
 it('keeps live and empty hit boxes fixed, unlocks the wall only after hall completion and sorts all city depths', async () => {
@@ -533,7 +567,8 @@ it.each([
   }
 })
 
-it.each([['seminary',521,159],['plaza',496,381],['arena',680,411],['shelter',775,518]] as const)(
+it.each([['seminary',521,159],['plaza',496,381],['arena',680,411],['shelter',775,518],
+  ['barracks',485,522],['range',608,507]] as const)(
   'renders %s from locked land through construction and every completed tier', async (type,x,y) => {
     const host = installCityHost(), layers = createCityStage(), textures = new SceneTextures()
     try {
@@ -576,6 +611,8 @@ it.each([['seminary',521,159],['plaza',496,381],['arena',680,411],['shelter',775
         art.sync(city)
         art.animate(0,1440,810,30000)
         expect(arrow()).toBeNull()
+        const plot = cityPlots.find(p=>p.slotId===slotId)!
+        expect(art.targets[0]!.bounds).toEqual(plot.bounds)
         expect(body().filters).toBeUndefined()
         expect(layers.buildings.children.some(c=>c instanceof Graphics && c.zIndex===y)).toBe(working)
         expect(layers.labels.children[0]!.y).toBe(y+2)
@@ -584,6 +621,13 @@ it.each([['seminary',521,159],['plaza',496,381],['arena',680,411],['shelter',775
           const f = manifest.innerCity.frames[id]
           expect(sprite.texture).toBe(images.get(id))
           expect([sprite.x,sprite.y,sprite.zIndex,sprite.alpha]).toEqual([x,y,z,1])
+          const left = x-sprite.width/2, right = x+sprite.width/2
+          for (const other of cityPlots.filter(p=>p!==plot)) {
+            const box = other.bounds
+            expect(right<=box.x || left>=box.x+box.width || y<=box.y || y-sprite.height>=box.y+box.height,
+              id+' vs '+other.slotId).toBe(true)
+          }
+          if (f.atlas==='morningstar-c2d') expect(sprite.width<=plot.body.width && sprite.height<=plot.body.height).toBe(true)
           expect([sprite.width,sprite.height,sprite.anchor.x,sprite.anchor.y]).toEqual([f.width/2,f.height/2,f.anchor.x,1])
         }
         host.drawImage.mockClear()

@@ -5,8 +5,8 @@ export function paintSite(ctx: CanvasRenderingContext2D, type: BuildingSite['typ
   const style = getComputedStyle(document.documentElement)
   const color = (key: string) => style.getPropertyValue('--ks-' + key).trim()
   const stone = color('map-stone'), shade = color('map-earth'), edge = color('bg-obsidian')
-  const light = color('gold-bright'), blue = color('map-roof'), water = color('map-sea')
-  const roof = type === 'barracks' || type === 'stable' ? color('map-leaf') : blue
+  const light = color('gold-bright'), blue = color('map-roof')
+  const roof = type === 'stable' ? color('map-leaf') : blue
   ctx.save()
   ctx.scale(width / 160, height / 112)
   function oval(x: number, y: number, radius: number, fill: string) {
@@ -41,7 +41,7 @@ export function paintSite(ctx: CanvasRenderingContext2D, type: BuildingSite['typ
   if (!tower) {
     ctx.fillStyle = shade
     ctx.fillRect(106, 9, 3, 53)
-    polygon(type === 'range' ? water : light, 109, 9, 139, 15, 109, 23)
+    polygon(light, 109, 9, 139, 15, 109, 23)
   }
   ctx.restore()
 }

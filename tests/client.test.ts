@@ -13,9 +13,9 @@ const root = 'apps/client/public'
 
 it('covers all 14 prototype files, production terrain and city pages once and verifies every digest', async () => {
   const pages = Object.values(manifest.innerCity.atlases).flatMap(page => [page, page.json])
-  expect(validateManifest(manifest).size).toBe(manifest.assets.length + 48)
+  expect(validateManifest(manifest).size).toBe(manifest.assets.length + 60)
   const files: string[] = []
-  for (const [tier, count] of [['prototype', 14], ['production', 9]] as const) {
+  for (const [tier, count] of [['prototype', 14], ['production', 11]] as const) {
     const folder = '/assets/' + tier + '/morningstar-castle/'
     const entries = await readdir(root + folder)
     expect(entries).toHaveLength(count)
