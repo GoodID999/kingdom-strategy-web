@@ -11,11 +11,11 @@ import { zhTW } from '../apps/client/src/i18n/zh-TW.ts'
 
 const root = 'apps/client/public'
 
-it('covers all 23 prototype files, production terrain and city pages once and verifies every digest', async () => {
+it('covers all 14 prototype files, production terrain and city pages once and verifies every digest', async () => {
   const pages = Object.values(manifest.innerCity.atlases).flatMap(page => [page, page.json])
-  expect(validateManifest(manifest).size).toBe(manifest.assets.length + 30)
+  expect(validateManifest(manifest).size).toBe(manifest.assets.length + 48)
   const files: string[] = []
-  for (const [tier, count] of [['prototype', 23], ['production', 7]] as const) {
+  for (const [tier, count] of [['prototype', 14], ['production', 9]] as const) {
     const folder = '/assets/' + tier + '/morningstar-castle/'
     const entries = await readdir(root + folder)
     expect(entries).toHaveLength(count)
@@ -161,6 +161,11 @@ it('loads the eight localized buildings and shadows by stable ID', async () => {
         expect(b.shadow.url).toBe(b.body.url)
         expect(b.body.url).toContain('morningstar-c1b-atlas.png?hash=9cd6876a89e0')
         expect(b.body.rect).toEqual({ x: 261, y: 159, width: 130, height: 119 })
+      } else if (/\.(warehouse|granary|house)\.01$/.test(b.slotId)) {
+        expect(b.shadow.url).toBe(b.body.url)
+        expect(b.body.url).toContain('morningstar-c2c-atlas.png?hash=b62a616dbda6')
+        expect(b.body.rect.x+b.body.rect.width/2).toBe(b.x)
+        expect(b.body.rect.y+b.body.rect.height).toBe(b.y)
       } else expect(b.shadow.url).toContain('-shadow.png')
       expect(b.body.url).toContain('.png?hash=')
     }

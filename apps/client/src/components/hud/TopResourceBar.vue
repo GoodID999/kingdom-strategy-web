@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatFullNumber } from '../../display-format'
+import { formatCompactNumber, formatFullNumber } from '../../display-format'
 import { interpolate } from '../../i18n/interpolate'
 import { hudCopy as t } from '../../i18n/zh-TW'
 import KsPanel from '../ui/KsPanel.vue'
@@ -29,11 +29,13 @@ function display(kind: typeof resourceKinds[number]) {
       <template #icon><HudIcon :name="kind" :asset-id="'ui.icon.resource.' + kind" /></template>
     </KsResourceBadge>
     <div class="population ks-numeric">
-      <span>{{ t.population }}</span>
-      <HudIcon name="population" asset-id="ui.icon.resource.pop" tone="mist" />
-      <strong>{{ interpolate(t.populationAmount, {
+      <span class="population-label">
+        <HudIcon name="population" asset-id="ui.icon.resource.pop" tone="mist" />
+        {{ t.population }}
+      </span>
+      <strong :title="interpolate(t.populationAmount, {
         value: formatFullNumber(city.population.value), capacity: formatFullNumber(city.population.capacity),
-      }) }}</strong>
+      })">{{ formatCompactNumber(city.population.value) }}/{{ formatCompactNumber(city.population.capacity) }}</strong>
     </div>
   </KsPanel>
 </template>
@@ -52,7 +54,6 @@ function display(kind: typeof resourceKinds[number]) {
 }
 .resources .ks-resource, .population {
   display: grid;
-  grid-template-columns: 19px minmax(0, 1fr);
   grid-template-rows: 16px 22px;
   gap: 0;
   padding: 0;
@@ -63,7 +64,10 @@ function display(kind: typeof resourceKinds[number]) {
   background: none;
   border: none;
 }
-.resources :deep(.ks-resource__label), .population > span:first-child { grid-column: 1 / -1 }
+.resources .ks-resource { grid-template-columns: 19px minmax(0, 1fr) }
+.resources :deep(.ks-resource__label) { grid-column: 1 / -1 }
+.population { grid-template-columns: minmax(0, 1fr) }
+.population-label { display: flex; align-items: center; justify-content: center; gap: 2px }
 .resources :deep(strong) {
   text-align: center;
   color: var(--ks-text-primary);
@@ -73,6 +77,8 @@ function display(kind: typeof resourceKinds[number]) {
   border-radius: var(--ks-radius-pill);
 }
 .resources .hud-icon { color: var(--ks-gold-primary); font-size: 19px }
+.population-label .hud-icon, .resources .population strong { font-size: var(--ks-font-xs) }
+.population strong { white-space: nowrap }
 .resources .ks-resource:first-child :deep(strong) { color: var(--ks-gold-bright) }
 .resources .ks-resource[data-full] { position: relative; color: var(--ks-full-text) }
 .resources .ks-resource[data-full] :deep(strong) { background: var(--ks-full-bg); color: var(--ks-full-text) }

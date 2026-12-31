@@ -15,8 +15,8 @@ const production = city.filter(asset=>asset.artTier==='production')
 const pages = Object.values(manifest.innerCity.atlases).flatMap(page=>[page,page.json])
 const prototype = city.filter(asset=>asset.path.startsWith('/assets/prototype/'))
 assert.deepEqual(production.map(asset=>asset.id),['morningstar.terrain.opening'])
-assert.equal(pages.length,6)
-assert.equal(prototype.length,23)
+assert.equal(pages.length,8)
+assert.equal(prototype.length,14)
 for (const [scene,files] of [['world-map',world],['ui-hud',hud],
   ['production/morningstar-castle',[...production,...pages]],['prototype/morningstar-castle',prototype]] as const) {
   const paths = await readdir('apps/client/dist/assets/'+scene)
@@ -29,7 +29,9 @@ for (const [scene,files] of [['world-map',world],['ui-hud',hud],
   console.log(scene,files.length,'verified files')
 }
 
-const excluded = ['wo-037','progression-browser','progression.database','wo-034','wo-033','morningstar-terrain.webp','morningstar-terrain-master.png','morningstar.terrain.master','wo-026',
+const excluded = ['wo-038','c2c-browser',...['warehouse','granary','house'].flatMap(type=>[
+  type+'-lv1.png',type+'-lv1-shadow.png',type+'-lv1-master.png','morningstar.building.'+type+'.lv1.master']),
+  'wo-037','progression-browser','progression.database','wo-034','wo-033','morningstar-terrain.webp','morningstar-terrain-master.png','morningstar.terrain.master','wo-026',
   'wo-032','impact-fixture','impact.database','impact-audit','impact-browser','kingdom_impact_','IMPACT_STOCK','WO032_RESULT',
   'wo-028','wo-029','wo-030','wo-031','kingdom_d6_','d6-fixture','d6-server','d6-actions','d6-calendar','d6-release','d6-audit',
   'p4-release-af9d4789fd04e450','p4-release-193d094b5db11f43',

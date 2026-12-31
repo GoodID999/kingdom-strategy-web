@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { output, review, verifyProgression } from '../tools/progression-browser.ts'
+import { checkDecodes, cityOutput, reviewCity, verifyCity } from '../tools/c2c-browser.ts'
 import { runCase } from '../tools/phase3-browser.ts'
 
 function observe() {
@@ -71,6 +72,8 @@ async function hud() {
   return {shift,overlap,overflow}
 }
 
+const hudFailures:string[] = []
+const city = process.argv.includes('--c2c')
 const progression = process.argv.includes('--progression')
 await runCase('chrome',async session=>{
   const {page,record,begin,capture,world}=session
@@ -95,7 +98,17 @@ await runCase('chrome',async session=>{
   const root = page.waitForResponse(world.url+'/')
   const sync = page.waitForResponse(r=>r.url().includes('/api/realtime/sync?'))
   const snapshot = page.waitForResponse(r=>r.url().includes('/api/realtime/snapshot?'))
-  if (progression) await verifyProgression(session)
+  const checkHud = async (label:string)=>{
+    const metrics = await page.evaluate(hud)
+    record('hud',{label,...metrics})
+    const expected = {shift:[],overlap:[],overflow:[]}
+    if (!city) assert.deepEqual(metrics,expected)
+    else for (const [key,items] of Object.entries(metrics)) {
+      for (const item of items) hudFailures.push(label+' '+key+' '+item)
+    }
+  }
+  if (city) await verifyCity(session,checkHud)
+  else if (progression) await verifyProgression(session)
   else await begin()
   const policy = (await root).headers()['content-security-policy']!
   assert(policy.includes("script-src 'self'") && !policy.includes('unsafe-eval'))
@@ -107,11 +120,8 @@ await runCase('chrome',async session=>{
     const stats = await page.evaluate(()=> (window as unknown as {measure:typeof observe}).measure())
     record('webgl',{label,...stats})
     assert.deepEqual([stats.textures,stats.buffers,stats.other,stats.mipmaps,stats.violations],[0,0,0,0,[]])
-    if (label!=='exit') {
-      const metrics = await page.evaluate(hud)
-      record('hud',{label,...metrics})
-      assert.deepEqual(metrics,{shift:[],overlap:[],overflow:[]})
-    }
+    if (city) await checkDecodes(session,label)
+    if (label!=='exit') await checkHud(label)
     return stats
   }
   await measure('opening')
@@ -131,5 +141,8 @@ await runCase('chrome',async session=>{
   assert.equal(last.created.Buffer,last.released.Buffer)
   record('network',{errors,sockets,policy})
   assert.deepEqual(Object.values(errors),[0,0,0,0])
-},false,42,progression ? '2026-12-19T12:00:00Z' : '2026-12-27T16:00:00Z',true,progression ? output : '.cache/wo-036',true)
-if (progression) review()
+},false,42,progression ? '2026-12-19T12:00:00Z' : '2026-12-27T16:00:00Z',true,city ? cityOutput : progression ? output : '.cache/wo-036',true)
+if (city) {
+  reviewCity(hudFailures)
+  assert.deepEqual(hudFailures,[])
+} else if (progression) review()

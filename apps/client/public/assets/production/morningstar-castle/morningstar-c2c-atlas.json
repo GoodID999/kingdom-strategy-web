@@ -1,0 +1,449 @@
+{
+  "frames": {
+    "morningstar.building.warehouse.lv1": {
+      "frame": {
+        "x": 256,
+        "y": 316,
+        "w": 102,
+        "h": 88
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 102,
+        "h": 88
+      },
+      "sourceSize": {
+        "w": 102,
+        "h": 88
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.warehouse.lv1.shadow": {
+      "frame": {
+        "x": 122,
+        "y": 316,
+        "w": 126,
+        "h": 88
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 126,
+        "h": 88
+      },
+      "sourceSize": {
+        "w": 126,
+        "h": 88
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.warehouse.lv2": {
+      "frame": {
+        "x": 704,
+        "y": 180,
+        "w": 112,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 112,
+        "h": 96
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.warehouse.lv2.shadow": {
+      "frame": {
+        "x": 560,
+        "y": 180,
+        "w": 136,
+        "h": 96
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 136,
+        "h": 96
+      },
+      "sourceSize": {
+        "w": 136,
+        "h": 96
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.warehouse.lv3": {
+      "frame": {
+        "x": 160,
+        "y": 180,
+        "w": 120,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 120,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 120,
+        "h": 128
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.warehouse.lv3.shadow": {
+      "frame": {
+        "x": 8,
+        "y": 180,
+        "w": 144,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 144,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 144,
+        "h": 128
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.granary.lv1": {
+      "frame": {
+        "x": 778,
+        "y": 8,
+        "w": 102,
+        "h": 132
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 102,
+        "h": 132
+      },
+      "sourceSize": {
+        "w": 102,
+        "h": 132
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.granary.lv1.shadow": {
+      "frame": {
+        "x": 644,
+        "y": 8,
+        "w": 126,
+        "h": 132
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 126,
+        "h": 132
+      },
+      "sourceSize": {
+        "w": 126,
+        "h": 132
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.granary.lv2": {
+      "frame": {
+        "x": 510,
+        "y": 8,
+        "w": 126,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 126,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 126,
+        "h": 148
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.granary.lv2.shadow": {
+      "frame": {
+        "x": 352,
+        "y": 8,
+        "w": 150,
+        "h": 148
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 150,
+        "h": 148
+      },
+      "sourceSize": {
+        "w": 150,
+        "h": 148
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.granary.lv3": {
+      "frame": {
+        "x": 192,
+        "y": 8,
+        "w": 152,
+        "h": 164
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 152,
+        "h": 164
+      },
+      "sourceSize": {
+        "w": 152,
+        "h": 164
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.granary.lv3.shadow": {
+      "frame": {
+        "x": 8,
+        "y": 8,
+        "w": 176,
+        "h": 164
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 176,
+        "h": 164
+      },
+      "sourceSize": {
+        "w": 176,
+        "h": 164
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.house.lv1": {
+      "frame": {
+        "x": 488,
+        "y": 316,
+        "w": 90,
+        "h": 78
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 90,
+        "h": 78
+      },
+      "sourceSize": {
+        "w": 90,
+        "h": 78
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.house.lv1.shadow": {
+      "frame": {
+        "x": 366,
+        "y": 316,
+        "w": 114,
+        "h": 78
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 114,
+        "h": 78
+      },
+      "sourceSize": {
+        "w": 114,
+        "h": 78
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.house.lv2": {
+      "frame": {
+        "x": 8,
+        "y": 316,
+        "w": 106,
+        "h": 92
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 106,
+        "h": 92
+      },
+      "sourceSize": {
+        "w": 106,
+        "h": 92
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.house.lv2.shadow": {
+      "frame": {
+        "x": 824,
+        "y": 180,
+        "w": 130,
+        "h": 92
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 130,
+        "h": 92
+      },
+      "sourceSize": {
+        "w": 130,
+        "h": 92
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.house.lv3": {
+      "frame": {
+        "x": 436,
+        "y": 180,
+        "w": 116,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 116,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 116,
+        "h": 108
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    },
+    "morningstar.building.house.lv3.shadow": {
+      "frame": {
+        "x": 288,
+        "y": 180,
+        "w": 140,
+        "h": 108
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 140,
+        "h": 108
+      },
+      "sourceSize": {
+        "w": 140,
+        "h": 108
+      },
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      }
+    }
+  },
+  "meta": {
+    "app": "ks-slg-batch-c2c-packer",
+    "version": "1.0",
+    "image": "morningstar-c2c-atlas.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 1024,
+      "h": 512
+    },
+    "scale": "1",
+    "padding": 8,
+    "extrude": 1
+  }
+}

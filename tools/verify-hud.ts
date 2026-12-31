@@ -62,7 +62,7 @@ try {
     const opening = await amounts()
     const titles = await page.locator('.resources .ks-resource').evaluateAll(nodes => nodes.map(node => node.getAttribute('title')))
     console.log({ opening, titles, version: await page.locator('main.game-shell').getAttribute('data-config-version') })
-    assert.deepEqual(opening, ['9,000','620','500','380','720','22 / 36'])
+    assert.deepEqual(opening, ['9,000','620','500','380','720','22/36'])
     assert.equal(await page.locator('.ruler-prestige').innerText(), '0/50')
     assert.equal(await page.locator('.castle-badge').getAttribute('data-badge'), 'idle_build')
     const results = []
@@ -114,7 +114,7 @@ try {
     const after = await amounts()
     const evidence = await world.evidence()
     console.log({ after, evidence, failures })
-    assert.deepEqual(after, ['9,000','860','660','500','1,060','22 / 36'])
+    assert.deepEqual(after, ['9,000','860','660','500','1,060','22/36'])
     assert.equal(evidence.lines, 10)
     assert.equal(evidence.events, 2)
     assert.equal(evidence.buildings, 8)

@@ -155,9 +155,7 @@ export function buildCitySprites(layers: Layers, textures: SceneTextures,
         const fallback = textures.paint(1, width * 2, height * 2, ctx => {
           ctx.scale(2, 2)
           if (vacant) ctx.filter = 'grayscale(1)'
-          if (type === 'house') {
-            drawFrame(ctx, images.get('morningstar.building.house.lv1')!, (width - 53) / 2, height - 44, 53, 44)
-          } else paintSite(ctx, type, width, height)
+          paintSite(ctx, type, width, height)
           ctx.filter = 'none'
           const cx = width / 2
           if (working) {

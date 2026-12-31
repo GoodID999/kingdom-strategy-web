@@ -54,59 +54,13 @@
       "level": 1,
       "sceneAnchorPx": [
         205,
-        433
+        420
       ],
-      "artDisplayRectPx": {
-        "x": 180,
-        "y": 393,
-        "width": 49,
-        "height": 40
-      },
       "body": {
-        "file": "house-lv1.png",
-        "bytes": 19839,
-        "sha256": "890ff84f13b526fe9cabb585a8f4c498e003043566e465f8fab4f24cf566261a",
-        "displayRectPx": {
-          "x": 178,
-          "y": 391,
-          "width": 53,
-          "height": 44
-        },
-        "texturePx": [
-          106,
-          88
-        ],
-        "anchorPx": [
-          54,
-          84
-        ]
+        "frame": "morningstar.building.house.lv1"
       },
       "groundShadow": {
-        "file": "house-lv1-shadow.png",
-        "bytes": 829,
-        "sha256": "0ceda7931c38cf4fe6c5c70cbe9b2faf7de3b3a14d6897d6f455a8dde896d89a",
-        "displayRectPx": {
-          "x": 175,
-          "y": 421,
-          "width": 62,
-          "height": 18
-        },
-        "texturePx": [
-          124,
-          36
-        ],
-        "anchorPx": [
-          60,
-          24
-        ]
-      },
-      "source": {
-        "file": "house-lv1-master.png",
-        "bytes": 526819,
-        "sha256": "26d424d8ab07c3c12a6ea22775b24feefa87183149135d168259f1be50b77afd",
-        "art_source": "existing",
-        "origin": "house-1.png",
-        "reference": "06-housing-warehouse-granary-review.png"
+        "frame": "morningstar.building.house.lv1.shadow"
       }
     },
     {

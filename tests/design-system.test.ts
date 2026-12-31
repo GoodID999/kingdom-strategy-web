@@ -764,7 +764,7 @@ it('opens one read-only KsModal for each building, blocks drag clicks and releas
   const host = installCityHost()
   const { root, unmount, preview } = mountHud()
   try {
-    await vi.waitFor(() => expect(activeCityTextures()).toBe(26))
+    await vi.waitFor(() => expect(activeCityTextures()).toBe(21))
     const canvas = elements(root).find(n => n.tag === 'canvas')! as unknown as EventTarget
     const move = (type: string, x: number, y: number) => canvas.dispatchEvent(
       Object.assign(new Event(type), { clientX: x, clientY: y, pointerId: 1, button: 0 }),
@@ -782,7 +782,7 @@ it('opens one read-only KsModal for each building, blocks drag clicks and releas
       const x = rect.x + rect.width / 2
       const y = rect.y + rect.height / 2
       move('pointermove', x, y)
-      expect(([0, 1, 2, 3] as const).map(tier => activeCityTextures(tier))).toEqual([1, 25, 1, 1])
+      expect(([0, 1, 2, 3] as const).map(tier => activeCityTextures(tier))).toEqual([1, 20, 1, 1])
       move('pointerdown', x, y)
       move('pointerup', x, y)
       await nextTick()
@@ -790,11 +790,11 @@ it('opens one read-only KsModal for each building, blocks drag clicks and releas
       expect(dialogs).toHaveLength(1)
       const dialog = dialogs[0]!
       expect(dialog.props['aria-modal']).toBe('true')
-      const hall = id === 'morningstar.building.town-hall.lv1'
+      const atlas = /\.(town-hall|warehouse|granary|house)\.lv1$/.test(id)
       const previewArt = byClass(dialog, 'building-preview')[0]!
-      expect(previewArt.tag).toBe(hall ? 'svg' : 'img')
-      if (hall) expect(previewArt.props.viewBox).toBe('0 0 260 238')
-      for (const label of [t.buildings[id], t.innerCity.types[id], 'Lv.1', 'artTier: ' + (hall ? 'production' : 'prototype')]) {
+      expect(previewArt.tag).toBe(atlas ? 'svg' : 'img')
+      if (id === 'morningstar.building.town-hall.lv1') expect(previewArt.props.viewBox).toBe('0 0 260 238')
+      for (const label of [t.buildings[id], t.innerCity.types[id], 'Lv.1', 'artTier: ' + (atlas ? 'production' : 'prototype')]) {
         expect(content(dialog)).toContain(label)
       }
       const upgrade = buttonWith(dialog, t.innerCity.upgrade)
@@ -813,7 +813,7 @@ it('opens one read-only KsModal for each building, blocks drag clicks and releas
     unmount()
     host.dispose()
   }
-  expect(host.close).toHaveBeenCalledTimes(18)
+  expect(host.close).toHaveBeenCalledTimes(13)
   expect(activeCityTextures()).toBe(0)
 })
 
@@ -876,7 +876,7 @@ it('releases all scene textures on repeated castle, world and NPC visits and pau
   const scenes = byClass(root, 'scenes')[0]!
   try {
     for (let pass = 0; pass < 3; pass++) {
-      await vi.waitFor(() => expect(activeCityTextures()).toBe(26))
+      await vi.waitFor(() => expect(activeCityTextures()).toBe(21))
       press(buttonWith(scenes, hudCopy.map))
       await vi.waitFor(() => expect(activeWorldTextures()).toBeGreaterThan(2))
       expect(activeCityTextures()).toBe(0)
@@ -904,23 +904,23 @@ it.each(['world', 'npc-city'] as const)('releases Pixi on %s and rebuilds once v
   const host = installCityHost()
   const { root, unmount } = mountHud()
   try {
-    await vi.waitFor(() => expect(activeCityTextures()).toBe(26))
+    await vi.waitFor(() => expect(activeCityTextures()).toBe(21))
     const initial = elements(root).find(n => n.tag === 'canvas')
     press(buttonWith(byClass(root, 'scenes')[0]!, mode === 'world' ? hudCopy.map : hudCopy.cities))
     await nextTick()
     expect(byId(root, 'game-canvas').props['data-scene']).toBe(mode)
     expect(activeCityTextures()).toBe(0)
     expect(host.destroy).toHaveBeenCalledOnce()
-    expect(host.close).toHaveBeenCalledTimes(18)
+    expect(host.close).toHaveBeenCalledTimes(13)
     press(byClass(root, 'castle-button')[1]!)
-    await vi.waitFor(() => expect(activeCityTextures()).toBe(26))
+    await vi.waitFor(() => expect(activeCityTextures()).toBe(21))
     expect(elements(root).find(n => n.tag === 'canvas')).not.toBe(initial)
     expect(content(byClass(root, 'city-view')[0]!)).toContain(hudCopy.cityNames[0])
     press(byClass(root, 'castle-button')[7]!)
     await nextTick()
     expect(activeCityTextures()).toBe(0)
     expect(host.destroy).toHaveBeenCalledTimes(2)
-    expect(host.close).toHaveBeenCalledTimes(36)
+    expect(host.close).toHaveBeenCalledTimes(26)
   } finally {
     unmount()
     host.dispose()
@@ -954,7 +954,7 @@ it('clips the building modal to the completed town hall frame across upgrades', 
   }
 })
 
-it.each(['seminary','plaza','arena','shelter'] as const)('clips %s details from the vacant plot to the last stage', async type => {
+it.each(['seminary','plaza','arena','shelter','warehouse','granary','house'] as const)('clips %s details from the vacant plot to the last stage', async type => {
   const host = installCityHost(), city = createHudPreview(0).cities[0]!
   const level = ref(0)
   const app = renderer.createApp({ render: () => h(BuildingActionModal, { city, now: 0, prepare: vi.fn(),
@@ -967,17 +967,21 @@ it.each(['seminary','plaza','arena','shelter'] as const)('clips %s details from 
       seminary: [[545,161,170,116],[813,9,170,136],[813,155,170,134]],
       plaza: [[545,9,258,142],[9,9,258,164],[277,9,258,164]],
       arena: [[573,401,232,144],[371,229,284,162],[431,9,332,210]],
+      warehouse: [[256,316,102,88],[704,180,112,96],[160,180,120,128]],
+      granary: [[778,8,102,132],[510,8,126,148],[192,8,152,164]],
+      house: [[488,316,90,78],[8,316,106,92],[436,180,116,108]],
       shelter: [[247,563,164,136],[691,563,208,126],[9,401,256,152]],
     }[type]
     const c2b = type === 'arena' || type === 'shelter'
-    for (const [current,stage] of [[0,0],[9,0],[10,1],[19,1],[20,2]] as const) {
+    for (const [current,stage] of [[0,0],[1,0],[9,0],[10,1],[19,1],[20,2]] as const) {
       level.value = current
       await nextTick()
       const [x,y,width,height] = rects[stage]!
       const crop = byClass(teleportBody, 'building-preview')[0]!.children[0]!
       expect(crop.props).toMatchObject({ overflow: 'hidden', width, height })
       expect(crop.children[0]!.props).toMatchObject({ x: -x!, y: -y!, width: 1024, height: c2b ? 1024 : 512 })
-      expect(crop.children[0]!.props.href).toContain(c2b
+      expect(crop.children[0]!.props.href).toContain(['warehouse','granary','house'].includes(type)
+        ? 'morningstar-c2c-atlas.png?hash=b62a616dbda6' : c2b
         ? 'morningstar-c2b-atlas.png?hash=6ebc66870755' : 'morningstar-c2a-atlas.png?hash=3757891878f5')
     }
   } finally {

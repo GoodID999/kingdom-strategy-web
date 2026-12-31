@@ -53,7 +53,7 @@ export async function runCase(id: string, work: (s: {
           await page.locator('.tutorial .dismiss').click()
           await page.locator('.tutorial-help').waitFor()
         }
-        assert.deepEqual(await page.locator('.resources strong').allTextContents(),['9,000','620','500','380','720','22 / 36'])
+        assert.deepEqual(await page.locator('.resources strong').allTextContents(),['9,000','620','500','380','720','22/36'])
       }
       async function wake(ms: number) {
         time.advance(ms)
