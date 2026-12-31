@@ -2,7 +2,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import manifest from '@kingdom/shared/asset-manifest.json'
-import { assetUrl, resolvePaintedIcon, validateManifest } from '../apps/client/src/assets.ts'
+import { assetUrl, resolvePaintedIcon, unitIcons, validateManifest } from '../apps/client/src/assets.ts'
 import { loadScene } from '../apps/client/src/pixi/asset-loader.ts'
 import { onWake, syncClock } from '../apps/client/src/visibility.ts'
 import { createApp } from '../apps/server/src/app.ts'
@@ -10,6 +10,50 @@ import { ManualGameClock } from '../apps/server/src/game-time.ts'
 import { zhTW } from '../apps/client/src/i18n/zh-TW.ts'
 
 const root = 'apps/client/public'
+
+const unitHashes = {
+  infantry: 'f5a9eeb799b1599fd44572870c1916dba7e03311962f10cbd58616f1ca149b1f',
+  infantry_spearman: '492eb9cd1e4742a605b6aa019d5d684bd30ef7a763b7f034f8b3ac530b0d09c8',
+  infantry_swordsman: '77fd83189dda7143677f74b28f5dcaae988ea7288a6769aa10e696aedec6f821',
+  archer: '07413c7015a4924857dba67085fb819b0d95c09d7078f7b52185e919702f1d2d',
+  archer_crossbow: 'e0bed6ffe0422c13e7e450d2d740489627f27e44d5353b5b46efd3022ed7784d',
+  scout: '6e2973723e7746c447be91151414940e0b249ff1fab42a264bf663ced30c4114',
+  cavalry: '4a220ebf76e473a21eccafbca05b6e4f6d0af948653b23112244d27e0651d2e5',
+  cavalry_templar: '2463b34bbc6999cb706369ff1e41c6787459bfa8d4cf3b94bb8f91c1f69d4703',
+  magic_monk: '92d83de0031511c81164dea31075f653a35eed7d48830e6db9cca29f71bb4e24',
+  magic_apostle: '7ca94f433e17ff0d24daf949377eb3fbca765dd4411832eedcbb355b79bbee90',
+  siege_catapult: 'abe53205a8da1595123c81b218ee828af9667d40bb79f27145ebb81bf293a7e0',
+}
+
+it('ships I2a and I2b as 11 independent RGBA portraits with approved IDs and digests', async () => {
+  const files = manifest.assets.filter(a => a.scene === 'ui-units')
+  expect(files).toHaveLength(11)
+  expect(Object.keys(unitIcons).sort()).toEqual(Object.keys(unitHashes).sort())
+  expect((await readdir(root + '/assets/ui-units')).sort()).toEqual(files.map(f => f.path.split('/').at(-1)!).sort())
+  for (const unit of Object.keys(unitHashes) as (keyof typeof unitHashes)[]) {
+    const id = unitIcons[unit], sha256 = unitHashes[unit], path = '/assets/ui-units/unit-' + unit + '-256.webp'
+    const bytes = await readFile(root + path)
+    expect(id).toBe('ui.icon.unit.' + unit.replaceAll('_', '-'))
+    expect(files.find(a => a.id === id)).toEqual({ id, scene: 'ui-units', artTier: 'production',
+      alphaMode: 'straight', path, width: 256, height: 256, anchor: { x: 0.5, y: 0.5 }, bytes: bytes.length, sha256 })
+    expect(createHash('sha256').update(bytes).digest('hex')).toBe(sha256)
+    expect(bytes.toString('ascii', 8, 16)).toBe('WEBPVP8L')
+    expect(bytes.readUInt32LE(21)).toBe(255 | (255 << 14) | (1 << 28))
+    expect(assetUrl(id)).toBe(path + '?hash=' + sha256.slice(0, 12))
+  }
+  expect(files.reduce((n, f) => n + f.width! * f.height! * 4, 0) / 1024 ** 2).toBe(2.75)
+})
+
+it('rejects missing, mismatched, framed or incorrectly sized unit portraits', () => {
+  const icon = manifest.assets.find(a => a.id === unitIcons.magic_monk)!
+  const rest = manifest.assets.filter(a => a !== icon)
+  expect(() => validateManifest({ ...manifest, assets: rest })).toThrow()
+  for (const change of [{ path: icon.path.replace('_', '-') }, { scene: 'ui-hud' }, { anchor: { x: 0, y: 1 } },
+    { width: 128 }, { height: 128 }, { variants: [] }, { artTier: 'prototype' },
+    { frame: { x: 0, y: 0, size: 256, width: 256, height: 256 } }]) {
+    expect(() => validateManifest({ ...manifest, assets: [...rest, { ...icon, ...change }] })).toThrow()
+  }
+})
 
 it('covers all 14 prototype files, production terrain and city pages once and verifies every digest', async () => {
   const pages = Object.values(manifest.innerCity.atlases).flatMap(page => [page, page.json])

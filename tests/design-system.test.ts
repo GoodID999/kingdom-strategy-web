@@ -2,6 +2,9 @@ import type { FieldDetail, MarchState } from '@kingdom/shared'
 import type { BattleReportPayload } from '@kingdom/shared/combat'
 import { createGameClient, type WorldReader } from '../apps/client/src/api/game-client.ts'
 import BattleReportModal from '../apps/client/src/components/modals/BattleReportModal.vue'
+import CombatUnitPortrait from '../apps/client/src/components/modals/CombatUnitPortrait.vue'
+import { assetUrl, unitIcons } from '../apps/client/src/assets.ts'
+import { fieldCopy } from '../apps/client/src/i18n/zh-TW.ts'
 import FieldDetailModal from '../apps/client/src/components/modals/FieldDetailModal.vue'
 import { marchPosition } from '../apps/client/src/pixi/march-motion.ts'
 import ShelterModal from '../apps/client/src/components/modals/ShelterModal.vue'
@@ -929,6 +932,32 @@ it.each(['world', 'npc-city'] as const)('releases Pixi on %s and rebuilds once v
 
 const activeConfig = loadConfig('release', pathToFileURL('packages/shared/src/config/generated/'))
 
+it('renders all P4 player units as WebP and preserves seven distinct NPC outlines for the same IDs', () => {
+  const names = { ...militaryCopy.names, ...fieldCopy.unit }
+  const ids = Object.keys(unitIcons) as (keyof typeof unitIcons)[]
+  expect(ids.sort()).toEqual(activeConfig.combat!.units.map(u => u.id).sort())
+  expect(activeConfig.rules.units.every(u => ids.includes(u.id))).toBe(true)
+  const root = node('root')
+  const app = renderer.createApp({ render: () => h('div', [
+    ...ids.map(unit => h(CombatUnitPortrait, { unit, npc: false })),
+    ...Object.keys(fieldCopy.unit).map(unit => h(CombatUnitPortrait, { unit, npc: true })),
+  ]) })
+  app.mount(root)
+  try {
+    const icons = byClass(root, 'portrait')
+    expect(icons).toHaveLength(18)
+    ids.forEach((unit, i) => {
+      expect(icons[i]!.tag).toBe('img')
+      expect(icons[i]!.props).toMatchObject({ 'data-unit': unit, src: assetUrl(unitIcons[unit]),
+        alt: names[unit], decoding: 'async', draggable: 'false' })
+    })
+    const guards = icons.slice(ids.length)
+    expect(guards.map(g => g.tag)).toEqual(Array(7).fill('svg'))
+    expect(guards.map(g => g.props['aria-label'])).toEqual(Object.values(fieldCopy.unit))
+    expect(new Set(guards.map(g => g.children[0]!.props.d)).size).toBe(7)
+  } finally { app.unmount() }
+})
+
 it('clips the building modal to the completed town hall frame across upgrades', async () => {
   const host = installCityHost()
   const root = node('root'), city = createHudPreview(0).cities[0]!
@@ -1742,6 +1771,7 @@ async function fieldCase(field: FieldDetail, run:(ctx: {
 it('shows public guards and dispatches one eligible main team through submitting and same-operation retry',async()=>{
   await fieldCase(exampleField(),async({dialog,click,prepare,operation,confirm,success})=>{
     expect(content(dialog)).toContain('長矛兵')
+    expect(byClass(dialog,'guard').map(g=>[g.tag,g.props['data-unit']])).toEqual([['svg','infantry_spearman']])
     expect(content(dialog)).toContain('防禦型')
     expect(content(dialog)).toContain('300')
     expect(content(dialog)).not.toContain('偵查')
@@ -1857,7 +1887,8 @@ it.each([true,false])('renders one report layout, replays the event stream and l
   }
   const data:BattleReportPayload={
     battleId:'battle',targetId:'target',configVersion:'p4',battleSeed:1,winner:'attacker',segments:1,elapsedSeconds:15,
-    attackers:[team],defenders:[{...team,teamId:'d',side:'defender',participantType:npc?'npc':'player'}],
+    attackers:[team],defenders:[{...team,teamId:'d',side:'defender',participantType:npc?'npc':'player',
+      troops:[{...team.troops[0]!,unitId:'infantry_spearman'}]}],
     fortificationSummary:npc?null:{assetId:'fortification-icons',wallBefore:80,wallAfter:60},
     loot:{gold:300,resources:{food:0,iron:0,stone:0,wood:0}},occupation:{status:'inactive',boosts:[]},
     replayEvents:[{type:'woundReturn',segment:1,teamId:'a',unitId:'infantry',cityId:city.id,count:1},
@@ -1878,6 +1909,7 @@ it.each([true,false])('renders one report layout, replays the event stream and l
   try {
     expect(byClass(root,'unread')).toHaveLength(1)
     await vi.waitFor(()=>expect(byClass(teleportBody,'report-team')).toHaveLength(2))
+    expect(byClass(teleportBody,'lines').map(row=>byClass(row,'portrait')[0]!.tag)).toEqual(['img',npc?'svg':'img'])
     expect(byClass(root,'unread')).toHaveLength(0)
     expect(byClass(teleportBody,'slots').map(s=>byClass(s,'ks-item-slot').length)).toEqual([8,8])
     expect(byClass(teleportBody,'fort')).toHaveLength(npc?0:1)

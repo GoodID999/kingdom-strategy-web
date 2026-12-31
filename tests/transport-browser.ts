@@ -4,6 +4,7 @@ import { checkDecodes } from '../tools/city-probe.ts'
 import { militaryOutput, reviewMilitary, verifyMilitary } from '../tools/c2d-browser.ts'
 import { cityOutput, reviewCity, verifyCity } from '../tools/c2c-browser.ts'
 import { runCase } from '../tools/phase3-browser.ts'
+import { unitOutput, verifyUnits, reviewUnits } from '../tools/unit-browser.ts'
 
 function observe() {
   const live = new Map<object,{context:WebGLRenderingContext,type:string}>()
@@ -86,11 +87,16 @@ async function hud(military:boolean) {
 
 const hudFailures:string[] = []
 const military = process.argv.includes('--c2d')
+const units = process.argv.includes('--units')
 const city = process.argv.includes('--c2c')
 const progression = process.argv.includes('--progression')
 await runCase('chrome',async session=>{
   const {page,record,begin,capture,world}=session
   const errors = {console:0,page:0,http404:0,blocked:0}
+  const unitRequests:string[] = []
+  if (units) page.on('request',request=>{
+    if (new URL(request.url()).pathname.startsWith('/assets/ui-units/')) unitRequests.push(request.resourceType())
+  })
   let sockets=0
   page.on('websocket',ws=>{
     if (new URL(ws.url()).pathname==='/api/events') sockets++
@@ -112,7 +118,7 @@ await runCase('chrome',async session=>{
   const sync = page.waitForResponse(r=>r.url().includes('/api/realtime/sync?'))
   const snapshot = page.waitForResponse(r=>r.url().includes('/api/realtime/snapshot?'))
   const checkHud = async (label:string)=>{
-    const {resources,...metrics} = await page.evaluate(hud,military)
+    const {resources,...metrics} = await page.evaluate(hud,military || units)
     record('hud',{label,resources,...metrics})
     const expected = {shift:[],overlap:[],overflow:[],clipped:[]}
     if (!city) assert.deepEqual(metrics,expected)
@@ -125,6 +131,7 @@ await runCase('chrome',async session=>{
   else if (progression) await verifyProgression(session)
   else await begin()
   const policy = (await root).headers()['content-security-policy']!
+  if (units) assert(!policy.includes('unsafe-inline'))
   assert(policy.includes("script-src 'self'") && !policy.includes('unsafe-eval'))
   assert.equal((await sync).status(),200)
   assert.equal((await snapshot).status(),200)
@@ -144,20 +151,31 @@ await runCase('chrome',async session=>{
       await page.locator('.scenes button').nth(index).click()
       await page.locator(selector).waitFor()
       await measure(name+round)
-      if (military) await capture(name+round)
+      if (military || units) await capture(name+round)
       else if (round===1) await capture(name)
     }
   }
-  await page.locator('.scenes button').nth(2).click()
-  await page.locator('.npc-plaza').waitFor()
-  const last = await measure('exit')
-  assert(last.created.Texture!>0 && last.created.Buffer!>0)
-  assert.equal(last.created.Texture,last.released.Texture)
-  assert.equal(last.created.Buffer,last.released.Buffer)
+  const exitScene = async ()=>{
+    await page.locator('.scenes button').nth(2).click()
+    await page.locator('.npc-plaza').waitFor()
+    const last = await measure('exit')
+    assert(last.created.Texture!>0 && last.created.Buffer!>0)
+    assert.equal(last.created.Texture,last.released.Texture)
+    assert.equal(last.created.Buffer,last.released.Buffer)
+  }
+  if (units) {
+    record('preload',{unitRequests:[...unitRequests]})
+    assert.deepEqual(unitRequests,[])
+    await verifyUnits(session,exitScene)
+    assert(unitRequests.length>0 && unitRequests.every(type=>type==='image'))
+    record('unit-images',{requests:unitRequests.length})
+  }
+  await exitScene()
   record('network',{errors,sockets,policy})
   assert.deepEqual(Object.values(errors),[0,0,0,0])
-},false,42,progression ? '2026-12-19T12:00:00Z' : '2026-12-27T16:00:00Z',true,military ? militaryOutput : city ? cityOutput : progression ? output : '.cache/wo-036',true)
-if (military) reviewMilitary()
+},false,42,progression ? '2026-12-19T12:00:00Z' : '2026-12-27T16:00:00Z',true,units ? unitOutput : military ? militaryOutput : city ? cityOutput : progression ? output : '.cache/wo-036',true)
+if (units) reviewUnits()
+else if (military) reviewMilitary()
 else if (city) {
   reviewCity(hudFailures)
   assert.deepEqual(hudFailures,[])

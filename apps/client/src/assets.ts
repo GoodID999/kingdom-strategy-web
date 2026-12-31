@@ -1,4 +1,20 @@
 import manifest from '@kingdom/shared/asset-manifest.json'
+import type { UnitId } from '@kingdom/shared'
+import type { fieldCopy } from './i18n/zh-TW'
+
+export const unitIcons = {
+  infantry: 'ui.icon.unit.infantry',
+  infantry_spearman: 'ui.icon.unit.infantry-spearman',
+  infantry_swordsman: 'ui.icon.unit.infantry-swordsman',
+  archer: 'ui.icon.unit.archer',
+  archer_crossbow: 'ui.icon.unit.archer-crossbow',
+  scout: 'ui.icon.unit.scout',
+  cavalry: 'ui.icon.unit.cavalry',
+  cavalry_templar: 'ui.icon.unit.cavalry-templar',
+  magic_monk: 'ui.icon.unit.magic-monk',
+  magic_apostle: 'ui.icon.unit.magic-apostle',
+  siege_catapult: 'ui.icon.unit.siege-catapult',
+} as const satisfies Record<UnitId | keyof typeof fieldCopy.unit, `ui.icon.unit.${string}`>
 
 interface IconFrame {
   x: number
@@ -18,6 +34,7 @@ interface AssetFile {
 
 interface ManifestAsset extends AssetFile {
   id: string
+  anchor?: { x: number, y: number }
   frame?: IconFrame
   scene?: string
   artTier?: string
@@ -27,6 +44,14 @@ interface ManifestAsset extends AssetFile {
 
 function validFile(file: AssetFile) {
   return Number.isSafeInteger(file.bytes) && file.bytes > 0 && /^[a-f0-9]{64}$/.test(file.sha256)
+}
+
+function validUnitIcon(asset: ManifestAsset) {
+  const unit = asset.id.slice('ui.icon.unit.'.length).replaceAll('-', '_')
+  return Object.hasOwn(unitIcons, unit) && unitIcons[unit as keyof typeof unitIcons] === asset.id &&
+    asset.scene === 'ui-units' && asset.artTier === 'production' && asset.alphaMode === 'straight' &&
+    asset.width === 256 && asset.height === 256 && asset.anchor?.x === 0.5 && asset.anchor.y === 0.5 &&
+    asset.frame === undefined && asset.variants === undefined && asset.path === '/assets/ui-units/unit-' + unit + '-256.webp'
 }
 
 function validTerrain({ path, scene, artTier, width, height }: ManifestAsset) {
@@ -108,9 +133,10 @@ export function validateManifest(data: Omit<typeof manifest, 'assets' | 'worldMa
   for (const asset of data.assets) {
     const { id, path, bytes, sha256, frame } = asset
     const painted = id.startsWith('ui.')
-    const small = id.startsWith('ui.icon.') || asset.scene === 'ui-hud' || asset.variants !== undefined
+    const unit = id.startsWith('ui.icon.unit.') || asset.scene === 'ui-units'
+    const small = !unit && (id.startsWith('ui.icon.') || asset.scene === 'ui-hud' || asset.variants !== undefined)
       ? hudVariant(asset) : undefined
-    const validPath = id === 'morningstar.terrain.opening' ? validTerrain(asset) : small !== undefined || (painted
+    const validPath = unit ? validUnitIcon(asset) : id === 'morningstar.terrain.opening' ? validTerrain(asset) : small !== undefined || (painted
       ? /^\/assets\/ui\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.(png|webp)$/.test(path)
       : /^\/assets\/(?:prototype\/)?morningstar-castle\/[a-z0-9-]+\.(png|webp|json)$/.test(path))
     const previous = files.get(path)
@@ -123,7 +149,7 @@ export function validateManifest(data: Omit<typeof manifest, 'assets' | 'worldMa
     files.set(path, asset)
   }
   addCityFrames(data.innerCity, paths)
-  for (const required of ['morningstar.scene.opening', 'morningstar.terrain.opening']) {
+  for (const required of ['morningstar.scene.opening', 'morningstar.terrain.opening', ...Object.values(unitIcons)]) {
     if (!paths.has(required)) throw new Error('Missing asset: ' + required)
   }
   return paths

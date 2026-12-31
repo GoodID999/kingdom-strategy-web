@@ -88,6 +88,20 @@ export async function auditWorld(clock: GameClock, seed = 42, area = false, buil
     const versions = { release,postgres: (await pool.query('SHOW server_version')).rows[0].server_version,
       redis: (await redis.info('server')).match(/redis_version:([\d.]+)/)?.[1] }
     if (!versions.postgres.startsWith('16.') || !versions.redis?.startsWith('7.')) throw new Error('Storage version mismatch')
+    async function woundedInfantry() {
+      const {rows:[owner]} = await pool.query(`SELECT p.world_id AS "worldId",p.player_id AS "playerId",
+        p.main_city_id AS city,s.session_id AS "sessionId",p.revision AS "expectedRevision"
+        FROM players p JOIN player_sessions s USING(world_id,player_id) WHERE s.revoked_at IS NULL`)
+      const {rows:[asset]} = await pool.query(`INSERT INTO assets
+        (world_id,origin_world_id,player_id,city_id,bucket,asset_key,asset_id,created_at)
+        VALUES ($1,$1,$2,$3,'wounded','infantry',$4,$5)
+        ON CONFLICT DO NOTHING RETURNING asset_id`,[worldId,owner.playerId,owner.city,uuid(),clock.now()])
+      const assetId = asset?.asset_id ?? (await pool.query(`SELECT asset_id FROM assets WHERE world_id=$1
+        AND city_id=$2 AND bucket='wounded' AND asset_key='infantry'`,[worldId,owner.city])).rows[0].asset_id
+      const receipt = await createSettlementService(pool,redis,clock,()=>[])({...owner,requestId:uuid()},
+        {kind:'post',reasonCode:'TEST_WOUNDED',changes:[{assetId,delta:1}]})
+      return receipt.committedRevision
+    }
     async function invitations() {
       const {rows:[owner]} = await pool.query(`SELECT p.world_id AS "worldId",p.player_id AS "playerId",
         s.session_id AS "sessionId",p.revision AS "expectedRevision" FROM players p
@@ -164,7 +178,7 @@ export async function auditWorld(clock: GameClock, seed = 42, area = false, buil
       await pool.query('UPDATE npc_cities SET owner_guild_id=$1 WHERE world_id=$2',[guild,worldId])
       return ()=>clock.now().getTime()
     }
-    return { url, pool, close, versions, uuid, invitations, shopFunds, packets, advance, fight, marketSeed, academySeed, balanceSeed }
+    return { url, pool, close, versions, uuid, invitations, woundedInfantry, shopFunds, packets, advance, fight, marketSeed, academySeed, balanceSeed }
   } catch (error) {
     await close()
     throw error

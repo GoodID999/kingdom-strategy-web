@@ -9,9 +9,9 @@ import KsActionFeedback from '../ui/KsActionFeedback.vue'
 import KsModal from '../ui/KsModal.vue'
 import KsButton from '../ui/KsButton.vue'
 import KsEmptyState from '../ui/KsEmptyState.vue'
-import UnitPortrait from './UnitPortrait.vue'
+import CombatUnitPortrait from './CombatUnitPortrait.vue'
 import TeamSelectionList from './TeamSelectionList.vue'
-import { portrait, unitName } from './combat-display'
+import { unitName } from './combat-display'
 import { duration, useMilitaryOrder } from './military-action'
 
 const props = defineProps<{
@@ -147,7 +147,7 @@ function submit() {
               <div class="row">{{ questCopy.guards }} <strong>{{ t.style[field.guardStyle] }}</strong></div>
               <div class="guards">
                 <span v-for="guard in field.guards" :key="guard.unitId">
-                  <UnitPortrait :unit="portrait(guard.unitId)" /> {{ unitName(guard.unitId) }} <b>× {{ guard.count }}</b>
+                  <CombatUnitPortrait :unit="guard.unitId" npc /> {{ unitName(guard.unitId) }} <b>× {{ guard.count }}</b>
                 </span>
               </div>
             </div>

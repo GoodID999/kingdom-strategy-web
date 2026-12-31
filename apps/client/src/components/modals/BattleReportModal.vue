@@ -15,8 +15,8 @@ import KsModal from '../ui/KsModal.vue'
 import KsEmptyState from '../ui/KsEmptyState.vue'
 import KsActionFeedback from '../ui/KsActionFeedback.vue'
 import HeroPortrait from './HeroPortrait.vue'
-import UnitPortrait from './UnitPortrait.vue'
-import { equipment, portrait, unitName } from './combat-display'
+import CombatUnitPortrait from './CombatUnitPortrait.vue'
+import { equipment, unitName } from './combat-display'
 
 type Team = BattleReportPayload['attackers'][number]
 type Replay = BattleReportPayload['replayEvents'][number]
@@ -41,16 +41,6 @@ const works = [
   'M2 13q3 13 18 7T36 6L2 13Zm3 6 30-6M9 32l20-15M16 22 8 36m14-15 10 13M4 30l24-5 9 5-24 6ZM9 10l25 15M7 8l5 1-3 3ZM27 6l8 7M3 17l5 6',
   'M2 32 13 7l1 6L6 34Zm9 1L23 5v7l-8 23Zm10 1L34 7v7L25 36ZM4 13l20 22M14 12l20 21M25 12l13 16M3 25l32-4M2 31l24 6 12-5-8-5',
 ]
-// These guard types have no dedicated portrait in the HUD atlas.
-const guards: Readonly<Record<string,string>> = {
-  infantry_spearman: 'M3 31q1-8 7-10l-2-9q0-8 6-8t7 8l-3 10 5 3M6 13l8-2 9 2m-9-9v7m-4 4 4 1 4-1m-8 6 5 3 3-2M26 31V11l-3-1 3-9 3 9-3 1',
-  infantry_swordsman: 'M1 30q2-8 9-10L8 9l6-6 6 6-1 9M7 12h14m-10 3 4 1 3-1m-7 6 5 3M12 30l5-5 12-20-6 4-9 14m-4-3 10 8',
-  archer_crossbow: 'M3 31q1-7 6-10L7 12q3-9 9-9l6 9-4 7M9 14l6-3 4 2M7 29l21-15m-12 1 11 14M14 13Q9 30 30 30L14 13m8 6 7-6-1 5',
-  cavalry_templar: 'M2 30l6-12 10-8 1-6 4 5 7 4-2 4-8-1 6 14M6 18l-2-8 7-7 5 5-2 5M5 9h10m-5 1v6m2 13 6-10 4 11M23 11h1',
-  magic_monk: 'M3 30q0-8 7-10L7 15Q8 3 15 3q8 6 7 13l-5 5 5 7M9 15l5-5 6 5-3 5-4 1-4-6m2 7 6 8M26 30V11q-5-5 0-7t2 4',
-  magic_apostle: 'M3 30l6-10L7 8l7-6 7 6-4 12 5 10M8 11l6-3 6 3m-10 4 4 1 4-1m-9 6 5 6 4-6M26 30V5m-4 4h8m-6 4h4',
-  siege_catapult: 'M3 23h26v4H3zM6 23l9-14 9 14M9 23l6-9 5 9M6 20 25 7M21 5q7 6 9-2ZM4 27a3 3 0 1 0 6 0m12 0a3 3 0 1 0 6 0',
-}
 const damage = new Intl.NumberFormat('zh-TW', { maximumSignificantDigits: 4 })
 function title(row: ReportEntry) {
   const id = row.fieldTemplateId
@@ -273,11 +263,7 @@ onBeforeUnmount(() => { stop(); controller.abort() })
                 <small v-if="team.hero" class="xp">{{ team.heroXp ? '+' + team.heroXp : '—' }} XP</small>
                 <div class="lines">
                   <div v-for="u in team.troops" :key="u.unitId" :aria-label="unitName(u.unitId)+' · '+t.wounded+' '+u.wounded+' · '+t.dead+' '+u.dead">
-                    <svg v-if="guards[u.unitId]" class="portrait guard" viewBox="0 0 32 32" :data-unit="u.unitId"
-                      role="img" :aria-label="unitName(u.unitId)" fill="none" stroke="currentColor" stroke-linejoin="round">
-                      <path :d="guards[u.unitId]" stroke-width="1.5" vector-effect="non-scaling-stroke" />
-                    </svg>
-                    <UnitPortrait v-else :unit="portrait(u.unitId)" />
+                    <CombatUnitPortrait :unit="u.unitId" :npc="team.participantType === 'npc'" />
                     <b>{{ formatFullNumber(u.initialCount) }}</b><strong>{{ u.dead + u.wounded ? '-' + formatFullNumber(u.dead + u.wounded) : 0 }}</strong>
                   </div>
                 </div>
@@ -374,6 +360,5 @@ details[open] .lord { font-size: 11px; border: 1px solid var(--ks-report-rim); b
 .lines { display: flex; flex-wrap: wrap; gap: 3px; padding-left: 6px; border-left: 1px solid var(--ks-report-edge) }
 .lines > div { width: calc((100% - 18px)/7); min-width: 0; display: grid; justify-items: center; align-content: center; line-height: 20px; height: 90px; background: var(--ks-report-unit); border: var(--edge); border-radius: 5px; font-size: 16px }
 .lines .portrait { width: 40.8px; height: 40.8px; margin-bottom: 3px; border: 0; border-radius: 0 }
-.guard { color: var(--ks-report-outline); background: var(--ks-report-guard) }
 footer { height: 32px; text-align: right; border-top: 2px solid var(--ks-report-edge); padding: 4px 13px 0; margin-top: 16px }
 </style>

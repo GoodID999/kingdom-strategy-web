@@ -477,6 +477,171 @@
           "sha256": "85c45b2cde237cbf9c1841b24880658b00351ce7446d34eff5eaaf295346ae44"
         }
       ]
+    },
+    {
+      "id": "ui.icon.unit.infantry",
+      "scene": "ui-units",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-units/unit-infantry-256.webp",
+      "width": 256,
+      "height": 256,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bytes": 53426,
+      "sha256": "f5a9eeb799b1599fd44572870c1916dba7e03311962f10cbd58616f1ca149b1f"
+    },
+    {
+      "id": "ui.icon.unit.infantry-spearman",
+      "scene": "ui-units",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-units/unit-infantry_spearman-256.webp",
+      "width": 256,
+      "height": 256,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bytes": 65934,
+      "sha256": "492eb9cd1e4742a605b6aa019d5d684bd30ef7a763b7f034f8b3ac530b0d09c8"
+    },
+    {
+      "id": "ui.icon.unit.infantry-swordsman",
+      "scene": "ui-units",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-units/unit-infantry_swordsman-256.webp",
+      "width": 256,
+      "height": 256,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bytes": 64758,
+      "sha256": "77fd83189dda7143677f74b28f5dcaae988ea7288a6769aa10e696aedec6f821"
+    },
+    {
+      "id": "ui.icon.unit.archer",
+      "scene": "ui-units",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-units/unit-archer-256.webp",
+      "width": 256,
+      "height": 256,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bytes": 63024,
+      "sha256": "07413c7015a4924857dba67085fb819b0d95c09d7078f7b52185e919702f1d2d"
+    },
+    {
+      "id": "ui.icon.unit.archer-crossbow",
+      "scene": "ui-units",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-units/unit-archer_crossbow-256.webp",
+      "width": 256,
+      "height": 256,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bytes": 54798,
+      "sha256": "e0bed6ffe0422c13e7e450d2d740489627f27e44d5353b5b46efd3022ed7784d"
+    },
+    {
+      "id": "ui.icon.unit.scout",
+      "scene": "ui-units",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-units/unit-scout-256.webp",
+      "width": 256,
+      "height": 256,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bytes": 54044,
+      "sha256": "6e2973723e7746c447be91151414940e0b249ff1fab42a264bf663ced30c4114"
+    },
+    {
+      "id": "ui.icon.unit.cavalry",
+      "scene": "ui-units",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-units/unit-cavalry-256.webp",
+      "width": 256,
+      "height": 256,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bytes": 78754,
+      "sha256": "4a220ebf76e473a21eccafbca05b6e4f6d0af948653b23112244d27e0651d2e5"
+    },
+    {
+      "id": "ui.icon.unit.cavalry-templar",
+      "scene": "ui-units",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-units/unit-cavalry_templar-256.webp",
+      "width": 256,
+      "height": 256,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bytes": 66874,
+      "sha256": "2463b34bbc6999cb706369ff1e41c6787459bfa8d4cf3b94bb8f91c1f69d4703"
+    },
+    {
+      "id": "ui.icon.unit.magic-monk",
+      "scene": "ui-units",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-units/unit-magic_monk-256.webp",
+      "width": 256,
+      "height": 256,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bytes": 48198,
+      "sha256": "92d83de0031511c81164dea31075f653a35eed7d48830e6db9cca29f71bb4e24"
+    },
+    {
+      "id": "ui.icon.unit.magic-apostle",
+      "scene": "ui-units",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-units/unit-magic_apostle-256.webp",
+      "width": 256,
+      "height": 256,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bytes": 59428,
+      "sha256": "7ca94f433e17ff0d24daf949377eb3fbca765dd4411832eedcbb355b79bbee90"
+    },
+    {
+      "id": "ui.icon.unit.siege-catapult",
+      "scene": "ui-units",
+      "artTier": "production",
+      "alphaMode": "straight",
+      "path": "/assets/ui-units/unit-siege_catapult-256.webp",
+      "width": 256,
+      "height": 256,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      },
+      "bytes": 55630,
+      "sha256": "abe53205a8da1595123c81b218ee828af9667d40bb79f27145ebb81bf293a7e0"
     }
   ],
   "innerCity": {

@@ -10,6 +10,8 @@ world.push(...Object.values(manifest.worldMap.textures))
 assert.equal(world.length,9)
 const hud = manifest.assets.filter(asset=>asset.scene==='ui-hud').flatMap(icon=>[icon,...icon.variants!])
 assert.equal(hud.length,38)
+const units = manifest.assets.filter(asset=>asset.scene==='ui-units')
+assert.equal(units.length,11)
 const city = manifest.assets.filter(asset=>asset.id.startsWith('morningstar.'))
 const production = city.filter(asset=>asset.artTier==='production')
 const pages = Object.values(manifest.innerCity.atlases).flatMap(page=>[page,page.json])
@@ -17,7 +19,7 @@ const prototype = city.filter(asset=>asset.path.startsWith('/assets/prototype/')
 assert.deepEqual(production.map(asset=>asset.id),['morningstar.terrain.opening'])
 assert.equal(pages.length,10)
 assert.equal(prototype.length,14)
-for (const [scene,files] of [['world-map',world],['ui-hud',hud],
+for (const [scene,files] of [['world-map',world],['ui-hud',hud],['ui-units',units],
   ['production/morningstar-castle',[...production,...pages]],['prototype/morningstar-castle',prototype]] as const) {
   const paths = await readdir('apps/client/dist/assets/'+scene)
   assert.deepEqual(paths.sort(),files.map(f=>f.path.split('/').at(-1)!).sort())
@@ -29,7 +31,7 @@ for (const [scene,files] of [['world-map',world],['ui-hud',hud],
   console.log(scene,files.length,'verified files')
 }
 
-const excluded = ['wo-039','c2d-browser','city-probe','cityProbe','wo-038','c2c-browser',...['warehouse','granary','house'].flatMap(type=>[
+const excluded = ['wo-040','unit-browser','wo-039','c2d-browser','city-probe','cityProbe','wo-038','c2c-browser',...['warehouse','granary','house'].flatMap(type=>[
   type+'-lv1.png',type+'-lv1-shadow.png',type+'-lv1-master.png','morningstar.building.'+type+'.lv1.master']),
   'wo-037','progression-browser','progression.database','wo-034','wo-033','morningstar-terrain.webp','morningstar-terrain-master.png','morningstar.terrain.master','wo-026',
   'wo-032','impact-fixture','impact.database','impact-audit','impact-browser','kingdom_impact_','IMPACT_STOCK','WO032_RESULT',
