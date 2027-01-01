@@ -1,6 +1,9 @@
 import type { FieldDetail, MarchState } from '@kingdom/shared'
 import type { BattleReportPayload } from '@kingdom/shared/combat'
-import { createGameClient, type WorldReader } from '../apps/client/src/api/game-client.ts'
+import type { LordOverview } from '@kingdom/shared'
+import { loadLordPack } from '@kingdom/shared/config'
+import LordOverviewModal from '../apps/client/src/components/modals/LordOverviewModal.vue'
+import { createGameClient, GameError, type LordApi, type WorldReader } from '../apps/client/src/api/game-client.ts'
 import BattleReportModal from '../apps/client/src/components/modals/BattleReportModal.vue'
 import CombatUnitPortrait from '../apps/client/src/components/modals/CombatUnitPortrait.vue'
 import { assetUrl, unitIcons } from '../apps/client/src/assets.ts'
@@ -671,6 +674,74 @@ it('truncates the ruler display at 30 graphemes with a separate guild tag and fu
   } finally {
     app.unmount()
   }
+})
+
+function mountLord() {
+  const host=installCityHost()
+  const pack=loadLordPack(pathToFileURL('packages/shared/src/config/generated/release/p5b2-lord-pack.json'))
+  const data:LordOverview={
+    level:3,rankName:pack.ranks[0]!.name,levels:pack.levels,nextRenown:180,renown:110,
+    revision:1,serverNow:'2026-12-27T15:55:00Z',nextDailyResetAt:'2026-12-27T16:00:00Z',
+    salary:{claimedAt:null,amount:3000,dayId:'2026-12-27',claimedToday:false},
+    ranks:pack.ranks.map(r=>({...r,minSalary:pack.levels[r.minLevel-1]!.salary,maxSalary:pack.levels[r.maxLevel-1]!.salary})),
+    skills:pack.skills.map(s=>({...s,level:0,maxLevel:10,bonusPct:0})),bonusPerLevel:3,allocatedPoints:0,
+    freePoints:2,resetTicketCount:0,ticket:pack.ticket,
+  }
+  const submit=vi.fn<LordApi['submit']>()
+  const api:LordApi={read:async()=>structuredClone(data),submit,sync:vi.fn()}
+  const app=renderer.createApp({render:()=>h(LordOverviewModal,{api,now:0})})
+  app.mount(node('root'))
+  const el=(name:string)=>byClass(teleportBody,name)[0]!
+  return {submit,el,data,unmount(){app.unmount();host.dispose()}}
+}
+
+it('retains the lord batch through lost responses, locks the buttons and reuses its request ID',async()=>{
+  const {submit,el,data,unmount}=mountLord()
+  try {
+    await vi.waitFor(()=>expect(el('claim')).toBeTruthy())
+    expect(byClass(teleportBody,'tab-dot')).toHaveLength(2)
+    press(buttonWith(teleportBody,'領主技能'))
+    await nextTick()
+    expect(byClass(teleportBody,'cell')).toHaveLength(20)
+    expect(content(el('effect'))).not.toContain('→')
+    expect(el('reset').props.disabled).toBe(true)
+    expect(content(el('reset-row'))).toContain('尚無已配技能點')
+    press(buttonWith(el('stepper'),'滿'))
+    await nextTick()
+    expect(content(el('effect'))).toContain('Lv.2 (+6%)')
+    submit.mockRejectedValueOnce(new TypeError('offline')).mockResolvedValueOnce({})
+    press(el('allocate'))
+    press(el('allocate'))
+    await vi.waitFor(()=>expect(el('lord-overview').props['data-state']).toBe('retryable'))
+    expect(el('allocate').props.disabled).toBe(true)
+    expect(submit).toHaveBeenCalledTimes(1)
+    data.freePoints=0
+    data.allocatedPoints=2
+    data.skills[0]!.level=2
+    data.skills[0]!.bonusPct=6
+    press(buttonWith(teleportBody,'重試'))
+    await vi.waitFor(()=>expect(el('lord-overview').props['data-state']).toBe('success'))
+    expect(submit.mock.calls[0]![0]).toEqual(submit.mock.calls[1]![0])
+    expect(submit.mock.calls[0]![0].allocations).toEqual([{skillId:'infantry-atk',delta:2}])
+    expect(content(el('effect'))).not.toContain('→')
+    expect(content(el('reset-row'))).toContain('缺重置券（商店 2,000 金幣）')
+    expect(byClass(teleportBody,'tab-dot')).toHaveLength(1)
+  } finally {unmount()}
+  expect(byClass(teleportBody,'lord-overview')).toHaveLength(0)
+})
+
+it('refreshes an already claimed lord salary without showing the server code',async()=>{
+  const {submit,el,data,unmount}=mountLord()
+  try {
+    await vi.waitFor(()=>expect(el('claim')).toBeTruthy())
+    data.salary.claimedToday=true
+    submit.mockRejectedValueOnce(new GameError('SALARY_ALREADY_CLAIMED'))
+    press(el('claim'))
+    await vi.waitFor(()=>expect(content(teleportBody)).toContain('今日薪俸已領取'))
+    expect(el('claim').props.disabled).toBe(true)
+    expect(content(teleportBody)).not.toContain('SALARY_ALREADY_CLAIMED')
+    expect(byClass(teleportBody,'tab-dot')).toHaveLength(1)
+  } finally {unmount()}
 })
 
 it('binds the 19 painted slots independently and keeps view controls on the line track', () => {

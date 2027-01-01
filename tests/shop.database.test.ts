@@ -37,8 +37,8 @@ async function open(gems = 0) {
 
 it('credits resources, issues unique equipment and learnable books with balanced gold and premium ledger history',async () => {
   const f = await open(420)
-  expect(f.first.items).toHaveLength(22)
-  expect(f.first.items.filter(i=>i.category==='gold_shop')).toHaveLength(11)
+  expect(f.first.items).toHaveLength(23)
+  expect(f.first.items.filter(i=>i.category==='gold_shop')).toHaveLength(12)
   expect(f.first.items.every(i=>i.rewards.every(r=>r.iconAssetId && r.itemName && r.usageDesc))).toBe(true)
   const stock = await f.stock()
   const a = await f.buy(f.order('food',2))

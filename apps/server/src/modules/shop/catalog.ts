@@ -3,14 +3,15 @@ import type { PoolClient } from 'pg'
 import type { GameClock } from '@kingdom/shared'
 import manifest from '@kingdom/shared/asset-manifest.json' with { type: 'json' }
 import { maxMarchBonus } from '../../march-target.ts'
-import { activeConfig } from '../../balance.ts'
+import { activeConfig, lordPack } from '../../balance.ts'
 import type { PlayerRequest } from '../../database.ts'
 import { digest } from '../../request-lock.ts'
 import { SystemGameClock } from '../../system-game-clock.ts'
 import type { Catalog, ShopItem, ShopReceipt } from './contract.ts'
 
 type Owner = Pick<PlayerRequest,'worldId'|'playerId'>
-const icons = new Set(manifest.assets.map(a => a.id))
+const {ticket} = lordPack
+const icons = new Set([...manifest.assets.map(a => a.id),ticket.assetId])
 
 function describe(grants: ShopReceipt['grantedItems']) {
   const seen = new Set<string>()
@@ -83,6 +84,10 @@ export async function offers(db: PoolClient, owner: Owner, zone: string, now: Da
   [owner.worldId,owner.playerId,now,zone,sku,cityId])
   return rows.map(({ grants,reset,bonus,until,...row }): ShopItem => {
     if (!icons.has(row.iconAssetId)) throw new Error('Unknown shop icon')
+    if (row.skuId===ticket.skuId && (row.unitPrice!==ticket.unitPrice || row.limitMax!==ticket.limitMax ||
+        row.limitType!==ticket.limitType || row.currency!==ticket.currency || row.name!==ticket.name ||
+        row.iconAssetId!==ticket.assetId || row.maxPerPurchase!==ticket.limitMax || grants.length!==1 ||
+        grants[0]?.itemId!==ticket.skuId || grants[0].quantity!==1)) throw new Error('Lord ticket mismatch')
     const rewards = describe(grants)
     let remaining = row.limitMax === null ? null : Math.max(0,row.limitMax-row.purchasedCount)
     for (const { itemId,quantity } of rewards) {

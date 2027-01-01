@@ -232,6 +232,7 @@ export const commandCopy = {
   status: { idle: '在城', marching: '行軍中', marching_outbound: '行軍中', returning: '返程中', garrisoned: '駐守中', battling: '交戰中' },
   pool: '本城待命兵池', members: '部隊成員', cost: '每名 {cost} 人口', remaining: '編組後待命 {count}',
   errors: {
+    HERO_CAP_REACHED:'英雄人數已達爵位上限。',
     HERO_IS_GOVERNOR:'英雄執政中，請先至政務廳離任。', GOVERNOR_UNCHANGED:'執政官未變更。',
     HERO_NO_ALLOCATED_STATS:'沒有已分配的點數。', STAT_RESET_SCROLL_REQUIRED:'請先到金幣商店購買屬性重置券。',
     HERO_POINTS_INSUFFICIENT:'剩餘自由點數不足。', INVALID_HERO_STATS:'請確認分配點數。',
@@ -249,6 +250,22 @@ export const commandCopy = {
     INSUFFICIENT_STANDBY: '待命兵力不足', FORMATION_UNCHANGED: '編隊尚無變更',
   },
 } as const
+
+export const lordCopy = {
+  title:'領主總覽', salaryTab:'爵位與薪俸', skillsTab:'領主技能', rankTable:'王國爵位一覽', rank:'爵位', range:'等級區間',
+  castle:'城堡上限', heroes:'英雄上限', current:'當前', renown:'累計聲望', next:'下一級', missing:'尚需', cap:'滿級門檻', max:'已達滿級',
+  salary:'每日薪俸', salaryRange:'每日薪俸（金幣）', gold:'金幣', perDay:'每日額度', claimable:'今日可領', received:'已領取',
+  countdown:'距離重置', claim:'領取每日薪俸', claiming:'領取中…', claimed:'今日已領取', paid:'已領取今日薪俸',
+  salaryRule:'每日限手領一次，00:00 重置且漏領不補；依領取當下等級計算，當日後續升級不補差',
+  skillRule:'跨全城生效，無英雄隊伍同樣生效（與英雄加成採獨立乘區計算）', free:'剩餘點數', spent:'已配點數',
+  rows:['步兵','弓兵','騎兵','法師'], columns:['進攻（全域）','防步','防弓','防騎','防法'], effect:'目前效果',
+  each:'每級', limit:'上限', draft:'本次預配', fill:'滿', confirm:'確認配點', clear:'清空草稿', reset:'重置技能',
+  allocated:'技能配點成功', refunded:'已重置技能，返還', points:'點', ticket:'領主技能重置券', resetTitle:'重置領主技能',
+  resetQuestion:'確定消耗 1 張重置券，將所有已配領主技能歸零並返還技能點？', item:'消耗道具', stock:'持有張數', refund:'返還技能點',
+  cancel:'取消', resetConfirm:'確認重置', empty:'尚無已配技能點', noTicket:'缺重置券（商店 {price} 金幣）',
+  busy:'處理中…', retry:'重試', retryable:'連線異常，重試不會重複提交', already:'今日薪俸已領取',
+  changed:'技能點數已更新，請重新確認', rejected:'操作未完成，請重新確認', loading:'讀取中…', allRanks:'共 {n} 階',
+}
 
 export const hudCopy = {
   previewRuler: { name: '晨星守望者艾琳娜', guildName: '曙光公會' },

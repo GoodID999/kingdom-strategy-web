@@ -386,6 +386,7 @@ it('recovers multiple offline events in dispatch order, demotes old and unknown 
   const latest = await send(a)
   for (const id of [cursor,uuid(),'unknown']) expect((await query(id)).json()).toEqual({
     mode:'resync_required',worldId:a.worldId,latestEventId:latest,revision:5,
+    lordSummary:{level:1,rankName:'見習騎士',canClaimDailySalary:true,remainingSkillPoints:0},
   })
   const state = await app.inject({url:'/api/realtime/snapshot?'+scope,headers:auth(a)})
   expect(state.statusCode).toBe(200)

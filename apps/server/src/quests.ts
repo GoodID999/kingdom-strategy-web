@@ -1,9 +1,9 @@
 import { grantItems } from './growth.ts'
-import { dailyWindow, resetSchedule } from './game-time.ts'
+import { dailyWindow } from './game-time.ts'
 import type { ExtraQuest, PlayerSnapshot, QuestAction, QuestState, QuestTarget } from '@kingdom/shared'
 import type { PoolClient } from 'pg'
-import { configFor } from './balance.ts'
-import { CityActionError, type PlayerRequest } from './database.ts'
+import { configFor, levelFor, lordPack } from './balance.ts'
+import { CityActionError, readBatch, type PlayerRequest } from './database.ts'
 import { subscribeQuests } from './quest-events.ts'
 import { prepareLines, type recordEvent } from './settlement.ts'
 
@@ -13,15 +13,13 @@ type Result = Parameters<typeof recordEvent>[3]
 
 export async function questSnapshot(db: PoolClient, owner: Owner, config: ReturnType<typeof configFor>, now: Date, timezone: string) {
   const params = [owner.worldId, owner.playerId]
-  const { rows } = await db.query<QuestState>(`SELECT definition_id AS id,status,claimed_at AS "claimedAt",
+  const today = dailyWindow(now, timezone)
+  const [{rows}, {rows:targets}, {rows:[player]}, {rows:progress}] = await readBatch(
+    db.query<QuestState>(`SELECT definition_id AS id,status,claimed_at AS "claimedAt",
     claimed_config_version AS "claimedConfigVersion",reward_snapshot->'reward' AS reward
-    FROM main_quests WHERE world_id=$1 AND player_id=$2`, params)
-  const quests = config.rules.quests.map(({ id, objective, gold, renown, fieldRefresh }) => {
-    const row = rows.find(q => q.id === id)!
-    return { ...row, objective, reward: row.reward ?? { gold, renown, fieldRefresh } }
-  })
-  // Only return the owner's open targets. Prefer the most recently inspected gold field.
-  const { rows: targets } = await db.query<QuestTarget>(`SELECT f.target_id AS "targetId",f.kind,c.x,c.y,f.tier,
+    FROM main_quests WHERE world_id=$1 AND player_id=$2`, params),
+    // Only return the owner's open targets. Prefer the most recently inspected gold field.
+    db.query<QuestTarget>(`SELECT f.target_id AS "targetId",f.kind,c.x,c.y,f.tier,
       f.template_id AS "templateId",f.owner_player_id IS NOT NULL AS held,
       f.expires_at AS "expiresAt",f.guard_snapshot-'gold' AS guards,f.guard_snapshot->'gold' AS gold
     FROM fields f JOIN open_map_cells c USING(world_id,cell_id)
@@ -29,14 +27,18 @@ export async function questSnapshot(db: PoolClient, owner: Owner, config: Return
       AND f.expires_at>$3 AND c.occupant_id=f.target_id
     ORDER BY (f.target_id::text=(SELECT result_snapshot->>'targetId' FROM domain_events
       WHERE world_id=$1 AND player_id=$2 AND kind='GOLD_FIELD_VIEWED' ORDER BY committed_revision DESC LIMIT 1))
-      DESC NULLS LAST, f.expires_at,f.target_id`, [...params, now])
-  const today = dailyWindow(now, timezone)
-  const { rows: [player] } = await db.query<{ status: NonNullable<PlayerSnapshot['tutorial']>['status'], unlocked: boolean }>(
-    'SELECT tutorial_status AS status,daily_unlocked_at IS NOT NULL AS unlocked FROM players WHERE world_id=$1 AND player_id=$2',params)
-  const { rows: progress } = await db.query<ExtraQuest>(`SELECT definition_id AS id,progress,
+      DESC NULLS LAST, f.expires_at,f.target_id`, [...params, now]),
+    db.query<{ status: NonNullable<PlayerSnapshot['tutorial']>['status'], unlocked: boolean }>(
+    'SELECT tutorial_status AS status,daily_unlocked_at IS NOT NULL AS unlocked FROM players WHERE world_id=$1 AND player_id=$2',params),
+    db.query<ExtraQuest>(`SELECT definition_id AS id,progress,
     CASE WHEN grant_id IS NOT NULL THEN 'claimed' WHEN achieved_at IS NOT NULL THEN 'claimable' ELSE 'active' END AS status,
     claimed_config_version AS "claimedConfigVersion",reward_snapshot->'reward' AS reward
-    FROM growth_quests WHERE world_id=$1 AND player_id=$2 AND reset_window IN ('permanent',$3)`, [...params,today])
+    FROM growth_quests WHERE world_id=$1 AND player_id=$2 AND reset_window IN ('permanent',$3)`, [...params,today]),
+  )
+  const quests = config.rules.quests.map(({ id, objective, gold, renown, fieldRefresh }) => {
+    const row = rows.find(q => q.id === id)!
+    return { ...row, objective, reward: row.reward ?? { gold, renown, fieldRefresh } }
+  })
   const { sideQuests, dailyQuests, tutorialSteps } = config.growth
   const extraQuests = [...sideQuests,...dailyQuests].map(({ id,target,reward }): ExtraQuest => {
     const daily = id.startsWith('D')
@@ -47,7 +49,7 @@ export async function questSnapshot(db: PoolClient, owner: Owner, config: Return
       claimedConfigVersion: current?.claimedConfigVersion,
       status: daily && !player!.unlocked ? 'locked' : current?.status ?? 'active' }
   })
-  return { quests, targets, extraQuests, serverTimeMs: now.getTime(), resetAtMs: Date.parse(resetSchedule(now, timezone).nextDailyReset),
+  return { quests, targets, extraQuests, serverTimeMs: now.getTime(),
     tutorial: { status: player!.status, steps: tutorialSteps } }
 }
 
@@ -96,8 +98,9 @@ export async function claimQuest(db: PoolClient, owner: Owner, origin: string, i
   const reward = extra?.reward ?? { gold: main!.gold, renown: main!.renown, fieldRefresh: main!.fieldRefresh }
   const { gold,renown } = reward
   const itemKeys = extra?.reward.books ?? (main?.fieldRefresh ? ['fieldRefresh'] : [])
-  const { rows } = await db.query<{ asset_id: string, asset_key: string, balance: string }>(
-    `SELECT asset_id,asset_key,balance FROM asset_balances WHERE world_id=$1 AND player_id=$2
+  const { rows } = await db.query<{ asset_id: string, asset_key: string, balance: string, level: number }>(
+    `SELECT asset_id,asset_key,balance,level FROM asset_balances JOIN players USING(world_id,player_id)
+     WHERE world_id=$1 AND player_id=$2
      AND ((bucket='currency' AND asset_key='gold') OR bucket='renown')`,params)
   const wallet = (key: string) => rows.find(r => r.asset_key === key)!
   const grants = [...itemKeys,...(extra?.reward.equipment ?? [])].map(itemId => ({ itemId,quantity: main?.fieldRefresh ?? 1 }))
@@ -105,10 +108,9 @@ export async function claimQuest(db: PoolClient, owner: Owner, origin: string, i
     ...await grantItems(db,owner,origin,grants,now,uuid)].filter(i => i.delta > 0)
   const { lines } = await prepareLines(db, owner, items, uuid, now)
   const total = BigInt(wallet('renown').balance) + BigInt(renown)
-  const level = rules.lordLevels.findLast(row => total >= BigInt(row.renown))!.level
-  await db.query('UPDATE players SET level=$3 WHERE world_id=$1 AND player_id=$2', [...params, level])
+  const level = Math.max(wallet('renown').level,levelFor(total))
   const rewardSnapshot = { questId: node.quest_id, definitionId: id, entrySource: intent.entrySource, track, resetWindow,
-    grantId: result.eventId, configVersion, reward, items, claimedAt: now.toISOString(), level }
+    grantId: result.eventId, configVersion, lordVersion:lordPack.version, reward, items, claimedAt: now.toISOString(), level }
   return { rewardSnapshot, lines, reasonCode: 'QUEST_CLAIMED', next: main ? rules.quests[index + 1]?.id : undefined }
 }
 

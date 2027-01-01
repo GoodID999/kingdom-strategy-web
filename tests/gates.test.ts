@@ -67,9 +67,18 @@ it('binds both daily quest grades to Version C rarity tokens and uses tabular re
   expect(await readFile('apps/client/src/i18n/zh-TW.ts','utf8')).not.toMatch(/台北時間|UTC\+8|台灣時間|有效(?:攻擊|防禦|內政)/)
 })
 
-it('locks the WO-019 reference directory to 136 original images plus eight shop, eight market and six academy screenshots and their recorded digests', async () => {
+it('locks the WO-019 reference directory to 136 original images plus eight shop, eight market six academy and eight lord screenshots and their recorded digests', async () => {
   const root = 'docs/ui-references'
   const approvedFiles = new Map([
+    ['p5b-2-lord-overview/01-salary-claimable.png','8762851d0c4472650d6dac897500f5b55c4a7c38afc619d855600f07e0061973'],
+    ['p5b-2-lord-overview/02-salary-submitting.png','5532863d2f05d9473947b5ae204be93fed4923feb3c005a1e0fe1fc8ca0a971e'],
+    ['p5b-2-lord-overview/03-salary-claimed-success.png','47baeb8b793db2abc08d29a7ca33f21f2cf906dfa984cf595c41df00ed865ec4'],
+    ['p5b-2-lord-overview/04-skills-default-selected.png','cac1315658fe9c43552423514ef5503580c67c1ac14822b04c422d02061541da'],
+    ['p5b-2-lord-overview/05-skills-draft-confirm.png','08ee6170343d32f490a7e5aaeef0db8684b034672f61ef94862c22b4caf3a87e'],
+    ['p5b-2-lord-overview/06-skills-reset-confirm.png','d3a5606cb2db76c9279341670dcc8d06cd145005800b557c3a7cc5279e0b7ddd'],
+    ['p5b-2-lord-overview/07-skills-disabled-and-max.png','abd244d69ca13a152bca5e45bf34765db46f6b004a7380fc52ef4c1fe34d5f5c'],
+    ['p5b-2-lord-overview/08-retryable-error.png','8cbfbbba976ad40d3dc5acf76bcdf720c52c59ab0d3bcfde80ba897a89d5e32e'],
+    ['p5b-2-lord-overview/UX_CONTRACT.md','7f617d92817dfaf72328c900acef24d2d35ae4540addab76c3b137d75f73895a'],
     ['p5-ui-3-academy-tech/01-p5-ui-3-rev2-default-selected.png','b66fd723df18720d8a8593af4451bc3ee290b4fe5ca0c26e686a1d5ed4506446'],
     ['p5-ui-3-academy-tech/02-p5-ui-3-rev2-researching.png','6d3e7d3985ac2d579c1a77b275e73f4f4aaad4177d3a3e21dba636db27f75e5e'],
     ['p5-ui-3-academy-tech/03-p5-ui-3-rev2-shortage-locked.png','b88d20325a0d66e86bbd8348de27a915f460333317ddad7f9af16fce4f4c6ce2'],
@@ -228,7 +237,7 @@ it('locks the WO-019 reference directory to 136 original images plus eight shop,
     'scenes/field-stages.png', 'scenes/gold-stages.png',
   ]
   const entries = await readdir(root, { recursive: true, withFileTypes: true })
-  expect(entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort()).toEqual(['hud', 'modals', 'p5-ui-1-shop', 'p5-ui-2-city-market', 'p5-ui-3-academy-tech', 'scenes'])
+  expect(entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort()).toEqual(['hud', 'modals', 'p5-ui-1-shop', 'p5-ui-2-city-market', 'p5-ui-3-academy-tech', 'p5b-2-lord-overview', 'scenes'])
   const files = entries.filter(entry => !entry.isDirectory())
   expect(files.every(file => file.isFile())).toBe(true)
   expect(files.map(file => [file.parentPath.replaceAll('\\', '/').slice(root.length + 1), file.name].filter(Boolean).join('/')).sort())
@@ -255,7 +264,9 @@ it('locks the WO-019 reference directory to 136 original images plus eight shop,
   expect(createHash('sha256').update(shop.join('\n')).digest('hex')).toBe('a7c80e686a43472d170d0640abb12a100ee830f706f54fe52b9b69f7b687c42b')
   const contract = await readFile(join(root,'p5-ui-1-shop/UX_CONTRACT.md'),'utf8')
   expect(createHash('sha256').update(contract.replaceAll('\r\n','\n')).digest('hex')).toBe('17caedda6fdf4632e33d78211403685e92e6eb3e7fb13d2163f74da70be8df15')
-  expect(expected.filter(file=>!file.endsWith('.md'))).toHaveLength(158)
+  expect(expected.filter(file=>!file.endsWith('.md'))).toHaveLength(166)
+  const lord = 'p5b-2-lord-overview/UX_CONTRACT.md'
+  expect(createHash('sha256').update(await readFile(join(root,lord))).digest('hex')).toBe(approvedFiles.get(lord))
   const academy = 'p5-ui-3-academy-tech/UX_CONTRACT.md'
   const contractBytes = (await readFile(join(root,academy),'utf8')).replaceAll('\r\n','\n')
   expect(createHash('sha256').update(contractBytes).digest('hex')).toBe(approvedFiles.get(academy))

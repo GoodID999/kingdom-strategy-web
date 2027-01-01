@@ -122,10 +122,10 @@ export async function join(tx: Transaction, battle: Battle, team: BattleSession[
   const player = team.participantType === 'player'
   const origin = player ? tx.players.get(team.lordId)!.origin_world_id : battle.origin
   await tx.db.query(`INSERT INTO battle_participants(participant_id,origin_world_id,world_id,battle_id,
-    side,participant_type,player_id,city_id,formation_id,joined_segment,initial_troops_json,current_troops_json)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11)`, [tx.uuid(), origin, tx.worldId,
+    side,participant_type,player_id,city_id,formation_id,joined_segment,initial_troops_json,current_troops_json,lord_skills)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11,$12)`, [tx.uuid(), origin, tx.worldId,
     battle.state.battleId, team.side, team.participantType, player ? team.lordId : null, player ? team.cityId : null,
-    player ? team.teamId : null, team.enteredSegment ?? 1, counts(team, 'initialCount')])
+    player ? team.teamId : null, team.enteredSegment ?? 1, counts(team, 'initialCount'),team.lordSkills ?? {}])
   if (player) {
     await tx.db.query(`UPDATE teams SET status='battling',revision=revision+1,updated_at=$2 WHERE world_id=$3 AND team_id=$1`, [team.teamId, at, tx.worldId])
     await refreshFoodConsumption(tx.db, { worldId: tx.worldId, playerId: team.lordId }, team.cityId)

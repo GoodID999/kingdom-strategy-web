@@ -4,7 +4,7 @@ import { zhTW as t } from '../../i18n/zh-TW'
 import HudIcon from '../hud/HudIcon.vue'
 import KsButton from './KsButton.vue'
 
-defineProps<{ title: string, size?: 'academy' | 'market' | 'shop' | 'plaza' | 'barracks' | 'command' | 'heroes' | 'quest' | 'report' }>()
+const props = defineProps<{ title: string, preventDismiss?: boolean, size?: 'lord' | 'academy' | 'market' | 'shop' | 'plaza' | 'barracks' | 'command' | 'heroes' | 'quest' | 'report' }>()
 const open = defineModel<boolean>({ required: true })
 const titleId = useId()
 const dialog = useTemplateRef<HTMLElement>('dialog')
@@ -37,7 +37,7 @@ watch(dialog, element => {
 onBeforeUnmount(() => restore?.())
 
 function onKey(event: KeyboardEvent) {
-  if (event.key === 'Escape') {
+  if (event.key === 'Escape' && !props.preventDismiss) {
     event.preventDefault()
     open.value = false
   }
@@ -60,7 +60,7 @@ function onKey(event: KeyboardEvent) {
 
 <template>
   <Teleport to="body">
-    <div v-if="open" class="ks-modal-scrim" @click.self="open = false">
+    <div v-if="open" class="ks-modal-scrim" @click.self="!preventDismiss && (open = false)">
       <section ref="dialog" :data-size="size" class="ks-modal ks-framed" role="dialog" aria-modal="true" :aria-labelledby="titleId" tabindex="-1">
         <span class="ks-framed__corners" aria-hidden="true"><i v-for="corner in 4" :key="corner" /></span>
         <header class="ks-modal__header">
@@ -179,29 +179,37 @@ function onKey(event: KeyboardEvent) {
 .ks-modal:is([data-size=heroes],[data-size=quest]) .ks-modal__title { width: 260px; justify-self: center }
 .ks-modal:is([data-size=heroes],[data-size=quest]) :deep(.ks-tabs button) { height: 36px; padding-inline: 22px }
 .ks-modal:is([data-size=heroes],[data-size=quest]) :deep(.ks-tabs button[aria-selected=true]) { background: transparent }
-.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy]) {
+.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy],[data-size=lord]) {
   width: min(1280px,100%); height: 720px; border-color: var(--ks-gold-muted);
   background: var(--ks-bg-obsidian); box-shadow: var(--ks-shadow);
 }
-.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy]) .ks-modal__header {
+.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy],[data-size=lord]) .ks-modal__header {
   grid-template-columns: 1fr auto 44px; padding: 0 18px 0 22px; gap: 12px;
   background: linear-gradient(var(--ks-bg-card),var(--ks-bg-panel)); height: 58px; border-bottom: var(--ks-hud-separator);
 }
-.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy]) .ks-modal__title { grid-column: 1; display: flex; gap: 12px; color: var(--ks-text-primary) }
-.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy]) .ks-modal__title h2 { font: bold 23px var(--ks-font-display); letter-spacing: 2px }
-.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy]) .ks-modal__title i { display: none }
-.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy]) .ks-modal__title::before { content: ""; width: 7px; height: 7px; background: var(--ks-gold-primary); rotate: 45deg; margin-left: 2px }
-.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy]) .ks-modal__close { width: 44px; height: 44px; font-size: 22px; font-weight: 400; background: var(--ks-bg-recessed); color: var(--ks-text-secondary) }
-.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy]) .ks-modal__body { padding: 0; overflow: auto }
-.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy]) .ks-framed__corners { z-index: var(--ks-z-toast) }
-.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy]) .ks-framed__corners i { width: 12px; height: 12px; border-width: 2px 0 0 2px; transform: none; background: none }
-.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy]) .ks-framed__corners i:nth-child(even) { left: auto; right: 0; scale: -1 1 }
-.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy]) .ks-framed__corners i:nth-child(n+3) { top: auto; bottom: 0; scale: 1 -1 }
-.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy]) .ks-framed__corners i:last-child { scale: -1 -1 }
+.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy],[data-size=lord]) .ks-modal__title { grid-column: 1; display: flex; gap: 12px; color: var(--ks-text-primary) }
+.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy],[data-size=lord]) .ks-modal__title h2 { font: bold 23px var(--ks-font-display); letter-spacing: 2px }
+.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy],[data-size=lord]) .ks-modal__title i { display: none }
+.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy],[data-size=lord]) .ks-modal__title::before { content: ""; width: 7px; height: 7px; background: var(--ks-gold-primary); rotate: 45deg; margin-left: 2px }
+.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy],[data-size=lord]) .ks-modal__close { width: 44px; height: 44px; font-size: 22px; font-weight: 400; background: var(--ks-bg-recessed); color: var(--ks-text-secondary) }
+.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy],[data-size=lord]) .ks-modal__body { padding: 0; overflow: auto }
+.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy],[data-size=lord]) .ks-framed__corners { z-index: var(--ks-z-toast) }
+.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy],[data-size=lord]) .ks-framed__corners i { width: 12px; height: 12px; border-width: 2px 0 0 2px; transform: none; background: none }
+.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy],[data-size=lord]) .ks-framed__corners i:nth-child(even) { left: auto; right: 0; scale: -1 1 }
+.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy],[data-size=lord]) .ks-framed__corners i:nth-child(n+3) { top: auto; bottom: 0; scale: 1 -1 }
+.ks-modal:is([data-size=shop],[data-size=market],[data-size=academy],[data-size=lord]) .ks-framed__corners i:last-child { scale: -1 -1 }
 .ks-modal:is([data-size=market],[data-size=academy]) .ks-modal__header {
   height: 60px; padding-inline: 24px 12px; background: var(--ks-bg-recessed);
 }
 .ks-modal:is([data-size=market],[data-size=academy]) .ks-modal__title { justify-self: start }
 .ks-modal:is([data-size=market],[data-size=academy]) .ks-modal__title h2 { font-size: 20px; letter-spacing: 0 }
 .ks-modal:is([data-size=market],[data-size=academy]) .ks-modal__body { background: var(--ks-bg-panel) }
+.ks-modal-scrim:has([data-size=lord]) { padding:0; background:transparent }
+.ks-modal[data-size=lord] {
+  width:1160px; height:680px; max-height:664px; top:5px; background:var(--ks-bg-panel);
+  zoom:min(1,tan(atan2(100vw,1440px)),tan(atan2(100dvh,810px)));
+}
+.ks-modal[data-size=lord] .ks-modal__header { height:56px; grid-template-columns:auto 1fr 44px; background:var(--ks-bg-obsidian) }
+.ks-modal[data-size=lord] .ks-modal__title h2 { font:bold 20px var(--ks-font-body); letter-spacing:0 }
+.ks-modal[data-size=lord] .ks-modal__close { grid-column:3; min-height:44px }
 </style>

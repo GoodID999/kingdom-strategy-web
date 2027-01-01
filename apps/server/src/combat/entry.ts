@@ -1,3 +1,4 @@
+import { lordPack } from '../balance.ts'
 import { baseStats, progressionColumns } from '../growth.ts'
 import { randomInt } from 'node:crypto'
 import type { Hero, HeroProfile } from '@kingdom/shared'
@@ -21,9 +22,11 @@ async function formation(tx: Transaction, input: Dispatch, now: Date, defending 
   const { playerId, cityId, formationId } = input
   const args = [worldId, playerId, cityId, formationId]
   const { rows: [row] } = await db.query<Pick<Hero,'growthMilli'|'talents'|'allocatedStats'> & {
-    status: string, revision: number, city_map_status: string, hero_id: string | null,
+    lordSkills: Record<string,number>, status: string, revision: number, city_map_status: string, hero_id: string | null,
     display_name: string, role: HeroProfile['role'], level: number, administration: number, attack: number, defense: number, skills: HeroProfile['skills'], capacity: number
-  }>(`SELECT t.status,t.revision,t.capacity,c.city_map_status,t.hero_id,h.display_name,h.role,h.level,h.administration::float,h.attack,h.defense,h.skills,${progressionColumns}
+  }>(`SELECT coalesce((SELECT jsonb_object_agg(s.skill_id,s.level*${lordPack.bonusPerLevel}) FROM lord_skills s
+      WHERE s.world_id=t.world_id AND s.lord_id=t.player_id AND s.level>0),'{}') AS "lordSkills",
+      t.status,t.revision,t.capacity,c.city_map_status,t.hero_id,h.display_name,h.role,h.level,h.administration::float,h.attack,h.defense,h.skills,${progressionColumns}
     FROM teams t JOIN cities c USING(world_id,player_id,city_id)
     LEFT JOIN heroes h USING(world_id,player_id,hero_id)
     WHERE t.world_id=$1 AND t.player_id=$2 AND t.city_id=$3 AND t.team_id=$4 FOR UPDATE OF t`, args)
@@ -59,7 +62,7 @@ async function formation(tx: Transaction, input: Dispatch, now: Date, defending 
   }
   const shortages = await settleSupply(tx, now, new Map([[cityId, playerId]]))
   return { teamId: formationId, participantType: 'player', lordId: playerId, cityId,
-    hero, shortage: shortages.has(cityId), troops }
+    lordSkills:row.lordSkills, hero, shortage: shortages.has(cityId), troops }
 }
 
 async function defendersAt(tx: Transaction, targetId: string, at: Date) {

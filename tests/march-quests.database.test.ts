@@ -321,6 +321,7 @@ async function occupyWood(j: Journey, survivors: number, earlyClaim: boolean) {
   expect(final.quests.map(q => q.status)).toEqual(Array(15).fill('claimed'))
   expect(balance(final,'gold').balance).toBe(String(9000 - j.hiredFor + 300 + 1500))
   expect(balance(final,'renown').balance).toBe('100')
+  expect(final.lordSummary).toMatchObject({level:2,rankName:'見習騎士',remainingSkillPoints:1})
   expect(balance(final,'fieldRefresh').balance).toBe('0')
   advanceTo(sent.arrivesAt)
   state = await delta()

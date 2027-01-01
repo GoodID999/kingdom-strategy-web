@@ -4,7 +4,7 @@ import { Temporal } from '@js-temporal/polyfill'
 import { heroBonuses } from '@kingdom/shared'
 import type { HeroAction, HeroProfile, HeroState } from '@kingdom/shared'
 import type { PoolClient } from 'pg'
-import { activeConfig, configFor } from './balance.ts'
+import { activeConfig, configFor, rankFor } from './balance.ts'
 import { CityActionError, readBatch, type PlayerRequest } from './database.ts'
 import { resetSchedule } from './game-time.ts'
 import type { lockSession } from './identity.ts'
@@ -83,7 +83,7 @@ export async function ensureRoster(db: PoolClient, owner: Owner, player: Player,
   uuid: () => string, draw?: Draw, cause: 'daily' | 'invitation' = 'daily') {
   configFor(player.config_version)
   if (cause === 'daily' && await current(db, owner, player.world_timezone, now)) return
-  const { slots, bracketId } = drawRoster(player.level, draw)
+  const { slots, bracketId } = drawRoster(Math.min(player.level,activeConfig.rules.brackets.at(-1)!.toLevel), draw)
   const args = [owner.worldId, owner.playerId, now]
   const snapshotId = uuid()
   await db.query(`UPDATE hero_snapshots SET expired_at=$3
@@ -126,6 +126,9 @@ export async function changeHeroes(db: PoolClient, owner: Owner, player: Player,
     'SELECT candidate_id,terms,hero_id FROM hero_candidates WHERE world_id=$3 AND snapshot_id=$1 AND slot_index=$2 FOR UPDATE',
     [snapshotId, slotIndex, owner.worldId])
   if (!row || row.hero_id) throw new CityActionError('CANDIDATE_UNAVAILABLE')
+  const owned = await db.query('SELECT count(*)::int AS n FROM heroes WHERE world_id=$1 AND player_id=$2',
+    [owner.worldId,owner.playerId])
+  if (owned.rows[0].n>=rankFor(player.level).heroCap) throw new CityActionError('HERO_CAP_REACHED')
   const c = row.terms
   const { rows: [wallet] } = await db.query<{ id: string, balance: string }>(
     `SELECT asset_id AS id,balance FROM asset_balances WHERE world_id=$1 AND player_id=$2

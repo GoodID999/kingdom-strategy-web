@@ -7,7 +7,7 @@ import type { UiState } from './ui-state'
 
 const props = withDefaults(defineProps<{
   label: string
-  items: readonly { id: string, label: string, badge?: number }[]
+  items: readonly { id: string, label: string, badge?: number, dot?:boolean }[]
   state?: UiState
 }>(), { state: 'default' })
 const model = defineModel<string>({ required: true })
@@ -52,6 +52,7 @@ function navigate(event: KeyboardEvent, index: number) {
           <span class="ks-visually-hidden">{{ t.ui.states.submitting }}</span>
         </template>
         <slot name="icon" :id="item.id" />{{ item.label }}
+        <i v-if="item.dot" class="tab-dot" />
         <span v-if="item.badge !== undefined && item.badge > 0" class="ks-tabs__badge ks-numeric">{{ formatCompactNumber(item.badge) }}</span>
       </button>
     </div>
@@ -99,6 +100,7 @@ button[data-state="disabled"] { opacity: .4; filter: saturate(0); cursor: not-al
 button[data-state="submitting"] { cursor: progress }
 button[data-state="success"] { background: var(--ks-success-bg); border-bottom-color: var(--ks-gold-primary) }
 button[data-state="retryable"] { background: var(--ks-danger-bg); border-bottom-color: var(--ks-danger-border); color: var(--ks-danger-text) }
+.tab-dot { width:7px; height:7px; background:var(--ks-gold-bright); border-radius:50%; box-shadow:var(--ks-hud-highlight) }
 .ks-tabs__badge {
   padding-inline: var(--ks-space-2);
   border-radius: 1em;

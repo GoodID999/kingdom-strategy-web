@@ -198,7 +198,29 @@ export interface FieldDetail {
   formations: (Formation & { eligible: boolean })[]
   cities: (FieldBoosts & { cityId: string, onMap: boolean })[]
 }
+export interface LordSummary {
+  level:number, rankName:string, canClaimDailySalary:boolean, remainingSkillPoints:number
+}
+export interface LordOverview {
+  revision:number, serverNow:string, nextDailyResetAt:string
+  level:number, rankName:string, renown:number, nextRenown:number|null
+  levels:{level:number,renown:number,salary:number}[]
+  ranks:{name:string,minLevel:number,maxLevel:number,castleCap:number,heroCap:number,minSalary:number,maxSalary:number}[]
+  salary:{amount:number,claimedToday:boolean,claimedAt:string|null,dayId:string}
+  freePoints:number, allocatedPoints:number, bonusPerLevel:number
+  skills:{skillId:string,assetId:string,name:string,level:number,maxLevel:number,bonusPct:number}[]
+  resetTicketCount:number
+  ticket:{skuId:string,assetId:string,name:string,unitPrice:number,limitMax:number,limitType:string,currency:string}
+}
+export interface LordAction {
+  requestId:string, expectedRevision:number
+  action:'salary/claim'|'skills/allocate'|'skills/reset'
+  allocations?:{skillId:string,delta:number}[]
+}
+
 export interface PlayerSnapshot {
+  lordSummary?: LordSummary
+  salaryResetAtMs?: number
   marches: MarchState[]
   unreadReportCount: number
   tutorial?: { status: 'open' | 'dismissed' | 'completed', steps: GrowthPack['tutorialSteps'] }

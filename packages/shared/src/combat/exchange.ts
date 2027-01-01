@@ -141,6 +141,15 @@ function applyLoss(state: BattleSession, { team, troop }: Line) {
     survivors: troop.survivors, wounded, dead: lost - wounded, contributions })
 }
 
+// Match the real unit categories before siege/scout fallback to the infantry damage channel.
+function lordFactor(line:Line,enemy:Line) {
+  const {team,unit} = line
+  if (!team.lordSkills || team.participantType!=='player' || unit.unitCategory==='siege' || unit.unitCategory==='scout') return 1
+  const label = (u:CombatUnit)=>u.unitCategory==='magic' ? 'mage' : u.unitCategory
+  const skill = label(unit)+(team.side==='attacker' ? '-atk' : '-def-'+label(enemy.unit))
+  return 1+(team.lordSkills[skill] ?? 0)/100
+}
+
 // Allocate the pre-loss snapshot across opposing population shares, then settle simultaneously.
 export function exchange(state: BattleSession) {
   const c = state.config.rules.combatRules
@@ -160,8 +169,8 @@ export function exchange(state: BattleSession) {
       const opposing = channel(d.unit)
       const offense = duel ? Math.sqrt(a.attack*a.defense(opposing)) : a.attack
       const protection = duel ? Math.sqrt(d.attack*d.defense(kind)) : d.defense(kind)
-      const attackPower = aCount * offense * c[kind][opposing] * variation(state,variance)
-      const defensePower = dCount * protection * c.defenseWeight[kind] * variation(state,variance)
+      const attackPower = aCount * offense * lordFactor(a,d) * c[kind][opposing] * variation(state,variance)
+      const defensePower = dCount * protection * lordFactor(d,a) * c.defenseWeight[kind] * variation(state,variance)
       const scale = Math.max(attackPower, defensePower)
       invariant(Number.isFinite(scale), 'POWER_OVERFLOW')
       // Normalize before exponentiation to avoid overflow for large armies or q.

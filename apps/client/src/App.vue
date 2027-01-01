@@ -77,7 +77,8 @@ let interval: ReturnType<typeof globalThis.setInterval> | undefined
 function updateTime() {
   now.value = clock.now()
   if (status.value !== 'online' || document.hidden || request) return
-  if (resetAtMs.value && now.value >= resetAtMs.value) return void sync('boundary')
+  const salaryReset = hud.value.ruler.salaryResetAtMs
+  if ((resetAtMs.value && now.value >= resetAtMs.value) || (salaryReset && now.value >= salaryReset)) return void sync('boundary')
   if (marches.value.some(m => {
     const due = m.status === 'battling' ? m.battleDeadline : m.status === 'garrisoned' ? null : m.arrivesAt
     return due && Date.parse(due) <= now.value
@@ -232,7 +233,7 @@ onUnmounted(() => {
   <template v-else>
     <GameShell :cities="cities" :city="city" :ruler="hud.ruler" :wallet="hud.wallet" :now="now"
       :snapshot-at="status === 'online' ? snapshotAt : undefined" :config-version="configVersion"
-      :marches="marches" :clock="clock.now" :reader="client" :shop="client?.shop" :market="client?.market" :academy="client?.academy" @purchased="apply" :timezone="timezone" :feedback="feedback"
+      :marches="marches" :clock="clock.now" :reader="client" :lord="client?.lord" :shop="client?.shop" :market="client?.market" :academy="client?.academy" @purchased="apply" :timezone="timezone" :feedback="feedback"
       :unread-report-count="unreadReportCount" :field-refresh="fieldRefresh" @unread="unreadReportCount = $event"
       :tutorial="tutorial" :extra-quests="extraQuests" :reset-at-ms="resetAtMs"
       :quests="quests" :targets="targets" :command="command" :prepare-building="live ? prepareBuilding : undefined"

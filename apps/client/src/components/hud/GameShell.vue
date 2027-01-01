@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { defineAsyncComponent } from 'vue'
+import LordBadge from '../modals/LordBadge.vue'
+import { lordCopy } from '../../i18n/zh-TW'
 import KsShopModal from '../modals/KsShopModal.vue'
 import KsAcademyTechModal from '../academy/KsAcademyTechModal.vue'
-import type { AcademyApi, MarketApi, ShopApi, WorldReader } from '../../api/game-client'
+import type { LordApi, AcademyApi, MarketApi, ShopApi, WorldReader } from '../../api/game-client'
 import CityPlaza from '../../views/city/CityPlaza.vue'
 import KsMarketModal from '../market/KsMarketModal.vue'
 import BattleReportModal from '../modals/BattleReportModal.vue'
@@ -39,6 +42,8 @@ import TopResourceBar from './TopResourceBar.vue'
 import WorldMapControls from './WorldMapControls.vue'
 import { remainingSeconds, cityCoordinates, type Destination, type HudCity, type HudRuler, type PrepareCityAction, type QueueAction, type Scene } from './hud-model'
 
+const LordOverviewModal = defineAsyncComponent(()=>import('../modals/LordOverviewModal.vue'))
+
 const props = defineProps<{
   cities: readonly HudCity[]
   city: HudCity
@@ -60,6 +65,7 @@ const props = defineProps<{
   targets?: QuestTarget[]
   command?: HeroState
   reader?: WorldReader
+  lord?: LordApi
   shop?: ShopApi
   market?: MarketApi
   academy?: AcademyApi
@@ -82,6 +88,7 @@ const scenes = [
 const quickQuest = computed(() => scene.value === 'world' ? t.quickQuest.world : t.quickQuest.castle)
 const shortcuts = [['build', 'build'], ['barracks', 'train'], ['research', 'research']] as const
 const destination = ref<Destination>('heroes')
+const lordOpen = ref(false)
 const modalOpen = ref(false)
 const slot = ref<string>()
 const site = computed(() => props.city.sites?.find(s => s.slotId === slot.value))
@@ -101,7 +108,7 @@ watch(() => (!!site.value || !!militaryUnit.value) && props.snapshotAt !== undef
   if (due && !props.pending && !document.hidden) emit('refreshStock')
 })
 const marketTab = ref<'buy'|'cancel'>()
-const covered = computed(() => modalOpen.value || !!marketTab.value || !!site.value || !!militaryUnit.value)
+const covered = computed(() => lordOpen.value || modalOpen.value || !!marketTab.value || !!site.value || !!militaryUnit.value)
 const healed = ref<Treatment[]>([])
 const completions = ref<{ id: string, message: string, until: number }[]>([])
 const recent = computed(() => completions.value.filter(row => props.now < row.until))
@@ -320,7 +327,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
 </script>
 
 <template>
-  <main class="game-shell" :data-config-version="configVersion">
+  <main class="game-shell" :class="{ overview:lordOpen }" :data-config-version="configVersion">
     <section id="game-canvas" class="canvas" :data-scene="scene"
       :aria-label="interpolate(t.canvas, { scene: t.scenes[scene], city: city.name,
         coordinates: cityCoordinates(city), status: t.cityStatus[city.status] })">
@@ -337,7 +344,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
     </section>
 
     <div class="castle-info">
-      <LordProfileCard :ruler="ruler" />
+      <LordProfileCard :ruler="ruler" @click="lordOpen=!!lord" />
       <nav class="hud-frame scenes" :aria-label="t.sceneMenu">
         <KsButton v-for="{ mode, icon, label } in scenes" :key="mode" variant="ghost"
           :aria-label="t.scenes[mode]" :aria-pressed="scene === mode"
@@ -405,7 +412,9 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
     <BuildingActionModal v-else-if="site && prepareBuilding" :command="command" :site="site" :city="city" :now="now"
       :completed="recent.some(row => row.id === site?.slotId)" :prepare="prepareBuilding" :pending="pending"
       @close="slot = undefined" @select="slot = $event" @cancelled="cancelled" />
-    <KsMarketModal v-if="marketTab && market" :api="market" :initial="marketTab" :now="now" :wake="wake"
+    <LordOverviewModal v-if="lordOpen && lord" :api="lord" :now="now" :wake="wake"
+      @sync="emit('purchased',$event)" @close="lordOpen=false" />
+    <KsMarketModal v-else-if="marketTab && market" :api="market" :initial="marketTab" :now="now" :wake="wake"
       @sync="emit('purchased',$event)" @close="marketTab=undefined" @error="emit('error',$event)" />
     <KsAcademyTechModal v-else-if="modalOpen && destination==='research'" :api="academy" :wake="wake"
       @close="modalOpen=false" @sync="emit('purchased',$event)" @deadline="researchEnd=$event" @manage="manageAcademy" />
@@ -424,6 +433,10 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
     <BattleReportModal v-else-if="modalOpen && destination === 'reports' && reader && timezone" :reader="reader"
       :cities="cities" :timezone="timezone" :gear="command?.equipment" @close="modalOpen = false" @error="emit('error', $event)"
       @shelter="recover" @unread="emit('unread', $event)" />
+    <KsModal v-else-if="modalOpen && destination==='inventory' && ruler.summary" v-model="modalOpen" :title="t.destinations.inventory">
+      <div class="ticket-stock"><LordBadge asset-id="ui.icon.item.lord-skill-reset-ticket" />
+        {{ lordCopy.ticket }} × {{ ruler.resetTickets }}</div>
+    </KsModal>
     <KsModal v-else-if="modalOpen" v-model="modalOpen" :title="t.destinations[destination]">
       <p v-if="destination === 'army' || destination === 'inventory' || destination === 'reports'">
         {{ t.previews[destination] }}
@@ -436,6 +449,17 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
 </template>
 
 <style scoped>
+.ticket-stock { display:flex; align-items:center; gap:12px; color:var(--ks-gold-bright) }
+.overview .canvas { opacity:.07 }
+.game-shell.overview { background:var(--ks-bg-recessed) }
+.overview :deep(.identity:has(.lord-dot)) { border-color:var(--ks-gold-primary); box-shadow:var(--ks-shop-glow) }
+.overview :deep(.main-nav), .overview .messages { opacity:.5 }
+.overview > :not(.castle-info,.resources,.canvas,.main-nav,.messages), .overview .castle-info > :not(.identity) { visibility:hidden }
+.overview :deep(.main-nav) { height:44px; padding:0 }
+.overview :deep(.main-nav .art) { display:none }
+.overview :deep(.main-nav .ks-button) { min-height:0; height:42px; display:grid; place-items:center }
+.overview .messages p { display:none }
+.overview .messages { height:44px; min-height:0; padding:2px 12px }
 .game-shell {
   position: relative;
   width: var(--ks-desktop-width);

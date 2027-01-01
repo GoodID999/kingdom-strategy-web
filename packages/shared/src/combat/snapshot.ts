@@ -16,6 +16,8 @@ const hero = z.strictObject({
   visibleEquipment: z.array(id.nullable()).optional(),
 })
 const team = z.strictObject({
+  lordSkills:z.record(z.string().regex(/^(infantry|archer|cavalry|mage)-(atk|def-(infantry|archer|cavalry|mage))$/),
+    positive.max(30).multipleOf(3)).refine(s=>Object.values(s).reduce((n,p)=>n+p,0)<=177).optional(),
   heroXp: count.optional(),
   technology:z.strictObject({ attack:count,infantry:count,archer:count,cavalry:count,health:count,
     defense:count,footGuard:count,bowGuard:count,vsCavalry:count,vsArcher:count }).optional(),

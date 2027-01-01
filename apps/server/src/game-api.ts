@@ -9,7 +9,9 @@ import type { Intent } from './modules/market/contract.ts'
 import type { Query } from './modules/market/overview.ts'
 import type { Purchase } from './modules/shop/contract.ts'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { activeConfig } from './balance.ts'
+import { createLord } from './lord.ts'
+import type { LordAction } from '@kingdom/shared'
+import { activeConfig, lordPack } from './balance.ts'
 import type { GameClock, HeroStats, Troops, UnitId } from '@kingdom/shared'
 import { createAdmissions } from './admissions.ts'
 import { createReportInbox, inboxOwner } from './combat/reports.ts'
@@ -154,7 +156,23 @@ export function registerGameApi(
     const result = await realtime.sync(bearer(req),new URL(req.url,'http://localhost').searchParams)
     return reply.code(result.status).send(result.body)
   })
-  api.get('/realtime/snapshot',{schema:{querystring:{type:'object',additionalProperties:false,
+  const lord = createLord(game,clock)
+  api.get('/lord/overview',async (req,reply)=>{
+    const data = await lord.overview(bearer(req))
+    return reply.header('X-Player-Revision',data.revision).send(data)
+  })
+  for (const action of ['salary/claim','skills/allocate','skills/reset'] as const) {
+    const fields = action==='skills/allocate' ? {allocations:{type:'array',minItems:1,maxItems:lordPack.skills.length,
+      items:{type:'object',additionalProperties:false,required:['skillId','delta'],
+        properties:{skillId:{enum:lordPack.skills.map(s=>s.skillId)},delta:{type:'integer',minimum:1,maximum:2147483647}}}}} : {}
+    api.post<{Body:Omit<LordAction,'action'>}>('/lord/'+action,
+      schema({requestId:common.requestId,expectedRevision:revision,...fields}),
+      async (req,reply)=>{
+        const receipt = await lord.act(bearer(req),{...req.body,action})
+        return reply.header('X-Player-Revision',receipt.committedRevision).send(receipt)
+      })
+  }
+  for (const path of ['/game/snapshot','/realtime/snapshot']) api.get(path,{schema:{querystring:{type:'object',additionalProperties:false,
     properties:{worldId:id,playerId:id}}}},async req=>realtime.snapshot(bearer(req)))
 
   api.post<{ Body: Guest }>('/guests', schema({ ...common, expectedRevision: { const: 0 }, region }), async (req,reply) => {

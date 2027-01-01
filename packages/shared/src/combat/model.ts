@@ -16,6 +16,7 @@ type HeroSnapshot = {
 }
 
 export interface BattleTeam {
+  lordSkills?: Record<string,number>
   technology?: { attack:number,infantry:number,archer:number,cavalry:number,health:number,
     defense:number,footGuard:number,bowGuard:number,vsCavalry:number,vsArcher:number }
   teamId: string

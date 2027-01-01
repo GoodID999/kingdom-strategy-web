@@ -1,3 +1,4 @@
+import { levelFor } from './balance.ts'
 import { worldKey } from './world-keys.ts'
 import { subscribeQuests } from './quest-events.ts'
 import { createHash } from 'node:crypto'
@@ -97,9 +98,9 @@ export async function prepareLines(
   const limits = new Map(production.rows.map(row => [row.asset_id, row]))
   const reset: string[] = []
   const balances = await client.query<{
-    asset_id: string, balance: string, revision: number, city_id: string, debt: string | null
+    asset_id: string, bucket:string, balance: string, revision: number, city_id: string, debt: string | null
   }>(
-    `SELECT asset_id, balance, revision, city_id,
+    `SELECT asset_id, bucket, balance, revision, city_id,
             CASE WHEN bucket='resource' AND asset_key='food' THEN
               (SELECT food_debt FROM cities c WHERE c.world_id=a.world_id AND c.city_id=a.city_id) END AS debt
        FROM asset_balances a WHERE ` + scope, params,
@@ -129,6 +130,11 @@ export async function prepareLines(
       }
     }
     if (balance < 0n) throw new Error('Insufficient balance')
+    if (asset.bucket==='renown' && delta) {
+      if (delta<0) throw new Error('Permanent renown')
+      await client.query('UPDATE players SET level=greatest(level,$3) WHERE world_id=$1 AND player_id=$2',
+        [worldId,playerId,levelFor(balance)])
+    }
     if (delta) lines.push({ assetId: change.assetId, delta, entryId: uuid(), revision: asset.revision + 1,
       balanceAfter: balance.toString() })
   }

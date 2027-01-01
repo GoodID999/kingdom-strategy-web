@@ -1,4 +1,4 @@
-import type { BuildingAction, GrowthAction, FieldAction, QuestAction, ShelterAction, ShelterState, HeroAction, FormationAction, BuildingSite, MilitaryAction, MilitaryState } from '@kingdom/shared'
+import type { LordSummary, BuildingAction, GrowthAction, FieldAction, QuestAction, ShelterAction, ShelterState, HeroAction, FormationAction, BuildingSite, MilitaryAction, MilitaryState } from '@kingdom/shared'
 import { hudCopy as t, zhTW } from '../../i18n/zh-TW'
 import { interpolate } from '../../i18n/interpolate'
 
@@ -10,6 +10,9 @@ export type Destination = keyof typeof t.destinations
 export type QueueAction = 'accelerate' | 'cancel'
 
 export interface HudRuler {
+  summary?: LordSummary
+  salaryResetAtMs?: number
+  resetTickets?: number
   name: string
   guildName?: string
   level: number

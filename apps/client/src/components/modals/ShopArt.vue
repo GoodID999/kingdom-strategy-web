@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { buildingArt } from '../../assets'
+import LordBadge from './LordBadge.vue'
 import HudIcon from '../hud/HudIcon.vue'
 
 const props = defineProps<{ icon:string, expansion?:boolean }>()
@@ -10,7 +11,8 @@ watch(()=>props.icon,()=>{ broken.value=false })
 
 <template>
   <span class="shop-art" :class="{ expansion:expansion && !broken }">
-    <img v-if="!broken && buildingArt(icon)" :key="icon" :src="buildingArt(icon)" alt="" @error="broken=true">
+    <LordBadge v-if="icon==='ui.icon.item.lord-skill-reset-ticket'" :asset-id="icon" />
+    <img v-else-if="!broken && buildingArt(icon)" :key="icon" :src="buildingArt(icon)" alt="" @error="broken=true">
     <HudIcon v-else name="inventory" />
   </span>
 </template>

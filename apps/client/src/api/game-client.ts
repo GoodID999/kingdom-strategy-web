@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import type { BattleReportPayload } from '@kingdom/shared/combat'
-import type { GrowthAction, FieldAction, FieldDetail, BuildingAction, ShelterAction, QuestAction, MilitaryAction, HeroAction, FormationAction, PlayerSnapshot, WorldCell, WorldConfig } from '@kingdom/shared'
+import type { LordAction, LordOverview, GrowthAction, FieldAction, FieldDetail, BuildingAction, ShelterAction, QuestAction, MilitaryAction, HeroAction, FormationAction, PlayerSnapshot, WorldCell, WorldConfig } from '@kingdom/shared'
 import type { Academy, ResearchIntent } from '../../../server/src/modules/academy/contract'
 import type { Intent, Overview, Plaza, Resource, Sort } from '../../../server/src/modules/market/contract'
 import type { Catalog, Purchase, QueueCapacity, ShopReceipt } from '../../../server/src/modules/shop/contract'
@@ -19,6 +19,7 @@ export interface ReportEntry {
 type Inbox = { reports: ReportEntry[], nextCursor: string | null }
 export type AcademyApi = ReturnType<typeof createGameClient>['academy']
 export type MarketApi = ReturnType<typeof createGameClient>['market']
+export type LordApi = ReturnType<typeof createGameClient>['lord']
 export type ShopApi = ReturnType<typeof createGameClient>['shop']
 export type WorldReader = Pick<ReturnType<typeof createGameClient>, 'field' | 'reports' | 'report' | 'prepareRead'>
 interface Session {
@@ -62,7 +63,8 @@ function project(snapshot: PlayerSnapshot, playerId: string) {
   const shared = (key: string) => Number(balances.find(b => !b.city && b.key === key)?.balance ?? 0)
   const ruler: HudRuler = {
     name: interpolate(mapCopy.guest, { id: playerId.slice(-5) }), level, prestige: shared('renown'),
-    nextPrestige: snapshot.nextRenown,
+    summary:snapshot.lordSummary, salaryResetAtMs:snapshot.salaryResetAtMs, resetTickets:shared('lord-skill-reset'),
+    nextPrestige: snapshot.lordSummary && !snapshot.nextRenown ? null : snapshot.nextRenown,
   }
   const cities = snapshot.cities.map((city): HudCity => {
     const capacity: Partial<QueueCapacity> = city as typeof city & Partial<QueueCapacity>
@@ -427,6 +429,16 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
         configVersion:result.snapshot.configVersion }
     },
   }
+  const lord = {
+    async read(signal:AbortSignal) {
+      return (await revisionRequest<LordOverview>('lord/overview',AbortSignal.any([signal,AbortSignal.timeout(6000)]))).data
+    },
+    async submit({action,...fields}:LordAction,signal:AbortSignal) {
+      return (await revisionRequest<{amount?:number}>('lord/'+action,AbortSignal.any([signal,AbortSignal.timeout(6000)]),
+        {key:fields.requestId,fields})).data
+    },
+    sync:market.sync,
+  }
   const academy = {
     read:(signal:AbortSignal)=>revisionRequest<Academy>('academy/tech',signal),
     submit({action,...fields}:ResearchIntent,key:string,signal:AbortSignal) {
@@ -460,7 +472,7 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
       },
     },chunk)
   }
-  return { sync, prepare, localControl, prepareRead, shop, market, academy, connect, disconnect,
+  return { sync, prepare, localControl, prepareRead, shop, market, academy, lord, connect, disconnect,
     field: (id: string, signal: AbortSignal) => get<FieldDetail>('world/fields/' + id, signal),
     reports: (cursor: string | null, signal: AbortSignal) => get<Inbox>('reports?limit=20' +
       (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), signal),

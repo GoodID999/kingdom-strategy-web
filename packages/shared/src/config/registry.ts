@@ -16,6 +16,14 @@ function freeze<T>(object: T): T {
 
 const digest = (data: string) => createHash('sha256').update(data).digest('hex')
 
+export function loadLordPack(file = new URL('./generated/release/p5b2-lord-pack.json',import.meta.url)) {
+  const raw = readFileSync(file,'utf8')
+  if (digest(raw)!=='afa4a729044ecfd906e71d3b577bca059566244224dcfd24ac72293a6d5a32e0') {
+    throw new Error('Lord pack checksum mismatch')
+  }
+  return freeze(JSON.parse(raw) as typeof import('./generated/release/p5b2-lord-pack.json'))
+}
+
 // Adapt the verified supplement only after validation of the combined release digest.
 function areaA(data: Record<string, (string | number | null)[][]>) {
   const value = (key: string) => String(data[columns.metadata]!.find(row => row[0] === key)?.[1])

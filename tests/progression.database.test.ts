@@ -141,7 +141,7 @@ it('buys the weekly stack once and consumes one scroll only for a successful res
   const authorization = 'Bearer '+f.sessionId
   const catalog = async () => (await app.inject({url:'/api/shop/catalog',headers:{authorization}})).json()
   const items = (await catalog()).items
-  expect(items).toHaveLength(22)
+  expect(items).toHaveLength(23)
   const scroll = items.find((i:{skuId:string})=>i.skuId==='stat-reset')
   expect(scroll).toMatchObject({currency:'gold',unitPrice:1500,limitMax:3,maxPerPurchase:3,limitType:'weekly',remaining:3})
   const rev = await f.revision(), key = uuid()

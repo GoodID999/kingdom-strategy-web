@@ -3,6 +3,7 @@ export const details = new Map<string, [string,string,string]>([
   ['stone',['石材','resource.stone','直接存入主城，供建設與訓練使用。']],
   ['iron',['鐵礦','resource.iron','直接存入主城，供建設與訓練使用。']],
   ['food',['糧食','resource.food','直接存入主城，優先償還欠糧，供養部隊。']],
+  ['lord-skill-reset',['領主技能重置券','item.lord-skill-reset-ticket','重置全部領主技能，返還已配技能點。']],
   ['statResetScroll',['屬性重置券','nav.hero','重置一名英雄的配點，返還全部已分配的自由點數。']],
   ['fieldRefresh',['野地刷新令','nav.quest','在世界地圖使用，刷新個人野地。']],
   ['treatmentOrder',['避難所治療令','resource.pop','在避難所使用，治療槽提升至 3 格，持續 72 小時。']],

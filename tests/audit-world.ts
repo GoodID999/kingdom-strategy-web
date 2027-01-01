@@ -71,7 +71,7 @@ export async function auditWorld(clock: GameClock, seed = 42, area = false, buil
     await pool.query('CREATE SCHEMA '+schema)
     created = true
     const migrations = await migrate(pool,clock)
-    if (migrations.length!==17 || migrations[16]!=='0017_hero_progression_and_governor.sql') throw new Error('Migration mismatch')
+    if (migrations.length!==18 || migrations[17]!=='0018_lord_overview.sql') throw new Error('Migration mismatch')
     const worldId = area ? uuid() : await createTestWorld(pool)
     if (area) {
       const { right, bottom } = activeConfig.areaA!
@@ -110,6 +110,14 @@ export async function auditWorld(clock: GameClock, seed = 42, area = false, buil
         VALUES ($1,$1,$2,'item','hero_invitation',$3,$4)`,[worldId,owner.playerId,assetId,clock.now()])
       await createSettlementService(pool,redis,clock,()=>[])({...owner,requestId:uuid()},
         {kind:'post',reasonCode:'AUDIT_INVITATIONS',changes:[{assetId,delta:2}]})
+    }
+    async function lordSeed() {
+      const {rows:[owner]} = await pool.query(`SELECT p.world_id AS "worldId",p.player_id AS "playerId",
+        s.session_id AS "sessionId",p.revision AS "expectedRevision",asset_id AS "assetId" FROM players p
+        JOIN player_sessions s USING(world_id,player_id) JOIN assets USING(world_id,player_id)
+        WHERE s.revoked_at IS NULL AND bucket='renown'`)
+      await createSettlementService(pool,redis,clock,()=>[])({...owner,requestId:uuid()},
+        {kind:'post',reasonCode:'AUDIT_LORD',changes:[{assetId:owner.assetId,delta:1540}]})
     }
     async function shopFunds() {
       const { rows:[owner] } = await pool.query(`SELECT p.world_id AS "worldId",p.player_id AS "playerId",
@@ -177,7 +185,7 @@ export async function auditWorld(clock: GameClock, seed = 42, area = false, buil
       await pool.query('UPDATE npc_cities SET owner_guild_id=$1 WHERE world_id=$2',[guild,worldId])
       return ()=>clock.now().getTime()
     }
-    return { url, pool, close, versions, uuid, invitations, woundedInfantry, shopFunds, packets, advance, fight, marketSeed, academySeed, balanceSeed }
+    return { url, pool, close, versions, uuid, invitations, woundedInfantry, shopFunds, lordSeed, packets, advance, fight, marketSeed, academySeed, balanceSeed }
   } catch (error) {
     await close()
     throw error

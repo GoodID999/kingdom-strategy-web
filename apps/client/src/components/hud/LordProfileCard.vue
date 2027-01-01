@@ -8,6 +8,7 @@ import HudIcon from './HudIcon.vue'
 import type { HudRuler } from './hud-model'
 
 const props = defineProps<{ ruler: HudRuler }>()
+const topLeftDot = computed(()=>props.ruler.summary?.canClaimDailySalary || (props.ruler.summary?.remainingSkillPoints ?? 0)>0)
 const level = computed(() => interpolate(t.level, { level: props.ruler.level }))
 const prestigePercent = computed(() => {
   const { prestige, nextPrestige } = props.ruler
@@ -32,21 +33,30 @@ const rulerDetails = computed(() => interpolate(t.rulerDetails, {
 </script>
 
 <template>
-  <section class="hud-frame identity" :title="rulerDetails" :aria-label="rulerDetails">
-    <span class="portrait"><HudIcon name="ruler" asset-id="ui.portrait.ruler" /></span>
+  <button type="button" class="hud-frame identity" aria-haspopup="dialog" :title="rulerDetails" :aria-label="rulerDetails">
+    <span class="portrait"><HudIcon name="ruler" asset-id="ui.portrait.ruler" /><i v-if="topLeftDot" class="lord-dot" /></span>
     <div class="ruler">
-      <strong class="ruler-name ks-ellipsis">{{ truncateDisplayName(ruler.name, 8) }}</strong>
+      <div class="name-row">
+        <strong class="ruler-name ks-ellipsis">{{ truncateDisplayName(ruler.name, ruler.summary ? 30 : 8) }}</strong>
+        <span v-if="ruler.summary" class="rank">{{ ruler.summary.rankName }}</span>
+      </div>
       <div class="ruler-stats ks-numeric">
         <span class="ruler-level">{{ level }}</span>
         <span class="ruler-prestige ks-ellipsis">{{ amount }}</span>
       </div>
       <KsProgressBar :label="level + ' · ' + t.prestige" :value="prestigePercent" :value-text="prestigeDetails" compact />
     </div>
-  </section>
+  </button>
 </template>
 
 <style scoped>
-.identity {
+.lord-dot { position:absolute; right:-4px; top:-3px; width:10px; height:10px; border-radius:50%; background:var(--ks-gold-bright); box-shadow:0 0 0 2px var(--ks-bg-recessed),var(--ks-hud-highlight) }
+.name-row { display:flex; align-items:center; justify-content:space-between; gap:4px }
+.rank { color:var(--ks-gold-primary); font:bold 12px var(--ks-font-body); white-space:nowrap }
+.name-row:has(.rank) .ruler-name { font-size:14px; color:var(--ks-text-primary) }
+.ruler:has(.rank) .ruler-stats { font: bold 11px/14px var(--ks-font-body); font-variant-numeric:var(--ks-font-numeric) }
+.identity:hover { outline:var(--ks-hud-rim) }
+.identity { text-align:left; cursor:pointer;
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);
   gap: var(--ks-space-2);
@@ -55,7 +65,7 @@ const rulerDetails = computed(() => interpolate(t.rulerDetails, {
   height: 55px;
   padding: 4px 8px 4px 5px;
 }
-.portrait {
+.portrait { position:relative;
   display: grid;
   place-items: center;
   width: 44px;

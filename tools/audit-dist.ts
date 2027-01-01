@@ -31,7 +31,7 @@ for (const [scene,files] of [['world-map',world],['ui-hud',hud],['ui-units',unit
   console.log(scene,files.length,'verified files')
 }
 
-const excluded = ['wo-040','unit-browser','wo-039','c2d-browser','city-probe','cityProbe','wo-038','c2c-browser',...['warehouse','granary','house'].flatMap(type=>[
+const excluded = ['wo-042','lord-browser','lord.database','AUDIT_LORD','wo-040','unit-browser','wo-039','c2d-browser','city-probe','cityProbe','wo-038','c2c-browser',...['warehouse','granary','house'].flatMap(type=>[
   type+'-lv1.png',type+'-lv1-shadow.png',type+'-lv1-master.png','morningstar.building.'+type+'.lv1.master']),
   'wo-037','progression-browser','progression.database','wo-034','wo-033','morningstar-terrain.webp','morningstar-terrain-master.png','morningstar.terrain.master','wo-026',
   'wo-032','impact-fixture','impact.database','impact-audit','impact-browser','kingdom_impact_','IMPACT_STOCK','WO032_RESULT',

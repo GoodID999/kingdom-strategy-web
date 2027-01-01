@@ -49,6 +49,7 @@ function stage(root:string, id:Release, built:boolean) {
   const manifest = JSON.parse(read(generated+'/release/config-manifest.json'))
   const supplement = 'supplements/'+manifest.supplementSha256+'.json'
   cpSync(join(generated,supplement),join(store,supplement))
+  cpSync(generated+'/release/p5b2-lord-pack.json',join(release,'p5b2-lord-pack.json'))
   cpSync(growth,join(release,'p5a-growth-pack.json'))
   const asset = JSON.parse(baseline)
   asset.configVersion = version
@@ -118,12 +119,12 @@ export async function isolatedWorld<T>(built:boolean, work:(world:{
     await pool.query('CREATE SCHEMA '+schema)
     created = true
     const migrations = await migrate(pool,{now})
-    assert.equal(migrations.length,17)
-    assert.equal(migrations.at(-1),'0017_hero_progression_and_governor.sql')
+    assert.equal(migrations.length,18)
+    assert.equal(migrations.at(-1),'0018_lord_overview.sql')
     const {rows:[storage]} = await pool.query(`SELECT current_setting('server_version') AS postgres, count(*)::int tables
       FROM pg_tables WHERE schemaname=current_schema() AND tablename NOT IN ('schema_migrations','shop_catalog_items')`)
-    assert.equal((await pool.query('SELECT 1 FROM shop_catalog_items')).rowCount,22)
-    assert.equal(storage.tables,42)
+    assert.equal((await pool.query('SELECT 1 FROM shop_catalog_items')).rowCount,23)
+    assert.equal(storage.tables,44)
     assert.match(storage.postgres,/^16\./)
     const { right,bottom } = activeConfig.areaA!
     await pool.query(`INSERT INTO worlds(world_id,origin_world_id,code,map_width,map_height,region_width,region_height,

@@ -3,6 +3,7 @@ import type { Pool, PoolClient } from 'pg'
 import { inTransaction } from './database.ts'
 import type { Game, Transport } from './limits.ts'
 import { sessionOwner } from './scope.ts'
+import { lordSummary } from './lord.ts'
 import { readSnapshot } from './snapshot.ts'
 
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
@@ -104,11 +105,12 @@ export function history(game:Game,clock:GameClock,config:Transport,
       const index = after ? ids.indexOf(after) : -1
       const entries = await loadEntries(db,worldId,index<0 ? ids : ids.slice(index))
       const events = entries.flatMap(e=>visible(e,scope).slice(0,1))
+      const summary = await lordSummary(db,actor,clock.now())
       const latestEventId = events.at(-1)?.eventId ?? null
       if (index<0 || events[0]?.eventId!==after) {
-        return {status:200,body:{mode:'resync_required',worldId,revision,latestEventId}}
+        return {status:200,body:{lordSummary:summary,mode:'resync_required',worldId,revision,latestEventId}}
       }
-      return {status:200,body:{mode:'delta',worldId,revision,events:events.slice(1),latestEventId}}
+      return {status:200,body:{lordSummary:summary,mode:'delta',worldId,revision,events:events.slice(1),latestEventId}}
     })
   }
   async function snapshot(sessionId:string) {
@@ -118,8 +120,9 @@ export function history(game:Game,clock:GameClock,config:Transport,
       const {rows:[player]} = await db.query(`SELECT level,config_version,world_timezone FROM players
         JOIN worlds USING(world_id) WHERE world_id=$1 AND player_id=$2`,[actor.worldId,actor.playerId])
       const now = clock.now()
+      const snapshot = await readSnapshot(db,actor,player,now,'read-only')
       return {worldId:actor.worldId,playerId:actor.playerId,revision:actor.revision,serverNow:now.toISOString(),
-        snapshot:await readSnapshot(db,actor,player,now,'read-only')}
+        lordSummary:snapshot.lordSummary,snapshot}
     })
   }
   return {remember,sync,snapshot}

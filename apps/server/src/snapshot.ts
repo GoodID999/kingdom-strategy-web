@@ -6,10 +6,11 @@ import { treatmentOrders, treatments } from './shelter.ts'
 import { readCommand } from './heroes.ts'
 import { trainingQueue } from './military.ts'
 import { resetSchedule } from './game-time.ts'
-import type { PlayerSnapshot } from '@kingdom/shared'
+import { DEFAULT_WORLD_TIMEZONE, type PlayerSnapshot } from '@kingdom/shared'
 import { resources } from '@kingdom/shared/config'
 import type { PoolClient } from 'pg'
-import { configFor } from './balance.ts'
+import { lordSummary } from './lord.ts'
+import { configFor, lordPack } from './balance.ts'
 import { readBatch } from './database.ts'
 import { baseMarchSlots } from './march-target.ts'
 import type { QueueCapacity } from './modules/shop/contract.ts'
@@ -40,28 +41,32 @@ export async function readSnapshot(db: PoolClient, owner: { worldId: string, pla
   )
   const trainingSpeed = percent(tech,'conscription')
   const orders = stock.reduce((sum, order) => sum + Number(order.balance), 0)
-  const nextReset = resetSchedule(now, player.world_timezone).nextWeeklyReset
-  const { rows: records } = await db.query<City & { purchased: number, expanded: Date | null, until: Date | null, bonus: number }>(
+  const {nextWeeklyReset:nextReset,nextDailyReset} = resetSchedule(now, player.world_timezone)
+  const resetAtMs = Date.parse(nextDailyReset)
+  const salaryResetAtMs = player.world_timezone === DEFAULT_WORLD_TIMEZONE ? resetAtMs : Date.parse(resetSchedule(now).nextDailyReset)
+  const [{rows:records}, {rows:balances}, {rows:jobs}] = await readBatch(
+    db.query<City & { purchased: number, expanded: Date | null, until: Date | null, bonus: number }>(
     `SELECT t.city_id AS id, t.account_slot AS slot, t.city_id = p.main_city_id AS capital,
             t.city_map_status AS status, c.x, c.y, t.population, t.population_capacity AS capacity,
             t.construction_until AS until,t.march_bonus AS bonus,t.expanded_until AS expanded,t.weekly_manpower_purchased AS purchased, t.food_debt AS "foodDebt", t.food_consumption_per_minute AS "consumptionPerMinute"
        FROM cities t JOIN players p USING (world_id,player_id)
        LEFT JOIN map_cells c ON c.world_id = t.world_id AND c.cell_id = t.cell_id
-      WHERE t.world_id = $1 AND t.player_id = $2 ORDER BY capital DESC, slot`, params)
-  const { rows: balances } = await db.query<Balance>(
+      WHERE t.world_id = $1 AND t.player_id = $2 ORDER BY capital DESC, slot`, params),
+    db.query<Balance>(
     `SELECT a.city_id AS city, a.asset_key AS key, a.balance, r.capacity,
             trunc(60::numeric * r.rate_numerator / r.rate_denominator) AS hourly
        FROM asset_balances a LEFT JOIN resource_production r USING (world_id,asset_id)
       WHERE a.world_id = $1 AND a.player_id = $2 AND (a.bucket IN ('currency','renown','resource','manpower','standby')
-        OR (a.bucket='item' AND a.asset_key='fieldRefresh' AND a.expires_at IS NULL))
-      ORDER BY a.city_id,a.asset_key`, params)
-  const { rows: jobs } = await db.query<PlayerSnapshot['jobs'][number]>(
+        OR (a.bucket='item' AND a.asset_key IN ('fieldRefresh','lord-skill-reset') AND a.expires_at IS NULL))
+      ORDER BY a.city_id,a.asset_key`, params),
+    db.query<PlayerSnapshot['jobs'][number]>(
     `SELECT job_id AS id, city_id AS city, kind, started_at AS started, ends_at AS ends,
             cost_snapshot->'cost' AS cost, (cost_snapshot->>'populationCost')::int AS "populationCost",
             cost_snapshot->>'slotId' AS "slotId", cost_snapshot->>'buildingType' AS "buildingType",
             (cost_snapshot->>'targetLevel')::int AS "targetLevel"
        FROM city_jobs WHERE world_id = $1 AND player_id = $2 AND completed_at IS NULL AND cancelled_at IS NULL
-        AND started_at IS NOT NULL ORDER BY queued_at, job_id`, params)
+        AND started_at IS NOT NULL ORDER BY queued_at, job_id`, params),
+  )
   const cities = records.map(({ purchased, expanded, until, bonus, ...city }) => {
     city.sites = sites(city.id)
     const level = city.sites.find(s => s.type === 'plaza')?.current?.level
@@ -105,12 +110,12 @@ export async function readSnapshot(db: PoolClient, owner: { worldId: string, pla
     return { ...city,...capacity }
   })
   if (mode==='settle') await subscribeQuests(db,owner,now)
-  const [quests, marches, unread, command] = await readBatch(
+  const [quests, marches, unread, command, summary] = await readBatch(
     questSnapshot(db, owner, config, now, player.world_timezone), readMarches(db, owner),
-    unreadReportCount(db, owner), readCommand(db, owner, player.world_timezone, now),
+    unreadReportCount(db, owner), readCommand(db, owner, player.world_timezone, now), lordSummary(db,owner,now),
   )
-  return { ...quests, configVersion: config.configVersion, level: player.level,
+  return { ...quests, resetAtMs, salaryResetAtMs, configVersion: config.configVersion, level: summary.level,
     marches, unreadReportCount: unread,
-    nextRenown: config.rules.lordLevels[player.level]?.renown, constructionSlots: config.rules.opening.constructionSlots,
+    lordSummary:summary, nextRenown: lordPack.levels[summary.level]?.renown, constructionSlots: config.rules.opening.constructionSlots,
     cities, balances, jobs, command }
 }
