@@ -50,7 +50,8 @@ afterEach(async ()=>{
 },30000)
 
 export async function boot(paused=false) {
-  const runtime=createRuntime(clock,openConnections(process.env,testDatabase),prefix)
+  const connections=openConnections(process.env,testDatabase)
+  const runtime=createRuntime(clock,connections,prefix)
   servers.add(runtime)
   for (const {queue,worker} of runtime.queues) {
     names.add(queue.name)
@@ -59,7 +60,7 @@ export async function boot(paused=false) {
   }
   if (paused) await Promise.all(runtime.queues.map(q=>q.worker.pause()))
   const url=await runtime.app.listen({host:'127.0.0.1',port:0})
-  return Object.assign(runtime,{url})
+  return Object.assign(runtime,{url,connections})
 }
 
 export async function industry(f:Lord,batches=1) {

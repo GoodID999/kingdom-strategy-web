@@ -311,3 +311,37 @@ it('DR4 replays a push interrupted before checkpoint and commits each subscriber
   expect((await pool.query("SELECT balance::int AS gold FROM asset_balances WHERE world_id=$1 AND asset_key='gold'",
     [f.worldId])).rows).toEqual([{gold:9002}])
 },20000)
+
+it('drains an injected command under a real row lock before closing all five workers and both stores',async()=>{
+  const f=await start()
+  const runtime=await boot()
+  const game=runtime.connections.game
+  const clients=await Promise.all(runtime.queues.flatMap(({queue,worker})=>
+    [queue.client,worker.client,worker.waitUntilReady()]))
+  expect(new Set(clients).size).toBe(15)
+  expect(clients.every(client=>client.status==='ready')).toBe(true)
+  const requestId=uuid()
+  const blocker=await pool.connect()
+  let pending, closing
+  try {
+    await blocker.query('BEGIN')
+    const {rows:[lock]}=await blocker.query('SELECT pg_backend_pid() AS pid FROM players WHERE world_id=$1 AND player_id=$2 FOR UPDATE',
+      [f.worldId,f.playerId])
+    pending=runtime.app.inject({method:'POST',url:'/api/tutorial/dismiss',headers:auth(f),
+      payload:{worldId:f.worldId,playerId:f.playerId,requestId,expectedRevision:1,completed:false}}).then(r=>r.statusCode)
+    await expect.poll(async()=>(await pool.query('SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))',
+      [lock.pid])).rowCount).toBeGreaterThan(0)
+    closing=stop(runtime)
+  } finally {
+    try { await blocker.query('ROLLBACK') } finally { blocker.release() }
+  }
+  await closing
+  expect(await pending).toBe(200)
+  expect(await redis.exists(worldKey(f.worldId,'request',f.playerId,requestId))).toBe(0)
+  expect(runtime.app.server.listening).toBe(false)
+  expect(game.pool).toMatchObject({ended:true,totalCount:0,idleCount:0,waitingCount:0})
+  await expect(game.connectRedis()).rejects.toThrow('Connections closed')
+  expect(game.redis.status).toBe('end')
+  expect(runtime.queues.some(q=>q.worker.isRunning())).toBe(false)
+  expect(clients.map(client=>client.status)).toEqual(Array(15).fill('end'))
+})

@@ -77,12 +77,13 @@ export async function isolatedWorld<T>(built:boolean, work:(world:{
   }
   at('2026-12-27T15:55:00Z')
   const uuid = createUuidV7({now})
-  const database = 'kingdom_d6_'+uuid().replaceAll('-','')
-  assert(/^kingdom_d6_[a-f0-9]{32}$/.test(database))
-  const admin = createPostgres({...options,query_timeout:15000})
-  const pool = createPostgres({...options,database})
+  // A database drop forces a checkpoint across the cluster, including unrelated worlds.
+  // Each case gets its own search path, shared only by that case's successive releases.
+  const schema = 'kingdom_d6_'+uuid().replaceAll('-','')
+  assert(/^kingdom_d6_[a-f0-9]{32}$/.test(schema))
+  const pool = createPostgres({...options,options:options.options+' -c search_path='+schema})
   const worldId = uuid()
-  const cache = resolve('.cache/wo-031')
+  const cache = resolve('.cache')
   mkdirSync(cache,{recursive:true})
   const root = mkdtempSync(join(cache,'d6-'))
   let server:Worker|undefined
@@ -103,7 +104,7 @@ export async function isolatedWorld<T>(built:boolean, work:(world:{
     const {version,gold} = releases[id]
     const change = await pool.query('UPDATE worlds SET config_version=$2,updated_at=$3 WHERE world_id=$1',[worldId,version,now()])
     assert.equal(change.rowCount,1)
-    server = new Worker(resolve('tests/d6-server.ts'),{execArgv:[],workerData:{database,runtime,built,port,ticks}})
+    server = new Worker(resolve('tests/d6-server.ts'),{execArgv:[],workerData:{schema,runtime,built,port,ticks}})
     let ready
     try { [ready] = await once(server,'message') }
     catch (error) { await server.terminate(); server=undefined; throw error }
@@ -114,7 +115,7 @@ export async function isolatedWorld<T>(built:boolean, work:(world:{
     return 'http://127.0.0.1:'+port
   }
   try {
-    await admin.query('CREATE DATABASE '+database+' TEMPLATE template0')
+    await pool.query('CREATE SCHEMA '+schema)
     created = true
     const migrations = await migrate(pool,{now})
     assert.equal(migrations.length,17)
@@ -132,10 +133,9 @@ export async function isolatedWorld<T>(built:boolean, work:(world:{
   } finally {
     try { await stop() } finally {
       try {
-        await pool.end()
-        if (created) await admin.query('DROP DATABASE '+database)
+        if (created) await pool.query('DROP SCHEMA '+schema+' CASCADE')
       } finally {
-        await admin.end()
+        await pool.end()
         assert.equal(resolve(root,'..'),cache)
         rmSync(root,{recursive:true})
       }

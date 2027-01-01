@@ -2,7 +2,7 @@ import { activeConfig } from '../apps/server/src/balance.ts'
 import { once } from 'node:events'
 import { expect, it, vi } from 'vitest'
 import { createRedis } from '../apps/server/src/connections.ts'
-import { inTransaction, lockCities, readWorld } from '../apps/server/src/database.ts'
+import { inTransaction, lockCities, readBatch, readWorld } from '../apps/server/src/database.ts'
 import { ManualGameClock, startJob } from '../apps/server/src/game-time.ts'
 import { migrate } from '../apps/server/src/migrations.ts'
 import { createSettlementService } from '../apps/server/src/settlement.ts'
@@ -32,6 +32,29 @@ it('applies each version once, rejects changed history and stores logical UTC ti
       await pool.query('UPDATE schema_migrations SET checksum = $1 WHERE name = $2', [row.checksum, row.name])
     }
   }
+})
+
+it('drains failed pipeline readers before rollback and returns a clean connection', async () => {
+  const events: string[] = []
+  const released = () => { events.push('release') }
+  pool.on('release',released)
+  try {
+    await expect(inTransaction(pool, async db => {
+      await db.query('CREATE TEMP TABLE pipeline_probe (id integer) ON COMMIT DROP')
+      await readBatch(db.query('SELECT 1/0'), (async () => {
+        try {
+          await db.query('SELECT id FROM pipeline_probe')
+        } finally {
+          await new Promise<void>(resolve => setImmediate(resolve))
+          events.push('drain')
+        }
+      })())
+    })).rejects.toMatchObject({code:'22012'})
+    expect(events).toEqual(['drain','release'])
+  } finally {
+    pool.off('release',released)
+  }
+  expect((await pool.query("SELECT to_regclass('pg_temp.pipeline_probe') AS probe")).rows).toEqual([{probe:null}])
 })
 
 it('enforces UUIDv7, world configuration, UTC boundaries, and an account limit including dormant cities', async () => {

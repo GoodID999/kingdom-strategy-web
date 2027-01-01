@@ -5,7 +5,7 @@ import { heroBonuses } from '@kingdom/shared'
 import type { HeroAction, HeroProfile, HeroState } from '@kingdom/shared'
 import type { PoolClient } from 'pg'
 import { activeConfig, configFor } from './balance.ts'
-import { CityActionError, type PlayerRequest } from './database.ts'
+import { CityActionError, readBatch, type PlayerRequest } from './database.ts'
 import { resetSchedule } from './game-time.ts'
 import type { lockSession } from './identity.ts'
 import { prepareLines } from './settlement.ts'
@@ -147,9 +147,9 @@ export async function changeHeroes(db: PoolClient, owner: Owner, player: Player,
 }
 
 export async function readCommand(db: PoolClient, owner: Owner, timezone: string, now: Date): Promise<HeroState> {
-  const { formations, leaderlessCapacity } = await readFormations(db, owner)
-  const snapshot = await current(db, owner, timezone, now)
-  const growth = await readGrowth(db,owner,now)
+  const [{ formations, leaderlessCapacity }, snapshot, growth, tickets] = await readBatch(
+    readFormations(db, owner), current(db, owner, timezone, now), readGrowth(db,owner,now), invitations(db, owner, now),
+  )
   const { growth: curve, heroes: { maxLevel } } = activeConfig.rules
   // The validated curve starts at level one and stores cumulative XP.
   const nextLevelXp = (level: number) => level >= maxLevel ? null : curve[level]!.xp
@@ -158,7 +158,7 @@ export async function readCommand(db: PoolClient, owner: Owner, timezone: string
     governorXpPerHour: activeConfig.growth.heroProgression.governorXpPerHour,
     ...growth, formations, leaderlessCapacity, maxLevel,
     heroes: growth.heroes.map(hero => ({ ...hero, nextLevelXp: nextLevelXp(hero.level) })),
-    invitations: (await invitations(db, owner, now)).reduce((sum, row) => sum + Number(row.balance), 0) }
+    invitations: tickets.reduce((sum, row) => sum + Number(row.balance), 0) }
   if (snapshot) {
     const { rows } = await db.query<{ candidateId: string, terms: Terms, hired: boolean }>(
       `SELECT candidate_id AS "candidateId",terms,hero_id IS NOT NULL AS hired

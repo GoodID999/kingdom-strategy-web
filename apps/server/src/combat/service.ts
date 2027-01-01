@@ -5,7 +5,7 @@ import type { Pool } from 'pg'
 import type { Redis } from 'ioredis'
 import { CityActionError } from '../database.ts'
 import { lockSession, StaleRevision } from '../identity.ts'
-import { digest, guarded, readReceipt } from '../request-lock.ts'
+import { digest, guarded, localTurns, readReceipt } from '../request-lock.ts'
 import { createUuidV7 } from '../uuid.ts'
 import { lockContext, view } from './battles.ts'
 import { post, type Transaction } from './settlement.ts'
@@ -32,21 +32,10 @@ export function createBattleService(pool: Pool, redis: Redis, clock: GameClock, 
   const uuid = createUuidV7(clock)
   // Back-pressure before pool.connect. Only one arrival per battle and worker occupies a connection.
   // Different workers and clock callbacks still contend on the database locks.
-  const arrivals = new Map<string, Promise<void>>()
+  const arrivals = localTurns()
   async function reinforceBattle(input: Reinforcement) {
     const order = { ...input }
-    const key = order.worldId + '/' + order.battleId
-    const previous = arrivals.get(key)
-    let release!: () => void
-    const ready = new Promise<void>(resolve => { release = resolve })
-    arrivals.set(key, ready)
-    try {
-      await previous
-      return await enter(order)
-    } finally {
-      if (arrivals.get(key) === ready) arrivals.delete(key)
-      release()
-    }
+    return arrivals(order.worldId + '/' + order.battleId, () => enter(order))
   }
 
   async function enter(input: Opening | Reinforcement): Promise<Receipt> {

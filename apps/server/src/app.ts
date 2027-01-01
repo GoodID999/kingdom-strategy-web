@@ -41,8 +41,26 @@ export function createApp(
   const game = connections.game
   const realtime = game && createRealtime(game,clock,config,createLimits(game,clock,config))
   if (game && realtime) {
+    // server.close() drains listening sockets only. Injected requests and
+    // handlers whose peer disconnected can still be using a lease or queue.
+    const running = new Set<Promise<unknown>>()
+    app.addHook('preClose', async () => { await Promise.allSettled(running) })
     realtime.attach(app)
-    app.register(async api => registerGameApi(api, game, clock, policy, realtime, draw, schedule, research), { prefix: '/api' })
+    app.register(async api => {
+      api.addHook('onRoute', route => {
+        const handle = route.handler
+        route.handler = async function (request, reply) {
+          const task = Promise.resolve(handle.call(this, request, reply))
+          running.add(task)
+          try {
+            return await task
+          } finally {
+            running.delete(task)
+          }
+        }
+      })
+      registerGameApi(api, game, clock, policy, realtime, draw, schedule, research)
+    }, { prefix: '/api' })
   }
   app.get<{ Querystring: { since: string } }>('/health/time', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')

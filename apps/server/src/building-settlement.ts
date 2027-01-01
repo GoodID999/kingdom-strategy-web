@@ -5,7 +5,7 @@ import { deliver, trainingQueue, weeklyDeadlines, weeklyGrant } from './military
 import type { PoolClient } from 'pg'
 import { configFor } from './balance.ts'
 import { activeBuilds, type BuildingJob } from './buildings.ts'
-import { lockCities, type PlayerRequest } from './database.ts'
+import { lockCities, readBatch, type PlayerRequest } from './database.ts'
 import type { lockSession } from './identity.ts'
 import { catchUp, refreshFieldProduction } from './production.ts'
 import { digest, saveReceipt } from './request-lock.ts'
@@ -39,10 +39,11 @@ export async function settleCityEvents(db: PoolClient, owner: Owner, player: Pla
   uuid: () => string, mode: 'view' | 'map' | 'catchUp' | { cityId: string, kind?:string }, acquire?: () => Promise<void>,
   force?: Parameters<typeof governorTerms>[4]) {
   const research = await lockQueue(db,owner,now)
-  const builds = await activeBuilds(db, owner, now)
-  const batches = (await trainingQueue(db, owner)).filter(b => Date.parse(b.finishesAt) <= now.getTime())
-  const heals = await treatments(db, owner, now)
-  const resets = await weeklyDeadlines(db, owner, now, player.world_timezone)
+  const [builds, training, heals, resets, terms] = await readBatch(
+    activeBuilds(db, owner, now), trainingQueue(db, owner), treatments(db, owner, now),
+    weeklyDeadlines(db, owner, now, player.world_timezone), governorTerms(db,owner,player.world_timezone,now,force),
+  )
+  const batches = training.filter(b => Date.parse(b.finishesAt) <= now.getTime())
   // Ties use the completed building level for the weekly grant, then deliver troops.
   type Deadline = { cityId: string, at: Date, job?: BuildingJob, batch?: typeof batches[number], heal?: typeof heals[number] }
   const due: Deadline[] = [
@@ -52,7 +53,6 @@ export async function settleCityEvents(db: PoolClient, owner: Owner, player: Pla
     ...heals.map(heal => ({ cityId: heal.cityId, at: new Date(heal.finishesAt), heal })),
   ].sort((a, b) => a.at.getTime() - b.at.getTime())
   const action = typeof mode === 'object'
-  const terms = await governorTerms(db,owner,player.world_timezone,now,force)
   const cityWork = due.length || action || research || mode==='catchUp'
   if (!cityWork && !terms.length) return false
   await acquire?.()

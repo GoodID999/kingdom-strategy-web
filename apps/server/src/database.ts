@@ -31,9 +31,23 @@ export async function readWorld(pool: Pool | PoolClient, clock: GameClock, world
   return { ...world, serverNow: now.toISOString(), ...resetSchedule(now, world.world_timezone) }
 }
 
+// Independent reads use a single pipelined client. Drain even multi-query readers
+// before rollback so no continuation can issue SQL on a returned connection.
+export async function readBatch<T extends unknown[]>(...reads: { [K in keyof T]: Promise<T[K]> }): Promise<T> {
+  try {
+    return await Promise.all(reads)
+  } catch (error) {
+    await Promise.allSettled(reads)
+    throw error
+  }
+}
+
 export async function inTransaction<T>(pool: Pool, work: (client: PoolClient) => Promise<T>) {
   const client = await pool.connect()
   let discard = false
+  // pg destroys a timed-out pipeline. The pool only listens for errors while idle.
+  const disconnected = () => { discard = true }
+  client.on('error', disconnected)
   try {
     await client.query('BEGIN')
     const result = await work(client)
@@ -47,6 +61,7 @@ export async function inTransaction<T>(pool: Pool, work: (client: PoolClient) =>
     }
     throw error
   } finally {
+    client.off('error', disconnected)
     client.release(discard)
   }
 }

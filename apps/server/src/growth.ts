@@ -2,7 +2,7 @@ import { heroBonuses, statTotal } from '@kingdom/shared'
 import type { Equipment, GrowthAction, Hero, HeroState } from '@kingdom/shared'
 import type { PoolClient } from 'pg'
 import { activeConfig } from './balance.ts'
-import { CityActionError, type PlayerRequest } from './database.ts'
+import { CityActionError, readBatch, type PlayerRequest } from './database.ts'
 import { prepareLines } from './settlement.ts'
 
 type Owner = Pick<PlayerRequest,'worldId'|'playerId'>
@@ -116,14 +116,15 @@ async function scrolls(db: PoolClient, owner: Owner, now: Date) {
 }
 
 export async function readGrowth(db: PoolClient, owner: Owner, now: Date) {
-  const equipment = await inventory(db,owner)
-  const heroes = (await heroesFor(db,owner)).map(h => effective(h,equipment.filter(g => g.equippedHeroId === h.heroId)))
-  const stock = await books(db,owner,now)
+  const [equipment, roster, stock, resets] = await readBatch(
+    inventory(db,owner), heroesFor(db,owner), books(db,owner,now), scrolls(db,owner,now),
+  )
+  const heroes = roster.map(h => effective(h,equipment.filter(g => g.equippedHeroId === h.heroId)))
   const items: HeroState['books'] = pack.heroSkillBooks.flatMap(b => {
     const count = stock.reduce((n,s) => s.itemId === b.itemId ? n + s.count : n,0)
     return count ? [{ ...b,count }] : []
   })
-  const statResetScrolls = (await scrolls(db,owner,now)).reduce((n,row) => n+row.count,0)
+  const statResetScrolls = resets.reduce((n,row) => n+row.count,0)
   return { heroes, equipment, slots, books: items, statResetScrolls }
 }
 

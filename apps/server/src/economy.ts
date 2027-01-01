@@ -3,6 +3,7 @@ import { resources, type BuildingType } from '@kingdom/shared/config'
 import type { Formation } from '@kingdom/shared'
 import type { PoolClient } from 'pg'
 import { activeConfig } from './balance.ts'
+import { readBatch } from './database.ts'
 import { emptyFieldBoosts, readFieldBoosts } from './field-boosts.ts'
 
 type Building = { type: BuildingType, level: number }
@@ -43,8 +44,8 @@ function economy(buildings: Building[], troops: Unit[], fieldBoosts = emptyField
   return { hourly, hundredths, fieldBoosts, capacity, populationCap, consumption, consumptionHourly }
 }
 
-export async function readEconomies(db: PoolClient, owner: Owner, cityId?: string) {
-  const { rows } = await db.query<{ city_id: string, buildings: Building[], troops: Unit[], debt: string }>(
+function cityInputs(db: PoolClient, owner: Owner, cityId?: string) {
+  return db.query<{ city_id: string, buildings: Building[], troops: Unit[], debt: string }>(
     `SELECT c.city_id, c.food_debt AS debt,
             (SELECT json_agg(json_build_object('type',building_type,'level',completed_level))
                FROM city_buildings b WHERE b.world_id=c.world_id AND b.city_id=c.city_id) AS buildings,
@@ -62,8 +63,12 @@ export async function readEconomies(db: PoolClient, owner: Owner, cityId?: strin
                     (t.status='battling' AND p.formation_id IS NOT NULL))))) AS troops
        FROM cities c WHERE c.world_id=$1 AND c.player_id=$2 AND ($3::uuid IS NULL OR c.city_id=$3)`,
     [owner.worldId, owner.playerId, cityId ?? null])
-  const tech = await levels(db,owner)
-  const boosts = await readFieldBoosts(db, owner, cityId)
+}
+
+export async function readEconomies(db: PoolClient, owner: Owner, cityId?: string) {
+  const [{ rows }, tech, boosts] = await readBatch(
+    cityInputs(db,owner,cityId), levels(db,owner), readFieldBoosts(db, owner, cityId),
+  )
   return new Map(rows.filter(row => row.buildings || cityId).map(row => [row.city_id, {
     ...economy(row.buildings ?? [], row.troops ?? [], boosts.get(row.city_id), tech), debt: BigInt(row.debt),
   }]))

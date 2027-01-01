@@ -61,6 +61,28 @@ it('accepts an automatic field expiry between dispatch and the next delta, but r
   expect((await f.send(path,sent.revision,intent,uuid())).status).toBe(409)
 })
 
+it('admits one transaction per local march key and rechecks every replay across two services', async () => {
+  const { f, cityId, formationId, intent } = await longTrip()
+  const order = await command(f,formationId,cityId)
+  const services = [createMarchService(pool,redis,clock), createMarchService(pool,redis,clock)]
+  const dispatch = { kind: 'dispatch' as const, ...intent, missionType: 'attack' as const }
+  let active = 0, peak = 0, acquired = 0
+  function take() { acquired++; peak = Math.max(peak, ++active) }
+  function release() { active-- }
+  pool.on('acquire', take).on('release', release)
+  try {
+    const results = await Promise.allSettled(Array.from({length:16}, (_, i) =>
+      services[i%2]!.submit(i===0 ? {...order,sessionId:uuid()} : order, dispatch)))
+    expect(results[0]).toMatchObject({status:'rejected',reason:new Error('Invalid session')})
+    expect(results[1]).toMatchObject({status:'fulfilled',value:{eventId:expect.any(String)}})
+    for (const replay of results.slice(2)) expect(replay).toEqual(results[1])
+    expect({acquired,peak,active}).toEqual({acquired:16,peak:2,active:0})
+  } finally {
+    pool.off('acquire',take).off('release',release)
+  }
+  expect((await pool.query('SELECT 1 FROM marches WHERE world_id=$1',[f.worldId])).rowCount).toBe(1)
+})
+
 it.each(['refilled','exact expiry','offline'])('turns an old order back without attacking a replacement, %s',async mode => {
   const { f,worldId,cityId,formationId,targetId,expiry,send,read,race,counts,intent } = await longTrip()
   const duration = 333_334 // ceil(20 cells * 60,000 / 3.6), the archer is slowest.

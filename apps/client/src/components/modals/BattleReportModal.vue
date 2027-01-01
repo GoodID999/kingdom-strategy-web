@@ -263,7 +263,7 @@ onBeforeUnmount(() => { stop(); controller.abort() })
                 <small v-if="team.hero" class="xp">{{ team.heroXp ? '+' + team.heroXp : '—' }} XP</small>
                 <div class="lines">
                   <div v-for="u in team.troops" :key="u.unitId" :aria-label="unitName(u.unitId)+' · '+t.wounded+' '+u.wounded+' · '+t.dead+' '+u.dead">
-                    <CombatUnitPortrait :unit="u.unitId" :npc="team.participantType === 'npc'" />
+                    <CombatUnitPortrait :unit="u.unitId" />
                     <b>{{ formatFullNumber(u.initialCount) }}</b><strong>{{ u.dead + u.wounded ? '-' + formatFullNumber(u.dead + u.wounded) : 0 }}</strong>
                   </div>
                 </div>

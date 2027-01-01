@@ -931,30 +931,33 @@ it.each(['world', 'npc-city'] as const)('releases Pixi on %s and rebuilds once v
 })
 
 const activeConfig = loadConfig('release', pathToFileURL('packages/shared/src/config/generated/'))
+const portraitUnits = Object.keys(unitIcons) as (keyof typeof unitIcons)[]
 
-it('renders all P4 player units as WebP and preserves seven distinct NPC outlines for the same IDs', () => {
+function expectUnitPortraits(root: HostNode, ids: readonly (keyof typeof unitIcons)[]) {
   const names = { ...militaryCopy.names, ...fieldCopy.unit }
-  const ids = Object.keys(unitIcons) as (keyof typeof unitIcons)[]
-  expect(ids.sort()).toEqual(activeConfig.combat!.units.map(u => u.id).sort())
-  expect(activeConfig.rules.units.every(u => ids.includes(u.id))).toBe(true)
+  const portraits = byClass(root, 'portrait')
+  expect(portraits).toHaveLength(ids.length)
+  ids.forEach((unit, index) => {
+    expect(portraits[index]!.tag).toBe('img')
+    expect(portraits[index]!.props).toMatchObject({ 'data-unit': unit, src: assetUrl(unitIcons[unit]),
+      alt: names[unit], decoding: 'async', draggable: 'false' })
+  })
+}
+
+it('renders all 11 P4 portraits as WebP and uses a labeled placeholder for unknown units', () => {
+  expect([...portraitUnits].sort()).toEqual(activeConfig.combat!.units.map(u => u.id).sort())
+  expect(activeConfig.rules.units.every(u => portraitUnits.includes(u.id))).toBe(true)
   const root = node('root')
   const app = renderer.createApp({ render: () => h('div', [
-    ...ids.map(unit => h(CombatUnitPortrait, { unit, npc: false })),
-    ...Object.keys(fieldCopy.unit).map(unit => h(CombatUnitPortrait, { unit, npc: true })),
+    ...portraitUnits.map(unit => h(CombatUnitPortrait, { unit })),
+    h(CombatUnitPortrait, { unit: 'future_unit' }),
+    h(CombatUnitPortrait, { unit: 'constructor' }),
   ]) })
   app.mount(root)
   try {
-    const icons = byClass(root, 'portrait')
-    expect(icons).toHaveLength(18)
-    ids.forEach((unit, i) => {
-      expect(icons[i]!.tag).toBe('img')
-      expect(icons[i]!.props).toMatchObject({ 'data-unit': unit, src: assetUrl(unitIcons[unit]),
-        alt: names[unit], decoding: 'async', draggable: 'false' })
-    })
-    const guards = icons.slice(ids.length)
-    expect(guards.map(g => g.tag)).toEqual(Array(7).fill('svg'))
-    expect(guards.map(g => g.props['aria-label'])).toEqual(Object.values(fieldCopy.unit))
-    expect(new Set(guards.map(g => g.children[0]!.props.d)).size).toBe(7)
+    expectUnitPortraits(root, portraitUnits)
+    expect(byClass(root, 'portrait-fallback').map(n => [n.tag, n.props.role, n.props['aria-label']]))
+      .toEqual([['span', 'img', 'future_unit'], ['span', 'img', 'constructor']])
   } finally { app.unmount() }
 })
 
@@ -1267,7 +1270,8 @@ it('shows four facility tabs, active and waiting bars, a warning above recruit a
     const tabs = elements(teleportBody).filter(n => n.props.role === 'tab')
     expect(tabs).toHaveLength(4)
     const queue = byClass(teleportBody, 'queue')[0]!
-    expect(byClass(queue, 'portrait')).toHaveLength(2)
+    expectUnitPortraits(queue, ['infantry','infantry'])
+    expectUnitPortraits(byClass(teleportBody, 'unit')[0]!, ['infantry'])
     expect(content(queue)).toContain('00:01:00')
     expect(content(queue)).toContain('00:02:00')
     expect(elements(queue).filter(n => n.props.role === 'progressbar').map(n => n.props['aria-valuenow'])).toEqual([50,0])
@@ -1618,6 +1622,7 @@ it('shows mixed treatment totals, checks stock and reuses the uncertain action a
   try {
     const body = teleportBody
     await nextTick()
+    expectUnitPortraits(byClass(body, 'wounded')[0]!, activeConfig.rules.units.map(u=>u.id))
     expect(byClass(body,'building-preview')[0]!.props.viewBox).toBe('0 0 164 136')
     expect(content(body)).toContain(shelterCopy.none)
     const heal = byClass(body,'heal')[0]!
@@ -1646,6 +1651,7 @@ it('shows mixed treatment totals, checks stock and reuses the uncertain action a
       startsAt: new Date(0).toISOString(),finishesAt:new Date(120000).toISOString() })
     await nextTick()
     expect(content(body)).toContain(shelterCopy.errors.TREATMENT_FULL)
+    expectUnitPortraits(byClass(body,'slots')[0]!, ['infantry','archer'])
     expect(content(byClass(body,'slots')[0]!)).toContain('00:02:00')
     press(byClass(body,'upgrade')[0]!)
     await nextTick()
@@ -1768,16 +1774,26 @@ async function fieldCase(field: FieldDetail, run:(ctx: {
   } finally { app.unmount(); host.dispose() }
 }
 
+it('renders all 11 public guard portraits through the production manifest',async()=>{
+  const field = exampleField()
+  field.guards = portraitUnits.map(unitId => ({ unitId, count: 1 }))
+  await fieldCase(field,async({dialog})=>{
+    expect(byClass(dialog,'guard-card')).toHaveLength(11)
+    expectUnitPortraits(byClass(dialog,'guards')[0]!, portraitUnits)
+  })
+})
+
 it('shows public guards and dispatches one eligible main team through submitting and same-operation retry',async()=>{
   await fieldCase(exampleField(),async({dialog,click,prepare,operation,confirm,success})=>{
     expect(content(dialog)).toContain('長矛兵')
-    expect(byClass(dialog,'guard').map(g=>[g.tag,g.props['data-unit']])).toEqual([['svg','infantry_spearman']])
+    expectUnitPortraits(byClass(dialog,'guards')[0]!, ['infantry','infantry_spearman'])
     expect(content(dialog)).toContain('防禦型')
     expect(content(dialog)).toContain('300')
     expect(content(dialog)).not.toContain('偵查')
     await click('攻打')
     const radio = elements(dialog).filter(e=>e.props.role==='radio')
     expect(radio).toHaveLength(1)
+    expectUnitPortraits(radio[0]!, ['infantry'])
     expect(radio[0]!.props['data-state']).toBe('selected')
     expect(confirm().props['data-state']).toBe('default')
     let reject!: (reason: Error)=>void
@@ -1883,12 +1899,12 @@ it.each([true,false])('renders one report layout, replays the event stream and l
     units:activeConfig.rules.units.map(u=>({...u,wounded:u.id==='infantry'?1:0}))}
   const team: BattleReportPayload['attackers'][number] = {
     teamId:'a',lordId:'owner',cityId:city.id,hero:null,participantType:'player',shortage:false,enteredSegment:1,
-    exitedSegment:1,side:'attacker',reinforcement:false,troops:[{unitId:'infantry',initialCount:2,survivors:1,wounded:1,dead:0}],
+    exitedSegment:1,side:'attacker',reinforcement:false,
+    troops:portraitUnits.map(unitId=>({unitId,initialCount:2,survivors:1,wounded:1,dead:0})),
   }
   const data:BattleReportPayload={
     battleId:'battle',targetId:'target',configVersion:'p4',battleSeed:1,winner:'attacker',segments:1,elapsedSeconds:15,
-    attackers:[team],defenders:[{...team,teamId:'d',side:'defender',participantType:npc?'npc':'player',
-      troops:[{...team.troops[0]!,unitId:'infantry_spearman'}]}],
+    attackers:[team],defenders:[{...team,teamId:'d',side:'defender',participantType:npc?'npc':'player'}],
     fortificationSummary:npc?null:{assetId:'fortification-icons',wallBefore:80,wallAfter:60},
     loot:{gold:300,resources:{food:0,iron:0,stone:0,wood:0}},occupation:{status:'inactive',boosts:[]},
     replayEvents:[{type:'woundReturn',segment:1,teamId:'a',unitId:'infantry',cityId:city.id,count:1},
@@ -1909,13 +1925,13 @@ it.each([true,false])('renders one report layout, replays the event stream and l
   try {
     expect(byClass(root,'unread')).toHaveLength(1)
     await vi.waitFor(()=>expect(byClass(teleportBody,'report-team')).toHaveLength(2))
-    expect(byClass(teleportBody,'lines').map(row=>byClass(row,'portrait')[0]!.tag)).toEqual(['img',npc?'svg':'img'])
+    for (const row of byClass(teleportBody,'lines')) expectUnitPortraits(row, portraitUnits)
     expect(byClass(root,'unread')).toHaveLength(0)
     expect(byClass(teleportBody,'slots').map(s=>byClass(s,'ks-item-slot').length)).toEqual([8,8])
     expect(byClass(teleportBody,'fort')).toHaveLength(npc?0:1)
     const comparison = byClass(teleportBody,'comparison')[0]!
     expect(comparison.children.filter(n=>n.tag==='div')).toHaveLength(3)
-    expect(byClass(comparison,'scale').map(content)).toEqual(['2','2'])
+    expect(byClass(comparison,'scale').map(content)).toEqual(['22','22'])
     expect(content(comparison).match(/50%/g)).toHaveLength(2)
     expect(content(byClass(teleportBody,'loot')[0]!)).toContain('300')
     expect(byClass(teleportBody,'fortifications')[0]!.children.filter(n=>n.tag==='div')).toHaveLength(4)

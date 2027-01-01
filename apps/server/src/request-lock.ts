@@ -12,6 +12,25 @@ export function digest(value: unknown) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex')
 }
 
+// Wait before checking out a client. Only completion is shared: every caller
+// still checks its own session, locked revision, intent and receipt in PostgreSQL.
+export function localTurns() {
+  const tails = new Map<string, Promise<void>>()
+  return async function run<T>(key: string, work: () => Promise<T>) {
+    const previous = tails.get(key)
+    let release!: () => void
+    const ready = new Promise<void>(resolve => { release = resolve })
+    tails.set(key, ready)
+    try {
+      await previous
+      return await work()
+    } finally {
+      if (tails.get(key) === ready) tails.delete(key)
+      release()
+    }
+  }
+}
+
 // World work may settle multiple lords in one transaction. The player row serializes
 // SQL through COMMIT. Release leases before unlocking that row so a waiter never
 // observes a previous transaction's lease after acquiring the row.

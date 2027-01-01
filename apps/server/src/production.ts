@@ -77,6 +77,8 @@ export async function catchUp(db: PoolClient, viewer: Owner, now: Date,
   if (rows.some(row => row.world_due)) throw new CityActionError('WORLD_SETTLEMENT_DUE')
   const lines = []
   const production = []
+  const rates = []
+  const foodCosts = []
   for (const row of rows) {
     const balance = BigInt(row.balance)
     const city = citiesById.get(row.city_id)
@@ -118,15 +120,9 @@ export async function catchUp(db: PoolClient, viewer: Owner, now: Date,
     }
     const assetId = row.asset_id
     const carry = stock.carry.toString()
-    await db.query(
-      `UPDATE resource_production SET carry = $2, settled_through = $3, updated_at = $4,
-              revision = revision + 1, capacity = $5, rate_numerator = $6, rate_denominator = $7
-        WHERE world_id=$8 AND asset_id = $1`, [assetId, carry, stock.settledThrough, now, stock.capacity,
-        stock.rateNumerator, stock.rateDenominator, worldId])
-    if (food) {
-      await db.query('UPDATE cities SET food_debt=$2, food_consumption_per_minute=$3 WHERE world_id=$4 AND city_id=$1',
-        [row.city_id, stock.debt, food.consumption, worldId])
-    }
+    rates.push({ id: assetId, carry, through: stock.settledThrough, capacity: String(stock.capacity),
+      numerator: String(stock.rateNumerator), denominator: String(stock.rateDenominator) })
+    if (food) foodCosts.push({ id: row.city_id, debt: String(stock.debt), consumption: food.consumption })
     production.push({ assetId, carry, settledThrough: stock.settledThrough.toISOString(),
       ...(food && { debt: String(stock.debt), consumedPerMinute: String(food.consumption) }) })
     if (stock.balance !== balance) {
@@ -134,5 +130,17 @@ export async function catchUp(db: PoolClient, viewer: Owner, now: Date,
         delta: (stock.balance - balance).toString(), balanceAfter: stock.balance.toString() })
     }
   }
+  // All cities and production rows are already locked in ascending order. Apply
+  // one batch per table per boundary, retaining exact bigint values and revisions.
+  if (rates.length) await db.query(`
+    UPDATE resource_production r SET carry=v.carry, settled_through=v.through, updated_at=$3,
+      revision=r.revision+1, capacity=v.capacity, rate_numerator=v.numerator, rate_denominator=v.denominator
+    FROM json_to_recordset($2) AS v(id uuid, carry bigint, through timestamptz,
+      capacity bigint, numerator bigint, denominator bigint)
+    WHERE r.world_id=$1 AND r.asset_id=v.id`, [worldId, JSON.stringify(rates), now])
+  if (foodCosts.length) await db.query(`
+    UPDATE cities c SET food_debt=v.debt, food_consumption_per_minute=v.consumption
+    FROM json_to_recordset($3) AS v(id uuid, debt numeric, consumption numeric)
+    WHERE c.world_id=$1 AND c.player_id=$2 AND c.city_id=v.id`, [worldId, playerId, JSON.stringify(foodCosts)])
   return { cityIds, lines, production }
 }

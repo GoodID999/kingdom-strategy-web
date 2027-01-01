@@ -19,19 +19,18 @@ async function inspect({page,record,capture}: Session, file:string, title:string
     await document.fonts.ready
     const boxes = nodes.map(n => n.getBoundingClientRect())
     return nodes.map((n,i) => {
+      if (!(n instanceof HTMLImageElement)) throw new Error('Expected a WebP portrait')
       const b = boxes[i]!, p = n.parentElement!.getBoundingClientRect()
-      const image = n instanceof HTMLImageElement
-      const size = n.closest('.lines') || !image ? 40.8 : n.closest('.composition') ? 24 :
+      const size = n.closest('.lines, .guard-card') ? 40.8 : n.closest('.composition') ? 24 :
         n.closest('.team-picker') ? 30 : n.closest('.shelter .slots') ? 26 :
         n.closest('.batch.active') ? 54 : n.closest('.unit') ? 76 : 44
       const visible = [2,b.width-2].every(x => [2,b.height-2].every(y =>
         n.contains(document.elementFromPoint(b.left+x,b.top+y))))
-      return {unit:n.getAttribute('data-unit')!,width:b.width,height:b.height,size,
+      return {unit:n.dataset.unit!,side:n.closest<HTMLElement>('[data-side]')?.dataset.side,width:b.width,height:b.height,size,
         overflow:b.left<p.left || b.right>p.right || b.top<p.top || b.bottom>p.bottom,clipped:!visible,
         overlap:boxes.slice(0,i).some(r => r.right>b.left && r.left<b.right && r.top<b.bottom && r.bottom>b.top),
-        ...(image ? {src:n.currentSrc,decoded:n.complete && n.naturalWidth===256 && n.naturalHeight===256 &&
-          n.alt.length>0 && getComputedStyle(n).objectFit==='contain' && !n.draggable && n.decoding==='async'} :
-          {line:n.querySelector('path')?.getAttribute('d')})}
+        src:n.currentSrc,decoded:n.complete && n.naturalWidth===256 && n.naturalHeight===256 &&
+          n.alt.length>0 && getComputedStyle(n).objectFit==='contain' && !n.draggable && n.decoding==='async'}
     })
   })
   record('portraits',{file,metrics})
@@ -40,13 +39,43 @@ async function inspect({page,record,capture}: Session, file:string, title:string
   for (const m of metrics) {
     assert(!m.overlap && !m.overflow && !m.clipped && Math.abs(m.width-m.size)<0.02 &&
       Math.abs(m.height-m.size)<0.02,JSON.stringify(m))
-    if ('src' in m) {
-      const icon = icons.find(a=>a.id==='ui.icon.unit.'+m.unit.replaceAll('_','-'))!
-      assert(m.decoded)
-      assert.equal(m.src,new URL(page.url()).origin+icon.path+'?hash='+icon.sha256.slice(0,12))
-    } else assert(m.line && guards.includes(m.unit))
+    const icon = icons.find(a=>a.id==='ui.icon.unit.'+m.unit.replaceAll('_','-'))!
+    assert(m.decoded)
+    assert.equal(m.src,new URL(page.url()).origin+icon.path+'?hash='+icon.sha256.slice(0,12))
   }
   return metrics
+}
+
+async function checkGuardGrid({page,record}:Session, expected:string[]) {
+  const grid = page.getByRole('dialog').locator('.guards')
+  const layout = await grid.evaluate(el=>{
+    const box = el.getBoundingClientRect()
+    const {gridTemplateColumns,columnGap} = getComputedStyle(el)
+    const cards = Array.from(el.querySelectorAll('.guard-card'),card=>{
+      const rect = card.getBoundingClientRect()
+      const text = card.querySelector('.guard-name')!.getBoundingClientRect()
+      const count = card.querySelector('b')!.getBoundingClientRect()
+      const icon = card.querySelector('img')!.getBoundingClientRect()
+      return {
+        unit:card.querySelector('img')!.dataset.unit,
+        x:rect.x-box.x, y:rect.y-box.y, width:rect.width, height:rect.height,
+        contentFits:card.scrollWidth<=card.clientWidth && icon.right<=text.left &&
+          text.right<=count.left && count.right<=rect.right,
+      }
+    })
+    return {columns:gridTemplateColumns.split(' ').map(parseFloat),gap:parseFloat(columnGap),width:box.width,cards}
+  })
+  record('guard-grid',layout)
+  const width = (layout.width-2*layout.gap)/3
+  const closeTo = (a:number,b:number)=>Math.abs(a-b)<0.05
+  assert.equal(layout.columns.length,3)
+  assert(layout.columns.every(n=>closeTo(n,width)))
+  assert.deepEqual(layout.cards.map(card=>card.unit),expected)
+  for (const [i,card] of layout.cards.entries()) {
+    assert(card.contentFits && closeTo(card.width,width) && closeTo(card.x,(i%3)*(width+layout.gap)))
+    assert.equal(card.y,layout.cards[i-i%3]!.y)
+    if (i>=3) assert(card.y>=layout.cards[i-3]!.y+layout.cards[i-3]!.height)
+  }
 }
 
 export async function verifyUnits(s: Session, exitScene:()=>Promise<void>) {
@@ -141,17 +170,18 @@ export async function verifyUnits(s: Session, exitScene:()=>Promise<void>) {
   await inspect(s,'B12-gold','金幣野地 · 實際守軍')
   await close()
   await claim(12)
-  // P4 never spawns a full set. Only override reads in explicitly labelled screenshots.
-  const sevenGuards = async ()=>{
+  // P4 field templates do not place all seven advanced units in one field.
+  const showGuards = async (ids:string[])=>{
     await page.route(/\/api\/world\/fields\/[\w-]+$/,async route=>{
       const response = await route.fetch()
-      await route.fulfill({response,json:{...await response.json(),guards:guards.map(unitId=>({unitId,count:1}))}})
+      await route.fulfill({response,json:{...await response.json(),guards:ids.map(unitId=>({unitId,count:1}))}})
     },{times:1})
   }
-  await sevenGuards()
+  await showGuards(guards)
   await quick(13).click()
   await modal.locator('.field-head').waitFor()
-  const gold = await inspect(s,'B12-seven','金幣野地 · 七種線稿（展示資料）')
+  await checkGuardGrid(s,guards)
+  await inspect(s,'B12-seven','金幣野地 · 七種正式彩色圖示（展示資料）')
   await close()
   await quick(13).click()
   await modal.locator('[data-mission=attack]').click()
@@ -170,10 +200,10 @@ export async function verifyUnits(s: Session, exitScene:()=>Promise<void>) {
     await page.locator('.main-nav').getByText(hudCopy.destinations.reports,{exact:true}).click()
     await modal.locator('[data-side=defender] summary').click()
     await modal.locator('.report-body').evaluate(el=>{el.scrollTop=el.scrollHeight})
-    const rows = await inspect(s,fixture?'B13-seven':'B13-report',fixture?'戰報 · 七種線稿同框（展示資料）':'戰報 · 實戰結算')
-    assert(await modal.locator('[data-side=attacker] img.portrait').count()>0)
+    const rows = await inspect(s,fixture?'B13-seven':'B13-report',fixture?'戰報 · 敵我正式彩色圖示（展示資料）':'戰報 · 實戰結算')
+    assert(rows.some(row=>row.side==='attacker') && rows.some(row=>row.side==='defender'))
+    if (fixture) assert.deepEqual(rows.filter(row=>row.side==='defender').map(row=>row.unit),guards)
     await close()
-    return rows
   }
   await report(false)
   await claim(13)
@@ -186,9 +216,17 @@ export async function verifyUnits(s: Session, exitScene:()=>Promise<void>) {
   await close()
 
   const reportPath = /\/api\/reports\/[\w-]+$/
-  await sevenGuards()
+  for (const count of [1,2,4,5]) {
+    const ids = guards.slice(0,count)
+    await showGuards(ids)
+    await openResource()
+    await checkGuardGrid(s,ids)
+    await close()
+  }
+  await showGuards(guards)
   await openResource()
-  const field = await inspect(s,'B14-seven','野地詳情 · 七種線稿（展示資料）')
+  await checkGuardGrid(s,guards)
+  await inspect(s,'B14-seven','野地詳情 · 三欄等寬，投石車靠左（展示資料）')
   await close()
   await page.route(reportPath,async route=>{
     const response = await route.fetch(), json = await response.json()
@@ -196,11 +234,7 @@ export async function verifyUnits(s: Session, exitScene:()=>Promise<void>) {
     json.defenders[0].troops = guards.map(unitId=>({unitId,initialCount:1,dead:1,wounded:0,survivors:0}))
     await route.fulfill({response,json})
   },{times:1})
-  const battle = await report(true)
-  const lines = (rows:typeof field)=>rows.flatMap(m=>'line' in m ? [[m.unit,m.line]] : [])
-  assert.deepEqual(lines(field).map(([id])=>id),guards)
-  assert.deepEqual(lines(gold),lines(field))
-  assert.deepEqual(lines(battle),lines(field))
+  await report(true)
   await page.locator('.scenes button').first().click()
   await page.locator('.city canvas[data-state=ready]').waitFor()
   await page.mouse.click(282,230)
@@ -274,7 +308,7 @@ export function reviewUnits() {
   })
   const rows = log.filter(r=>r.step==='webgl').map(r=>'<tr>'+[r.label,r.textures,r.buffers,r.other,r.mipmaps]
     .map(v=>'<td>'+v+'</td>').join('')+'</tr>')
-  const html = `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>WO-040 晨星兵種審查</title>
+  const html = `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>WO-040-P1 晨星兵種審查</title>
 <style>
 body{margin:4vw auto;width:min(92vw,1500px);font:16px/1.6 system-ui;background:#111517;color:#e9e3d9}
 h1,h2,figcaption,a{color:#ebcd92}h2{margin-top:2em;border-bottom:1px solid #776446}
@@ -285,9 +319,9 @@ article{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,550px
 table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:5px;border-bottom:1px solid #343a3e}
 small{color:#a3d7b6}code{font-size:13px}
 </style>
-<h1>晨星兵種圖示 · WO-040</h1>
+<h1>晨星兵種圖示 · WO-040-P1</h1>
 <p>Chrome 1440 × 810 · I2a ＋ I2b · 11 張獨立 WebP · RGBA8 估算 2.75 MiB</p>
-<p><a href="chrome/case.json">實機量測</a> <a href="copy.json">逐檔雜湊</a> 點選畫面可檢視原尺寸。七種守軍同框僅替換瀏覽器讀取的展示資料。</p>
+<p><a href="chrome/case.json">實機量測</a> <a href="copy.json">逐檔雜湊</a> 點選畫面可檢視原尺寸。七種進階守軍同框使用瀏覽器展示資料。</p>
 <p>棋盤格表示透明區。十張半身像的身體或武器延伸至原圖邊界，投石車四邊留白。所有圖示均保留交付原圖。</p>
 <h2>正式圖示與透明邊界</h2><section>${icons.map(icon=>`<figure><img src="../../apps/client/public${icon.path}" alt="${icon.id}"><code>${icon.id}</code><br><small>${icon.bytes.toLocaleString('en-US')} B · <output>解碼中</output></small></figure>`).join('')}</section>
 <h2>介面與戰報</h2><article>${shots.slice(6).join('')}</article>

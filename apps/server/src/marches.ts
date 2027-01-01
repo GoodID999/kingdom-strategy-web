@@ -12,7 +12,7 @@ import { areaDistance, refreshField } from './fields.ts'
 import { changeBeneficiary, checkCity, releaseField, turnaround, type March } from './garrisons.ts'
 import { lockSession, StaleRevision } from './identity.ts'
 import { fieldAt, marchAvailability, missionAllowed } from './march-target.ts'
-import { digest, guarded, readReceipt } from './request-lock.ts'
+import { digest, guarded, localTurns, readReceipt } from './request-lock.ts'
 import { prepareLines } from './settlement.ts'
 import { readSnapshot } from './snapshot.ts'
 import { createUuidV7 } from './uuid.ts'
@@ -144,9 +144,14 @@ const pending = `
 
 export function createMarchService(pool: Pool, redis: Redis, clock: GameClock, connectRedis?: () => Promise<void>) {
   const uuid = createUuidV7(clock)
-  async function submit(request: PlayerRequest, intent: Intent) {
-    const { worldId,playerId,requestId,expectedRevision } = request
-    const key = worldKey(worldId, 'request', playerId,requestId)
+  const replays = localTurns()
+  function submit(input: PlayerRequest, command: Intent) {
+    const request = { ...input }, intent = { ...command }
+    const key = worldKey(request.worldId, 'request', request.playerId, request.requestId)
+    return replays(key, () => runOrder(key, request, intent))
+  }
+  async function runOrder(key: string, request: PlayerRequest, intent: Intent) {
+    const { worldId,playerId,expectedRevision } = request
     const hash = digest([expectedRevision,intent])
     const outcome = await guarded(pool,redis,key,uuid(),connectRedis,async (db,acquire) => {
       const { tx,battles } = await lockContext(db,worldId,uuid,undefined,playerId,'targetId' in intent ? intent.targetId : undefined)

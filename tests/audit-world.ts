@@ -26,10 +26,9 @@ export async function monitorWrites(pool: Pool) {
     BEGIN INSERT INTO audit_writes VALUES (TG_TABLE_NAME,TG_OP); RETURN NULL; END $$`)
   const { rows } = await pool.query<{ name: string }>(`SELECT quote_ident(tablename) AS name FROM pg_tables
     WHERE schemaname=current_schema() AND tablename NOT IN ('audit_writes','schema_migrations')`)
-  for (const {name:table} of rows) {
-    await pool.query('CREATE TRIGGER count_write AFTER INSERT OR UPDATE OR DELETE ON '+table+
-      ' FOR EACH STATEMENT EXECUTE FUNCTION count_write()')
-  }
+  await pool.query(rows.map(({name:table}) =>
+    'CREATE TRIGGER count_write AFTER INSERT OR UPDATE OR DELETE ON '+table+
+    ' FOR EACH STATEMENT EXECUTE FUNCTION count_write()').join(';\n'))
   return async () => (await pool.query('SELECT relation,op,count(*)::int AS total FROM audit_writes GROUP BY 1,2')).rows
 }
 

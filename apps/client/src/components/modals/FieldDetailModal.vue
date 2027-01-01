@@ -146,9 +146,10 @@ function submit() {
             <div v-if="field.intelVisible" class="box">
               <div class="row">{{ questCopy.guards }} <strong>{{ t.style[field.guardStyle] }}</strong></div>
               <div class="guards">
-                <span v-for="guard in field.guards" :key="guard.unitId">
-                  <CombatUnitPortrait :unit="guard.unitId" npc /> {{ unitName(guard.unitId) }} <b>× {{ guard.count }}</b>
-                </span>
+                <div v-for="guard in field.guards" :key="guard.unitId" class="guard-card">
+                  <CombatUnitPortrait :unit="guard.unitId" />
+                  <span class="guard-name">{{ unitName(guard.unitId) }}</span><b>× {{ guard.count }}</b>
+                </div>
               </div>
             </div>
             <p v-else class="row">{{ t.hidden }}</p>
@@ -231,7 +232,7 @@ function submit() {
 .row, .box, .warning {
   padding: 11px 14px; border: var(--ks-hud-separator); border-radius: var(--ks-radius-sm); background: var(--ks-bg-recessed);
 }
-.row, .guards, span, strong { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.row, span, strong { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
 .box > .row { background: none; border: 0; padding: 0 }
 .row strong { margin-left: auto; color: var(--ks-gold-bright) }
 .field-head { background: linear-gradient(110deg,var(--ks-gold-glow),var(--ks-bg-recessed) 65%) }
@@ -239,8 +240,16 @@ function submit() {
 small { border: var(--ks-hud-frame); color: var(--ks-gold-bright); padding: 2px 8px }
 .hud-icon { font-size: 24px }
 .field-head .hud-icon { font-size: 38px }
-.guards span, .boosts span { flex: 1; min-width: 180px; background: var(--ks-bg-card); padding: 7px; color: var(--ks-text-primary) }
-.guards b, .boosts b { margin-left: auto }
+.guards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px }
+.guard-card {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  background: var(--ks-bg-card); padding: 7px; color: var(--ks-text-primary);
+}
+.guard-card .portrait { width: 40.8px; height: 40.8px }
+.guard-name { display: block; overflow-wrap: anywhere }
+.guard-card b { white-space: nowrap }
+.boosts span { flex: 1; min-width: 180px; background: var(--ks-bg-card); padding: 7px; color: var(--ks-text-primary) }
+.boosts b { margin-left: auto }
 .boosts { background: var(--ks-success-bg) }
 .boosts b { color: var(--ks-success-text); font-size: var(--ks-font-md) }
 .loot, .warning, .inactive { background: var(--ks-full-bg); color: var(--ks-gold-bright) }

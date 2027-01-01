@@ -5,5 +5,5 @@ export const equipment = Object.keys(commandCopy.partNames) as Equipment['slotTy
 
 const names: Record<string, string> = { ...militaryCopy.names, ...fieldCopy.unit }
 export function unitName(id: string) {
-  return names[id] ?? id
+  return Object.hasOwn(names, id) ? names[id]! : id
 }

@@ -1,7 +1,7 @@
 import { activeConfig } from '../apps/server/src/balance.ts'
 import { existsSync } from 'node:fs'
 import { afterAll, beforeAll, expect } from 'vitest'
-import { createPostgres, createRedis, postgresOptions } from '../apps/server/src/connections.ts'
+import { closeRedis, createPostgres, createRedis, postgresOptions } from '../apps/server/src/connections.ts'
 import { inTransaction } from '../apps/server/src/database.ts'
 import { ManualGameClock } from '../apps/server/src/game-time.ts'
 import { migrate } from '../apps/server/src/migrations.ts'
@@ -39,12 +39,24 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
+  // A timed-out test can still own a transaction. Never take DDL locks through
+  // a second client while that transaction is acquiring its remaining row locks.
   try {
-    if (redis.status==='ready') await clearTransport(redis,schema)
-    if (created) await pool.query('DROP SCHEMA ' + schema + ' CASCADE')
-  } finally {
-    redis.disconnect()
     await pool.end()
+    if (created) {
+      const cleanup = createPostgres(config)
+      try {
+        await cleanup.query('DROP SCHEMA ' + schema + ' CASCADE')
+      } finally {
+        await cleanup.end()
+      }
+    }
+  } finally {
+    try {
+      if (redis.status==='ready') await clearTransport(redis,schema)
+    } finally {
+      await closeRedis(redis)
+    }
   }
 })
 

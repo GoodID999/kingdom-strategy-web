@@ -60,8 +60,11 @@ beforeAll(async () => {
 
 afterAll(async () => {
   try {
-    if (redis.status==='ready') await clearTransport(redis,database)
-    await app.close()
+    try {
+      if (redis.status==='ready') await clearTransport(redis,database)
+    } finally {
+      await app.close()
+    }
     if (created) expect(await deadlocks()).toBe(0)
   } finally {
     try {

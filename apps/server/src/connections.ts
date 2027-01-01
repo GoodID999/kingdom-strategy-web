@@ -10,6 +10,7 @@ export function postgresOptions(env: NodeJS.ProcessEnv): PoolConfig {
     password: config.password || (local ? env.POSTGRES_PASSWORD : undefined),
     connectionTimeoutMillis: 2000,
     query_timeout: 2000,
+    pipeline: true,
     options: '-c timezone=UTC',
   }
 }
@@ -33,12 +34,21 @@ export function createPostgres(config: PoolConfig) {
   return pool
 }
 
+export async function closeRedis(redis: Redis) {
+  if (redis.status === 'end') return
+  const ended = new Promise<void>(resolve => redis.once('end', () => resolve()))
+  redis.disconnect()
+  await ended
+}
+
 export function openConnections(env: NodeJS.ProcessEnv, config = postgresOptions(env)) {
   const pool = createPostgres(config)
   const redis = createRedis(env)
   let connecting: Promise<void> | undefined
+  let closed = false
 
   async function connectRedis() {
+    if (closed) throw new Error('Connections closed')
     if (redis.status !== 'ready') {
       connecting ??= redis.connect().finally(() => { connecting = undefined })
       await connecting
@@ -55,8 +65,12 @@ export function openConnections(env: NodeJS.ProcessEnv, config = postgresOptions
       if (await redis.ping() !== 'PONG') throw new Error('Unexpected Redis response')
     },
     async close() {
-      redis.disconnect()
-      await pool.end()
+      try {
+        await pool.end()
+      } finally {
+        closed = true
+        await closeRedis(redis)
+      }
     },
   }
 }

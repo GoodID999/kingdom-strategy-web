@@ -25,7 +25,10 @@ it('P02 bounds release JSON and reuses the entire return viewport without a seco
   const home = await load(18)
   await load(26)
   const calls = sizes.length
-  expect(await load(18)).toEqual(expect.arrayContaining(home))
+  // Pages arrive in network order. Compare the complete viewport, including
+  // multiplicity, without scanning the whole response again for every cell.
+  const byCell = (a: WorldCell, b: WorldCell) => a.y - b.y || a.x - b.x
+  expect((await load(18)).toSorted(byCell)).toStrictEqual(home.toSorted(byCell))
   expect(sizes.length).toBe(calls)
   await read('heroes/state')
   const writes = await monitorWrites(pool)
