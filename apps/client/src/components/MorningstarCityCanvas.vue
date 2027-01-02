@@ -18,7 +18,7 @@ const emit = defineEmits<{ land: [], inspect: [slotId: string] }>()
 const t = zhTW.innerCity
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
 const state = ref<'loading' | 'ready' | 'assets' | 'webgl'>('loading')
-const wall = ref(false)
+const planned = ref<'market' | 'monastery' | 'wall'>()
 const selection = shallowRef<Building>()
 const preview = computed(() => {
   const building = selection.value
@@ -27,7 +27,7 @@ const preview = computed(() => {
   const id = resolveBuildingStageAsset(type, building.level).art?.id ?? building.id
   return { id, tier: cityFrame(id)?.page.artTier ?? manifest.artTier }
 })
-const covered = computed(() => props.covered || wall.value || Boolean(selection.value))
+const covered = computed(() => props.covered || Boolean(planned.value) || Boolean(selection.value))
 let scene: ReturnType<typeof mountCity> | undefined
 
 watch(canvas, async element => {
@@ -45,7 +45,7 @@ watch(canvas, async element => {
       now: () => props.now,
       ready: () => { state.value = 'ready' },
       select: (slotId, building) => {
-        if (slotId === 'wall') wall.value = true
+        if (slotId === 'wall' || slotId === 'market' || slotId === 'monastery') planned.value = slotId
         else if (props.city.sites?.some(s => s.slotId === slotId)) emit('inspect', slotId)
         else selection.value = building
       },
@@ -62,7 +62,7 @@ watch(() => props.city, value => scene?.sync(value))
 watch(covered, value => scene?.cover(value))
 watch(() => props.city.id, () => {
   selection.value = undefined
-  wall.value = false
+  planned.value = undefined
   scene?.reset()
 })
 onBeforeUnmount(() => scene?.destroy())
@@ -100,9 +100,9 @@ onBeforeUnmount(() => scene?.destroy())
       </div>
     </template>
 
-    <KsModal v-if="wall" :model-value="true" :title="t.wall" @update:model-value="wall = false">
-      {{ t.wallInfo }}
-      <template #actions><KsButton @click="wall = false">{{ t.back }}</KsButton></template>
+    <KsModal v-if="planned" :model-value="true" :title="t[planned]" @update:model-value="planned = undefined">
+      {{ planned === 'wall' ? t.wallInfo : t.plannedInfo }}
+      <template #actions><KsButton @click="planned = undefined">{{ t.back }}</KsButton></template>
     </KsModal>
     <KsModal v-if="selection && preview" :model-value="true" :title="zhTW.buildings[selection.id]"
       @update:model-value="selection = undefined">

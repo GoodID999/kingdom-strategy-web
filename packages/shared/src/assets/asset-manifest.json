@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "version": "2026-12-13",
+  "version": "2027-01-02",
   "collection": "morningstar-castle",
-  "artTier": "prototype",
+  "artTier": "production",
   "assets": [
     {
       "id": "morningstar.terrain.opening",
@@ -16,87 +16,19 @@
     },
     {
       "id": "morningstar.scene.opening",
-      "path": "/assets/prototype/morningstar-castle/scene-assets-opening-eight.json",
-      "bytes": 8327,
-      "sha256": "1f112c7b30b119a8e87f24dd21f91747a224d5cf1d30c6ea48a228f039eb1b95"
+      "path": "/assets/production/morningstar-castle/scene-assets-opening-eight.json",
+      "bytes": 3530,
+      "sha256": "1b457bc5992d0d3467914b94d251e0149cdf1de701bfa745f89a14c3ab396379",
+      "scene": "morningstar-city",
+      "artTier": "production"
     },
     {
       "id": "morningstar.scene.batch-one",
-      "path": "/assets/prototype/morningstar-castle/scene-assets.json",
-      "bytes": 2957,
-      "sha256": "d6091bbf442ab8a8a62879619761f6e28a1a23def0b1d3c3dd2397ce1ac7ab40"
-    },
-    {
-      "id": "morningstar.building.quarry.lv1",
-      "path": "/assets/prototype/morningstar-castle/quarry-lv1.png",
-      "bytes": 17467,
-      "sha256": "30500d15874b2abfa314db3892fb0349b01cbc0b36c8445311b8a04784239d07"
-    },
-    {
-      "id": "morningstar.building.quarry.lv1.shadow",
-      "path": "/assets/prototype/morningstar-castle/quarry-lv1-shadow.png",
-      "bytes": 908,
-      "sha256": "dd353f62822ef966044c69eef50fd268c0d6df79b8c628ed821e7f3a7e8a8852"
-    },
-    {
-      "id": "morningstar.building.quarry.lv1.master",
-      "path": "/assets/prototype/morningstar-castle/quarry-lv1-master.png",
-      "bytes": 988159,
-      "sha256": "cb466da22e2ef35fdcd93db3f50633f3e43650b0935e604631eba64b83949f1e"
-    },
-    {
-      "id": "morningstar.building.forge.lv1",
-      "path": "/assets/prototype/morningstar-castle/forge-lv1.png",
-      "bytes": 17438,
-      "sha256": "b43030b131001507a993836688cd922fd0d701657c8583ab3774427f28e6533c"
-    },
-    {
-      "id": "morningstar.building.forge.lv1.shadow",
-      "path": "/assets/prototype/morningstar-castle/forge-lv1-shadow.png",
-      "bytes": 964,
-      "sha256": "1859d35de8a11251e9dcc35b267f7c62080fb4f4f0780fb3c631c6f26cb02fb4"
-    },
-    {
-      "id": "morningstar.building.forge.lv1.master",
-      "path": "/assets/prototype/morningstar-castle/forge-lv1-master.png",
-      "bytes": 750107,
-      "sha256": "4983445b0ea1141b846c2657a728d67c9847b74db3a3073fed8fd995b89e5018"
-    },
-    {
-      "id": "morningstar.building.lumberyard.lv1",
-      "path": "/assets/prototype/morningstar-castle/lumberyard-lv1.png",
-      "bytes": 17897,
-      "sha256": "e37966cbbd498074fcd62637ae72ea8c31c0b5f10718404b8063cec84fee2de0"
-    },
-    {
-      "id": "morningstar.building.lumberyard.lv1.shadow",
-      "path": "/assets/prototype/morningstar-castle/lumberyard-lv1-shadow.png",
-      "bytes": 1005,
-      "sha256": "6f39229e2d607b129d3b53feac10c7c852bf47b29ea10138202a954067e3ad90"
-    },
-    {
-      "id": "morningstar.building.lumberyard.lv1.master",
-      "path": "/assets/prototype/morningstar-castle/lumberyard-lv1-master.png",
-      "bytes": 886113,
-      "sha256": "e04432f6b975905bd55439ebb1916911268a68d474dd5660c80b0a65de7737e3"
-    },
-    {
-      "id": "morningstar.building.farm.lv1",
-      "path": "/assets/prototype/morningstar-castle/farm-lv1.png",
-      "bytes": 18175,
-      "sha256": "604872b8b2a5880f5c5db6e2b146e8d9850c0af3fa93e2b6233c74f10c81cb94"
-    },
-    {
-      "id": "morningstar.building.farm.lv1.shadow",
-      "path": "/assets/prototype/morningstar-castle/farm-lv1-shadow.png",
-      "bytes": 873,
-      "sha256": "17dc04f8d518551537946fd2a03c079ac7955c8c06e427d9e700f998e7b185c8"
-    },
-    {
-      "id": "morningstar.building.farm.lv1.master",
-      "path": "/assets/prototype/morningstar-castle/farm-lv1-master.png",
-      "bytes": 541174,
-      "sha256": "e9550c2d623321d0a3fa7c3c80bf2ee17397be612da6d3a9045efa46438e1e73"
+      "path": "/assets/production/morningstar-castle/scene-assets.json",
+      "bytes": 1724,
+      "sha256": "cd6608e1434f68e4d7320135d44e8bdefe0ae8ae957b3154ae3e62b9712287b2",
+      "scene": "morningstar-city",
+      "artTier": "production"
     },
     {
       "id": "ui.icon.resource.gold",
@@ -735,6 +667,86 @@
           "path": "/assets/production/morningstar-castle/morningstar-c2d-atlas.json",
           "bytes": 5717,
           "sha256": "843e7c1ed9108cb66eded636672a8c0be456fc2af6711984d113d2fd64bf7eaf",
+          "scale": 1
+        }
+      },
+      "morningstar-c3a": {
+        "scene": "morningstar-city",
+        "artTier": "production",
+        "mipmap": false,
+        "padding": 8,
+        "extrude": 1,
+        "width": 1024,
+        "height": 512,
+        "scale": 2,
+        "vramMiB": 2,
+        "path": "/assets/production/morningstar-castle/morningstar-c3a-atlas.png",
+        "bytes": 157894,
+        "sha256": "793dfb555c28dc22aaded75e0e95cf020c7a3889573f5bc170307331bbff27fc",
+        "json": {
+          "path": "/assets/production/morningstar-castle/morningstar-c3a-atlas.json",
+          "bytes": 5693,
+          "sha256": "86a7b7f67ab05f80d93713d4eeac62955fbb84bd223bb346a8b2b8b3a82af575",
+          "scale": 1
+        }
+      },
+      "morningstar-c3b": {
+        "scene": "morningstar-city",
+        "artTier": "production",
+        "mipmap": false,
+        "padding": 8,
+        "extrude": 1,
+        "width": 1024,
+        "height": 512,
+        "scale": 2,
+        "vramMiB": 2,
+        "path": "/assets/production/morningstar-castle/morningstar-c3b-atlas.png",
+        "bytes": 150538,
+        "sha256": "008d334f3957d4504d8861c3b7fd89becc7f5b3cc970fd30468cc651ef0aed63",
+        "json": {
+          "path": "/assets/production/morningstar-castle/morningstar-c3b-atlas.json",
+          "bytes": 5711,
+          "sha256": "f7676dbcdb577bfdfcfec65ce0eb44ccb394ed9f1d806e940ff70a91ea1beee4",
+          "scale": 1
+        }
+      },
+      "morningstar-c2e": {
+        "scene": "morningstar-city",
+        "artTier": "production",
+        "mipmap": false,
+        "padding": 8,
+        "extrude": 1,
+        "width": 1024,
+        "height": 512,
+        "scale": 2,
+        "vramMiB": 2,
+        "path": "/assets/production/morningstar-castle/morningstar-c2e-atlas.png",
+        "bytes": 62995,
+        "sha256": "2b58aa084a170b670843105ec3202bd5a35e66754d9c971de8d441d27dcad6dd",
+        "json": {
+          "path": "/assets/production/morningstar-castle/morningstar-c2e-atlas.json",
+          "bytes": 5651,
+          "sha256": "fe3cfab2ad9e8672cd143b4f2e84accfb032fe68dd50d5978e73154caf23d4ac",
+          "scale": 1
+        }
+      },
+      "morningstar-c3c": {
+        "scene": "morningstar-city",
+        "artTier": "production",
+        "mipmap": false,
+        "padding": 8,
+        "extrude": 1,
+        "width": 1024,
+        "height": 512,
+        "scale": 2,
+        "vramMiB": 2,
+        "path": "/assets/production/morningstar-castle/morningstar-c3c-atlas.png",
+        "bytes": 110597,
+        "sha256": "eb7341ed9b003649e653ceeaf5920c24051054ff168f68bb51c535edc05d8019",
+        "json": {
+          "path": "/assets/production/morningstar-castle/morningstar-c3c-atlas.json",
+          "bytes": 8346,
+          "sha256": "68a053c0c02a07261f2fa55ff145c3f5967ce48fd3a8e78704b943a8bf8fa646",
           "scale": 1
         }
       }
@@ -1399,6 +1411,600 @@
           "x": 0.5,
           "y": 1
         }
+      },
+      "morningstar.building.forge.lv1": {
+        "atlas": "morningstar-c3a",
+        "x": 289,
+        "y": 135,
+        "width": 104,
+        "height": 76,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.forge.lv1.shadow": {
+        "atlas": "morningstar-c3a",
+        "x": 403,
+        "y": 135,
+        "width": 104,
+        "height": 76,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.forge.lv2": {
+        "atlas": "morningstar-c3a",
+        "x": 9,
+        "y": 135,
+        "width": 130,
+        "height": 92,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.forge.lv2.shadow": {
+        "atlas": "morningstar-c3a",
+        "x": 149,
+        "y": 135,
+        "width": 130,
+        "height": 92,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.forge.lv3": {
+        "atlas": "morningstar-c3a",
+        "x": 357,
+        "y": 9,
+        "width": 154,
+        "height": 102,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.forge.lv3.shadow": {
+        "atlas": "morningstar-c3a",
+        "x": 521,
+        "y": 9,
+        "width": 154,
+        "height": 102,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.quarry.lv1": {
+        "atlas": "morningstar-c3a",
+        "x": 517,
+        "y": 135,
+        "width": 108,
+        "height": 66,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.quarry.lv1.shadow": {
+        "atlas": "morningstar-c3a",
+        "x": 635,
+        "y": 135,
+        "width": 108,
+        "height": 66,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.quarry.lv2": {
+        "atlas": "morningstar-c3a",
+        "x": 685,
+        "y": 9,
+        "width": 136,
+        "height": 92,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.quarry.lv2.shadow": {
+        "atlas": "morningstar-c3a",
+        "x": 831,
+        "y": 9,
+        "width": 136,
+        "height": 92,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.quarry.lv3": {
+        "atlas": "morningstar-c3a",
+        "x": 9,
+        "y": 9,
+        "width": 164,
+        "height": 116,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.quarry.lv3.shadow": {
+        "atlas": "morningstar-c3a",
+        "x": 183,
+        "y": 9,
+        "width": 164,
+        "height": 116,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.farm.lv1": {
+        "atlas": "morningstar-c3b",
+        "x": 549,
+        "y": 127,
+        "width": 112,
+        "height": 68,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.farm.lv1.shadow": {
+        "atlas": "morningstar-c3b",
+        "x": 671,
+        "y": 127,
+        "width": 112,
+        "height": 68,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.farm.lv2": {
+        "atlas": "morningstar-c3b",
+        "x": 9,
+        "y": 127,
+        "width": 140,
+        "height": 88,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.farm.lv2.shadow": {
+        "atlas": "morningstar-c3b",
+        "x": 159,
+        "y": 127,
+        "width": 140,
+        "height": 88,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.farm.lv3": {
+        "atlas": "morningstar-c3b",
+        "x": 9,
+        "y": 9,
+        "width": 168,
+        "height": 108,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.farm.lv3.shadow": {
+        "atlas": "morningstar-c3b",
+        "x": 187,
+        "y": 9,
+        "width": 168,
+        "height": 108,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.lumberyard.lv1": {
+        "atlas": "morningstar-c3b",
+        "x": 309,
+        "y": 127,
+        "width": 110,
+        "height": 74,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.lumberyard.lv1.shadow": {
+        "atlas": "morningstar-c3b",
+        "x": 429,
+        "y": 127,
+        "width": 110,
+        "height": 74,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.lumberyard.lv2": {
+        "atlas": "morningstar-c3b",
+        "x": 725,
+        "y": 9,
+        "width": 140,
+        "height": 92,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.lumberyard.lv2.shadow": {
+        "atlas": "morningstar-c3b",
+        "x": 875,
+        "y": 9,
+        "width": 140,
+        "height": 92,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.lumberyard.lv3": {
+        "atlas": "morningstar-c3b",
+        "x": 365,
+        "y": 9,
+        "width": 170,
+        "height": 100,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.lumberyard.lv3.shadow": {
+        "atlas": "morningstar-c3b",
+        "x": 545,
+        "y": 9,
+        "width": 170,
+        "height": 100,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.stable.lv1": {
+        "atlas": "morningstar-c2e",
+        "x": 339,
+        "y": 9,
+        "width": 56,
+        "height": 45,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.stable.lv1.shadow": {
+        "atlas": "morningstar-c2e",
+        "x": 145,
+        "y": 115,
+        "width": 104,
+        "height": 27,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.stable.lv2": {
+        "atlas": "morningstar-c2e",
+        "x": 259,
+        "y": 9,
+        "width": 70,
+        "height": 56,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.stable.lv2.shadow": {
+        "atlas": "morningstar-c2e",
+        "x": 9,
+        "y": 115,
+        "width": 126,
+        "height": 31,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.stable.lv3": {
+        "atlas": "morningstar-c2e",
+        "x": 112,
+        "y": 9,
+        "width": 99,
+        "height": 66,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.stable.lv3.shadow": {
+        "atlas": "morningstar-c2e",
+        "x": 668,
+        "y": 9,
+        "width": 163,
+        "height": 34,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.tower.lv1": {
+        "atlas": "morningstar-c2e",
+        "x": 221,
+        "y": 9,
+        "width": 28,
+        "height": 65,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.tower.lv1.shadow": {
+        "atlas": "morningstar-c2e",
+        "x": 841,
+        "y": 9,
+        "width": 90,
+        "height": 32,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.tower.lv2": {
+        "atlas": "morningstar-c2e",
+        "x": 65,
+        "y": 9,
+        "width": 37,
+        "height": 80,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.tower.lv2.shadow": {
+        "atlas": "morningstar-c2e",
+        "x": 547,
+        "y": 9,
+        "width": 111,
+        "height": 38,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.tower.lv3": {
+        "atlas": "morningstar-c2e",
+        "x": 9,
+        "y": 9,
+        "width": 46,
+        "height": 96,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.tower.lv3.shadow": {
+        "atlas": "morningstar-c2e",
+        "x": 405,
+        "y": 9,
+        "width": 132,
+        "height": 43,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.market.lv1": {
+        "atlas": "morningstar-c3c",
+        "x": 494,
+        "y": 9,
+        "width": 94,
+        "height": 52,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.market.lv1.shadow": {
+        "atlas": "morningstar-c3c",
+        "x": 565,
+        "y": 98,
+        "width": 146,
+        "height": 31,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.market.lv2": {
+        "atlas": "morningstar-c3c",
+        "x": 240,
+        "y": 9,
+        "width": 114,
+        "height": 72,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.market.lv2.shadow": {
+        "atlas": "morningstar-c3c",
+        "x": 9,
+        "y": 98,
+        "width": 182,
+        "height": 37,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.market.lv3": {
+        "atlas": "morningstar-c3c",
+        "x": 9,
+        "y": 9,
+        "width": 134,
+        "height": 79,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.market.lv3.shadow": {
+        "atlas": "morningstar-c3c",
+        "x": 667,
+        "y": 9,
+        "width": 208,
+        "height": 38,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.monastery.lv1": {
+        "atlas": "morningstar-c3c",
+        "x": 432,
+        "y": 9,
+        "width": 52,
+        "height": 54,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.monastery.lv1.shadow": {
+        "atlas": "morningstar-c3c",
+        "x": 721,
+        "y": 98,
+        "width": 106,
+        "height": 30,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.monastery.lv2": {
+        "atlas": "morningstar-c3c",
+        "x": 364,
+        "y": 9,
+        "width": 58,
+        "height": 66,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.monastery.lv2.shadow": {
+        "atlas": "morningstar-c3c",
+        "x": 433,
+        "y": 98,
+        "width": 122,
+        "height": 34,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.monastery.lv3": {
+        "atlas": "morningstar-c3c",
+        "x": 153,
+        "y": 9,
+        "width": 77,
+        "height": 76,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.monastery.lv3.shadow": {
+        "atlas": "morningstar-c3c",
+        "x": 201,
+        "y": 98,
+        "width": 147,
+        "height": 37,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.wall.lv1": {
+        "atlas": "morningstar-c3c",
+        "x": 952,
+        "y": 98,
+        "width": 51,
+        "height": 30,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.wall.lv1.shadow": {
+        "atlas": "morningstar-c3c",
+        "x": 126,
+        "y": 145,
+        "width": 87,
+        "height": 27,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.wall.lv2": {
+        "atlas": "morningstar-c3c",
+        "x": 358,
+        "y": 98,
+        "width": 65,
+        "height": 37,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.wall.lv2.shadow": {
+        "atlas": "morningstar-c3c",
+        "x": 9,
+        "y": 145,
+        "width": 107,
+        "height": 28,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.wall.lv3": {
+        "atlas": "morningstar-c3c",
+        "x": 598,
+        "y": 9,
+        "width": 59,
+        "height": 44,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "morningstar.building.wall.lv3.shadow": {
+        "atlas": "morningstar-c3c",
+        "x": 837,
+        "y": 98,
+        "width": 105,
+        "height": 30,
+        "anchor": {
+          "x": 0.5,
+          "y": 1
+        }
       }
     }
   },
@@ -1410,7 +2016,10 @@
         "path": "/assets/world-map/world-road-brush-dirt.webp",
         "width": 512,
         "height": 128,
-        "anchor": { "x": 0, "y": 0.5 },
+        "anchor": {
+          "x": 0,
+          "y": 0.5
+        },
         "bytes": 87074,
         "sha256": "748ad072d261d5ab45d9be8e545771b67acbf5f0512c6657401af6edf9be507b",
         "vramMiB": 0.25,

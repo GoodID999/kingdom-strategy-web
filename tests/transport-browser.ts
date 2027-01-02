@@ -5,6 +5,7 @@ import { output, review, verifyProgression } from '../tools/progression-browser.
 import { checkDecodes } from '../tools/city-probe.ts'
 import { militaryOutput, reviewMilitary, verifyMilitary } from '../tools/c2d-browser.ts'
 import { cityOutput, reviewCity, verifyCity } from '../tools/c2c-browser.ts'
+import { stageOutput, verifyStage, reviewStage } from '../tools/stage-c-browser.ts'
 import { runCase } from '../tools/phase3-browser.ts'
 import { unitOutput, verifyUnits, reviewUnits } from '../tools/unit-browser.ts'
 
@@ -88,6 +89,7 @@ async function hud(military:boolean) {
 }
 
 const hudFailures:string[] = []
+const stage = process.argv.includes('--stage-c')
 const military = process.argv.includes('--c2d')
 const units = process.argv.includes('--units')
 const city = process.argv.includes('--c2c')
@@ -122,7 +124,7 @@ await runCase('chrome',async session=>{
   const sync = page.waitForResponse(r=>r.url().includes('/api/realtime/sync?'))
   const snapshot = page.waitForResponse(r=>r.url().includes('/api/realtime/snapshot?'))
   const checkHud = async (label:string)=>{
-    const {resources,...metrics} = await page.evaluate(hud,military || units || lord || epic)
+    const {resources,...metrics} = await page.evaluate(hud,stage || military || units || lord || epic)
     record('hud',{label,resources,...metrics})
     const expected = {shift:[],overlap:[],overflow:[],clipped:[]}
     if (!city) assert.deepEqual(metrics,expected)
@@ -130,14 +132,15 @@ await runCase('chrome',async session=>{
       for (const item of items) hudFailures.push(label+' '+key+' '+item)
     }
   }
-  if (epic) await verifyEpic(session)
+  if (stage) await verifyStage(session,checkHud)
+  else if (epic) await verifyEpic(session)
   else if (lord) await verifyLord(session)
   else if (military) await verifyMilitary(session,checkHud)
   else if (city) await verifyCity(session,checkHud)
   else if (progression) await verifyProgression(session)
   else await begin()
   const policy = (await root).headers()['content-security-policy']!
-  if (units) assert(!policy.includes('unsafe-inline'))
+  if (stage || units) assert(!policy.includes('unsafe-inline'))
   assert(policy.includes("script-src 'self'") && !policy.includes('unsafe-eval'))
   assert.equal((await sync).status(),200)
   assert.equal((await snapshot).status(),200)
@@ -147,7 +150,7 @@ await runCase('chrome',async session=>{
     const stats = await page.evaluate(()=> (window as unknown as {measure:typeof observe}).measure())
     record('webgl',{label,...stats})
     assert.deepEqual([stats.textures,stats.buffers,stats.other,stats.mipmaps,stats.violations],[0,0,0,0,[]])
-    if (city || military) await checkDecodes(session,label)
+    if (stage || city || military) await checkDecodes(session,label,stage)
     if (label!=='exit') await checkHud(label)
     return stats
   }
@@ -157,7 +160,7 @@ await runCase('chrome',async session=>{
       await page.locator('.scenes button').nth(index).click()
       await page.locator(selector).waitFor()
       await measure(name+round)
-      if (military || units) await capture(name+round)
+      if (stage || military || units) await capture(name+round)
       else if (round===1) await capture(name)
     }
   }
@@ -179,8 +182,9 @@ await runCase('chrome',async session=>{
   await exitScene()
   record('network',{errors,sockets,policy})
   assert.deepEqual(Object.values(errors),[0,0,0,0])
-},false,42,progression ? '2026-12-19T12:00:00Z' : '2026-12-27T16:00:00Z',true,epic ? epicOutput : lord ? lordOutput : units ? unitOutput : military ? militaryOutput : city ? cityOutput : progression ? output : '.cache/wo-036',true)
-if (epic) reviewEpic()
+},false,42,progression ? '2026-12-19T12:00:00Z' : '2026-12-27T16:00:00Z',true,stage ? stageOutput : epic ? epicOutput : lord ? lordOutput : units ? unitOutput : military ? militaryOutput : city ? cityOutput : progression ? output : '.cache/wo-036',true)
+if (stage) reviewStage()
+else if (epic) reviewEpic()
 else if (lord) reviewLord()
 else if (units) reviewUnits()
 else if (military) reviewMilitary()

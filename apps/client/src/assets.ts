@@ -125,8 +125,8 @@ function addCityFrames({ atlases, frames }: CityCatalog, paths: Map<string, Asse
 
 export function validateManifest(data: Omit<typeof manifest, 'assets' | 'worldMap'> & { assets: readonly ManifestAsset[] }) {
   if (data.schemaVersion !== 1 || data.collection !== 'morningstar-castle' ||
-      data.artTier !== 'prototype' || !/^\d{4}-\d{2}-\d{2}$/.test(data.version) ||
-      !Array.isArray(data.assets)) throw new Error('Invalid prototype manifest')
+      data.artTier !== 'production' || !/^\d{4}-\d{2}-\d{2}$/.test(data.version) ||
+      !Array.isArray(data.assets)) throw new Error('Invalid asset manifest')
 
   const paths = new Map<string, AssetPath>()
   const files = new Map<string, ManifestAsset>()
@@ -138,7 +138,9 @@ export function validateManifest(data: Omit<typeof manifest, 'assets' | 'worldMa
       ? hudVariant(asset) : undefined
     const validPath = unit ? validUnitIcon(asset) : id === 'morningstar.terrain.opening' ? validTerrain(asset) : small !== undefined || (painted
       ? /^\/assets\/ui\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.(png|webp)$/.test(path)
-      : /^\/assets\/(?:prototype\/)?morningstar-castle\/[a-z0-9-]+\.(png|webp|json)$/.test(path))
+      : asset.scene === 'morningstar-city' && asset.artTier === 'production' && (
+        (id === 'morningstar.scene.opening' && path === '/assets/production/morningstar-castle/scene-assets-opening-eight.json') ||
+        (id === 'morningstar.scene.batch-one' && path === '/assets/production/morningstar-castle/scene-assets.json')))
     const previous = files.get(path)
     const sharedAtlas = frame && previous?.frame && previous.sha256 === sha256 && previous.bytes === bytes &&
       frame.width === previous.frame.width && frame.height === previous.frame.height
@@ -149,7 +151,7 @@ export function validateManifest(data: Omit<typeof manifest, 'assets' | 'worldMa
     files.set(path, asset)
   }
   addCityFrames(data.innerCity, paths)
-  for (const required of ['morningstar.scene.opening', 'morningstar.terrain.opening', ...Object.values(unitIcons)]) {
+  for (const required of ['morningstar.scene.opening', 'morningstar.scene.batch-one', 'morningstar.terrain.opening', ...Object.values(unitIcons)]) {
     if (!paths.has(required)) throw new Error('Missing asset: ' + required)
   }
   return paths

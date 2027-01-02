@@ -71,7 +71,7 @@ export function mountCity(canvas: HTMLCanvasElement, events: CityEvents, covered
         }
       }, covered)
 
-      const images = await textures.buildingTextures(buildings)
+      const images = await textures.buildingTextures()
       signal.throwIfAborted()
       art = buildCitySprites(layers, textures, buildings, images)
       camera = bindCamera(canvas, layers.stage, art.targets, loop.interact, art.hover,

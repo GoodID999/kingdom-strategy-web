@@ -55,16 +55,13 @@ it('rejects missing, mismatched, framed or incorrectly sized unit portraits', ()
   }
 })
 
-it('covers all 14 prototype files, production terrain and city pages once and verifies every digest', async () => {
+it('covers both production indexes, terrain and all nine city pages once and verifies every digest', async () => {
   const pages = Object.values(manifest.innerCity.atlases).flatMap(page => [page, page.json])
-  expect(validateManifest(manifest).size).toBe(manifest.assets.length + 60)
-  const files: string[] = []
-  for (const [tier, count] of [['prototype', 14], ['production', 11]] as const) {
-    const folder = '/assets/' + tier + '/morningstar-castle/'
-    const entries = await readdir(root + folder)
-    expect(entries).toHaveLength(count)
-    files.push(...entries.map(name => folder + name))
-  }
+  expect(validateManifest(manifest).size).toBe(manifest.assets.length + 114)
+  const folder = '/assets/production/morningstar-castle/'
+  const files = (await readdir(root + folder)).map(name => folder + name)
+  expect(files).toHaveLength(21)
+  await expect(readdir(root + '/assets/prototype/morningstar-castle')).rejects.toMatchObject({ code: 'ENOENT' })
   expect([...manifest.assets.filter(a => a.id.startsWith('morningstar.')), ...pages].map(a => a.path).sort())
     .toEqual(files.sort())
   for (const asset of [...manifest.assets, ...pages]) {
@@ -210,7 +207,12 @@ it('loads the eight localized buildings and shadows by stable ID', async () => {
         expect(b.body.url).toContain('morningstar-c2c-atlas.png?hash=b62a616dbda6')
         expect(b.body.rect.x+b.body.rect.width/2).toBe(b.x)
         expect(b.body.rect.y+b.body.rect.height).toBe(b.y)
-      } else expect(b.shadow.url).toContain('-shadow.png')
+      } else {
+        expect(b.shadow.url).toBe(b.body.url)
+        expect(b.body.url).toContain(/forge|quarry/.test(b.id) ? 'morningstar-c3a-atlas.png' : 'morningstar-c3b-atlas.png')
+        expect(b.body.rect.x+b.body.rect.width/2).toBe(b.x)
+        expect(b.body.rect.y+b.body.rect.height).toBe(b.y)
+      }
       expect(b.body.url).toContain('.png?hash=')
     }
   } finally {

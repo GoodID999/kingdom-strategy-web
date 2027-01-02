@@ -2,7 +2,6 @@ import { ColorMatrixFilter, Graphics, Sprite, type Texture } from 'pixi.js'
 import 'pixi.js/filters'
 import { cityFrame, resolveBuildingStageAsset } from '../assets'
 import { cityPlot, wallPlot } from './city-layout'
-import { paintSite } from './site-art'
 import { interpolate } from '../i18n/interpolate'
 import { formatDuration } from '../display-format'
 import { remainingSeconds, type HudCity } from '../components/hud/hud-model'
@@ -97,6 +96,23 @@ export function buildCitySprites(layers: Layers, textures: SceneTextures,
     layers.labels.addChild(sprite(plate, { ...plot.label, x: plot.x - w / 2, width: w }))
   }
 
+  function place(plot: ReturnType<typeof cityPlot>, type: string, level: number, alpha = 1) {
+    const { slotId } = plot
+    const { id } = resolveBuildingStageAsset(type, level).art!
+    const shadow = atGround(images.get(id + '.shadow')!, id + '.shadow', plot)
+    const body = atGround(images.get(id)!, id, plot)
+    shadow.label = slotId + '.shadow'
+    shadow.zIndex = 1
+    body.label = slotId
+    body.zIndex = plot.y
+    shadow.alpha = body.alpha = alpha
+    layers.roads.addChild(shadow)
+    layers.buildings.addChild(body)
+    silhouettes.set(slotId, body)
+    targets.push({ building: { slotId, body: { rect: plot.body } }, bounds: plot.bounds })
+    return body
+  }
+
   const opening = buildings.map(building => ({
     slotId: building.slotId, type: building.id.split('.')[2] as keyof typeof buildingCopy.names,
     current: { level: building.level }, target: undefined,
@@ -125,96 +141,42 @@ export function buildCitySprites(layers: Layers, textures: SceneTextures,
       const vacant = !built && !working
       const ready = (site.target?.hallRequired ?? 0) <= level('town-hall') &&
         (site.target?.plazaRequired ?? 0) <= level('plaza')
-      const part = buildings.find(b => b.slotId === slotId)
-      const { width, height } = plot.body
-      const art = resolveBuildingStageAsset(type, built ?? 1).art
-      let body: Sprite
-      let shadow: Sprite | undefined
-      if (art && cityFrame(art.id)) {
-        body = atGround(images.get(art.id)!, art.id, plot)
-        shadow = atGround(images.get(art.id + '.shadow')!, art.id + '.shadow', plot)
-        if (vacant) {
-          const gray = new ColorMatrixFilter()
-          gray.desaturate()
-          body.filters = [gray]
-          body.once('destroyed', () => gray.destroy())
-        }
-      } else if (part) {
-        shadow = sprite(images.get(part.id + '.shadow')!, part.shadow.rect)
-        body = sprite(images.get(part.id)!, part.body.rect)
-      } else if (built && art && images.has(art.id)) {
-        const front = images.get(art.id)!, ground = images.get(art.id + '.shadow')!
-        const ratio = Math.min(.5, width / front.width, height / front.height, width / ground.width)
-        body = new Sprite(front)
-        body.scale.set(ratio)
-        body.position.set(plot.x - body.width / 2, plot.y - body.height)
-        shadow = new Sprite(ground)
-        shadow.scale.set(ratio)
-        shadow.position.set(plot.x - shadow.width / 2, plot.y - shadow.height / 2)
-      } else {
-        const fallback = textures.paint(1, width * 2, height * 2, ctx => {
-          ctx.scale(2, 2)
-          if (vacant) ctx.filter = 'grayscale(1)'
-          paintSite(ctx, type, width, height)
-          ctx.filter = 'none'
-          const cx = width / 2
-          if (working) {
-            ctx.fillStyle = token('gold-primary')
-            for (const px of [cx - 17, cx + 14]) ctx.fillRect(px, height - 39, 3, 34)
-            ctx.fillRect(cx - 20, height - 35, 40, 3)
-            ctx.fillRect(cx - 20, height - 18, 40, 3)
-          } else if (vacant && ready) {
-            ctx.beginPath()
-            ctx.moveTo(cx - 6, 1)
-            for (const [dx, dy] of [[6, 1], [6, 10], [12, 10], [0, 22], [-12, 10], [-6, 10]] as const) ctx.lineTo(cx + dx, dy)
-            ctx.closePath()
-            ctx.fillStyle = token('success-text')
-            ctx.fill()
-            ctx.strokeStyle = token('bg-obsidian')
-            ctx.stroke()
-          }
-        })
-        temporary.push(fallback)
-        body = sprite(fallback, plot.body)
-      }
-      body.label = slotId
-      body.zIndex = plot.y
-      body.alpha = vacant && !ready ? .55 : 1
-      layers.buildings.addChild(body)
-      if (shadow) {
-        shadow.alpha = body.alpha
-        shadow.zIndex = 1
-        shadow.label = slotId + '.shadow'
-        layers.roads.addChild(shadow)
-        silhouettes.set(slotId, body)
-        if (vacant && ready) {
+      const body = place(plot, type, built ?? 1, vacant && !ready ? .55 : 1)
+      if (vacant) {
+        const gray = new ColorMatrixFilter()
+        gray.desaturate()
+        body.filters = [gray]
+        body.once('destroyed', () => gray.destroy())
+        if (ready) {
           const arrow = layers.buildings.addChild(new Graphics({ x: plot.x, y: plot.body.y + 1,
             zIndex: plot.y, eventMode: 'none', label: slotId + '.arrow' }))
           arrow.poly([-6, 0, 6, 0, 6, 9, 12, 9, 0, 21, -12, 9, -6, 9])
             .fill(token('success-text')).stroke({ color: token('bg-obsidian'), width: 1 })
-        } else if (working && art && cityFrame(art.id)) {
-          const scaffold = layers.buildings.addChild(new Graphics({ zIndex: plot.y, eventMode: 'none' }))
-          const left = plot.x - 20, top = plot.y - 39
-          for (const dx of [3, 34]) scaffold.rect(left + dx, top, 3, 34)
-          for (const dy of [4, 21]) scaffold.rect(left, top + dy, 40, 3)
-          scaffold.fill(token('gold-primary'))
         }
+      } else if (working) {
+        const scaffold = layers.buildings.addChild(new Graphics({ zIndex: plot.y, eventMode: 'none' }))
+        const left = plot.x - 20, top = plot.y - 39
+        for (const dx of [3, 34]) scaffold.rect(left + dx, top, 3, 34)
+        for (const dy of [4, 21]) scaffold.rect(left, top + dy, 40, 3)
+        scaffold.fill(token('gold-primary'))
       }
-      targets.push({ building: part ?? { slotId, body: { rect: plot.body } }, bounds: plot.bounds })
       const text = buildingCopy.names[type] + ' ' + (working ? buildingCopy.working :
         built ? interpolate(hudCopy.level, { level: built }) : type === 'house' ? slotId.slice(-2) : buildingCopy.site)
       label(plot, text, working ? gold : token(vacant && ready ? 'success-text' : 'text-primary'), working)
     }
-    if (level('town-hall') >= 3) {
+    // Reserved plots have no construction state. Only their appearance follows the completed hall.
+    const hall = level('town-hall')
+    if (hall) {
+      for (const type of ['market', 'monastery'] as const) {
+        const plot = cityPlot(type)
+        place(plot, type, hall)
+        label(plot, zhTW.innerCity[type], gold)
+      }
+    }
+    if (hall >= 3) {
       wallPlan(layers.roads, gold)
-      const { x, y } = wallPlot
-      const gate = layers.buildings.addChild(new Graphics())
-      gate.zIndex = y
-      gate.circle(x, y - 16, 14).fill(token('bg-obsidian')).stroke({ color: gold, width: 1.5 })
-        .moveTo(x - 7, y - 16).lineTo(x + 7, y - 16).moveTo(x, y - 23).lineTo(x, y - 9)
-        .stroke({ color: gold, width: 2 })
+      place(wallPlot, 'wall', hall)
       label(wallPlot, zhTW.innerCity.wall, gold)
-      targets.push({ building: { slotId: wallPlot.slotId, body: { rect: wallPlot.body } }, bounds: wallPlot.bounds })
     }
   }
 
@@ -224,15 +186,7 @@ export function buildCitySprites(layers: Layers, textures: SceneTextures,
     outline = undefined
     if (!building) return
     const body = silhouettes.get(building.slotId)
-    if (!body) {
-      const { width, height } = building.body.rect
-      const halo = textures.paint(2, width, height, ctx => {
-        ctx.strokeStyle = gold
-        ctx.strokeRect(1, 1, width - 2, height - 2)
-      })
-      outline = layers.selection.addChild(sprite(halo, building.body.rect))
-      return
-    }
+    if (!body) return
     const { texture, width, height } = body
     const x = body.x - width * body.anchor.x, y = body.y - height * body.anchor.y
     const w = Math.round(width * 2), h = Math.round(height * 2)

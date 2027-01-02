@@ -9,7 +9,7 @@ type Tier = 0 | 1 | 2 | 3
 type BuildingId = keyof typeof zhTW.buildings
 export interface Rect { x: number, y: number, width: number, height: number }
 interface ImageEntry { file: string, texturePx: Pair, sha256: string, bytes: number }
-type Part = (ImageEntry & { displayRectPx: Rect, anchorPx: Pair }) | { frame: string }
+type Part = { frame: string }
 interface Opening {
   schemaVersion: number
   camera: { sizePx: Pair, originPx: Pair, zoom: number }
@@ -55,28 +55,20 @@ export async function loadScene(signal: AbortSignal) {
     width, height,
     terrain: imageEntry(terrain.assetId, terrain),
     buildings: buildings.map(({ slotId, assetId: id, level, sceneAnchorPx: [x, y], body, groundShadow }) => {
-      if (!Object.hasOwn(zhTW.buildings, id) || !Number.isSafeInteger(level) || level < 1) {
+      const type = slotId === 'town-hall' ? slotId : slotId.split('.')[1]
+      if (id !== 'morningstar.building.' + type + '.lv1' || !Object.hasOwn(zhTW.buildings, id) || !Number.isSafeInteger(level) || level < 1) {
         throw new Error('Invalid building')
       }
       const plot = cityPlot(slotId)
       function part(key: string, item: Part) {
-        if ('frame' in item) {
-          const frame = cityFrame(key)
-          if (!frame || item.frame !== key || textureScale !== frame.page.scale || x !== plot.x || y !== plot.y) {
-            throw new Error('Invalid frame placement: ' + key)
-          }
-          const w = frame.width / textureScale, h = frame.height / textureScale
-          const rect = { x: x - w * frame.anchor.x, y: y - h * frame.anchor.y, width: w, height: h }
-          return { url: assetUrl(key), size: [frame.page.width, frame.page.height] as Pair, rect }
+        const frame = cityFrame(key)
+        if (!frame || item.frame !== key || Object.keys(item).length !== 1 ||
+            textureScale !== frame.page.scale || x !== plot.x || y !== plot.y) {
+          throw new Error('Invalid frame placement: ' + key)
         }
-        const rect = item.displayRectPx
-        const [w, h] = item.texturePx
-        if (rect.x < 0 || rect.y < 0 || rect.x + rect.width > width || rect.y + rect.height > height ||
-            rect.width * textureScale !== w || rect.height * textureScale !== h ||
-            rect.x + item.anchorPx[0] / textureScale !== x || rect.y + item.anchorPx[1] / textureScale !== y) {
-          throw new Error('Invalid placement: ' + key)
-        }
-        return { ...imageEntry(key, item), rect: { ...rect, x: rect.x + plot.x - x, y: rect.y + plot.y - y } }
+        const w = frame.width / textureScale, h = frame.height / textureScale
+        const rect = { x: x - w * frame.anchor.x, y: y - h * frame.anchor.y, width: w, height: h }
+        return { url: assetUrl(key), size: [frame.page.width, frame.page.height] as Pair, rect }
       }
       return { slotId, id, level, x: plot.x, y: plot.y, body: part(id, body), shadow: part(id + '.shadow', groundShadow) }
     }).sort((a, b) => a.y - b.y),
@@ -237,12 +229,12 @@ export class SceneTextures {
   }
 
   // One Tier 1 source per page. All completed stages are ready for synchronous pair swaps.
-  buildingTextures(opening: Building[]) {
+  buildingTextures() {
     this.signal.throwIfAborted()
-    return this.buildings ??= this.loadBuildings(opening)
+    return this.buildings ??= this.loadBuildings()
   }
 
-  private async loadBuildings(opening: Building[]) {
+  private async loadBuildings() {
     const index = new Map<string, Texture>()
     const pages = Object.entries(manifest.innerCity.atlases).map(async ([atlas, page]) => {
       const data = await readCityAtlas(atlas, page, this.signal)
@@ -253,12 +245,7 @@ export class SceneTextures {
       this.signal.addEventListener('abort', () => sheet.destroy(true), { once: true })
       for (const [id, frame] of Object.entries(sheet.parseSync())) index.set(id, frame)
     })
-    const singles = opening.flatMap(({ id, body, shadow }) => [
-      [id, body] as const, [id + '.shadow', shadow] as const,
-    ]).map(async ([id, entry]) => {
-      if (!cityFrame(id)) index.set(id, await this.image(1, entry))
-    })
-    await Promise.all([...pages, ...singles])
+    await Promise.all(pages)
     this.signal.throwIfAborted()
     return index
   }

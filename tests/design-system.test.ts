@@ -838,7 +838,7 @@ it('opens one read-only KsModal for each building, blocks drag clicks and releas
   const host = installCityHost()
   const { root, unmount, preview } = mountHud()
   try {
-    await vi.waitFor(() => expect(activeCityTextures()).toBe(22))
+    await vi.waitFor(() => expect(activeCityTextures()).toBe(20))
     const canvas = elements(root).find(n => n.tag === 'canvas')! as unknown as EventTarget
     const move = (type: string, x: number, y: number) => canvas.dispatchEvent(
       Object.assign(new Event(type), { clientX: x, clientY: y, pointerId: 1, button: 0 }),
@@ -856,7 +856,7 @@ it('opens one read-only KsModal for each building, blocks drag clicks and releas
       const x = rect.x + rect.width / 2
       const y = rect.y + rect.height / 2
       move('pointermove', x, y)
-      expect(([0, 1, 2, 3] as const).map(tier => activeCityTextures(tier))).toEqual([1, 21, 1, 1])
+      expect(([0, 1, 2, 3] as const).map(tier => activeCityTextures(tier))).toEqual([1, 19, 1, 1])
       move('pointerdown', x, y)
       move('pointerup', x, y)
       await nextTick()
@@ -864,11 +864,10 @@ it('opens one read-only KsModal for each building, blocks drag clicks and releas
       expect(dialogs).toHaveLength(1)
       const dialog = dialogs[0]!
       expect(dialog.props['aria-modal']).toBe('true')
-      const atlas = /\.(town-hall|warehouse|granary|house)\.lv1$/.test(id)
       const previewArt = byClass(dialog, 'building-preview')[0]!
-      expect(previewArt.tag).toBe(atlas ? 'svg' : 'img')
+      expect(previewArt.tag).toBe('svg')
       if (id === 'morningstar.building.town-hall.lv1') expect(previewArt.props.viewBox).toBe('0 0 260 238')
-      for (const label of [t.buildings[id], t.innerCity.types[id], 'Lv.1', 'artTier: ' + (atlas ? 'production' : 'prototype')]) {
+      for (const label of [t.buildings[id], t.innerCity.types[id], 'Lv.1', 'artTier: production']) {
         expect(content(dialog)).toContain(label)
       }
       const upgrade = buttonWith(dialog, t.innerCity.upgrade)
@@ -887,7 +886,7 @@ it('opens one read-only KsModal for each building, blocks drag clicks and releas
     unmount()
     host.dispose()
   }
-  expect(host.close).toHaveBeenCalledTimes(14)
+  expect(host.close).toHaveBeenCalledTimes(10)
   expect(activeCityTextures()).toBe(0)
 })
 
@@ -950,7 +949,7 @@ it('releases all scene textures on repeated castle, world and NPC visits and pau
   const scenes = byClass(root, 'scenes')[0]!
   try {
     for (let pass = 0; pass < 3; pass++) {
-      await vi.waitFor(() => expect(activeCityTextures()).toBe(22))
+      await vi.waitFor(() => expect(activeCityTextures()).toBe(20))
       press(buttonWith(scenes, hudCopy.map))
       await vi.waitFor(() => expect(activeWorldTextures()).toBeGreaterThan(2))
       expect(activeCityTextures()).toBe(0)
@@ -978,23 +977,23 @@ it.each(['world', 'npc-city'] as const)('releases Pixi on %s and rebuilds once v
   const host = installCityHost()
   const { root, unmount } = mountHud()
   try {
-    await vi.waitFor(() => expect(activeCityTextures()).toBe(22))
+    await vi.waitFor(() => expect(activeCityTextures()).toBe(20))
     const initial = elements(root).find(n => n.tag === 'canvas')
     press(buttonWith(byClass(root, 'scenes')[0]!, mode === 'world' ? hudCopy.map : hudCopy.cities))
     await nextTick()
     expect(byId(root, 'game-canvas').props['data-scene']).toBe(mode)
     expect(activeCityTextures()).toBe(0)
     expect(host.destroy).toHaveBeenCalledOnce()
-    expect(host.close).toHaveBeenCalledTimes(14)
+    expect(host.close).toHaveBeenCalledTimes(10)
     press(byClass(root, 'castle-button')[1]!)
-    await vi.waitFor(() => expect(activeCityTextures()).toBe(22))
+    await vi.waitFor(() => expect(activeCityTextures()).toBe(20))
     expect(elements(root).find(n => n.tag === 'canvas')).not.toBe(initial)
     expect(content(byClass(root, 'city-view')[0]!)).toContain(hudCopy.cityNames[0])
     press(byClass(root, 'castle-button')[7]!)
     await nextTick()
     expect(activeCityTextures()).toBe(0)
     expect(host.destroy).toHaveBeenCalledTimes(2)
-    expect(host.close).toHaveBeenCalledTimes(28)
+    expect(host.close).toHaveBeenCalledTimes(20)
   } finally {
     unmount()
     host.dispose()

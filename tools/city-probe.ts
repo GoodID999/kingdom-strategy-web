@@ -3,10 +3,13 @@ import manifest from '@kingdom/shared/asset-manifest.json' with { type:'json' }
 import { cityPlots } from '../apps/client/src/pixi/city-layout.ts'
 import type { Session } from './phase3-browser.ts'
 
-export function installProbe({page}:Session,atlas:'morningstar-c2c'|'morningstar-c2d') {
-  const {width,height} = manifest.innerCity.atlases[atlas]
-  const rects = Object.entries(manifest.innerCity.frames).filter(([,f])=>f.atlas===atlas)
-    .map(([id,f])=>({id,u:f.x/width,v:f.y/height,r:(f.x+f.width)/width,b:(f.y+f.height)/height}))
+export function installProbe({page}:Session,atlas:keyof typeof manifest.innerCity.atlases | 'all') {
+  const { atlases, frames } = manifest.innerCity
+  const rects = Object.entries(frames).filter(([,f])=>atlas==='all' || f.atlas===atlas)
+    .map(([id,f])=>{
+      const {width,height} = atlases[f.atlas as keyof typeof atlases]
+      return {id,u:f.x/width,v:f.y/height,r:(f.x+f.width)/width,b:(f.y+f.height)/height}
+    })
   return page.addInitScript(watchCity,{rects,atlas})
 }
 
@@ -17,17 +20,20 @@ function watchCity({rects,atlas}:{rects:{id:string,u:number,v:number,r:number,b:
   const crops:number[][] = []
   const blobs = new WeakSet<Blob>(), bitmaps = new WeakSet<ImageBitmap>()
   const decoded = { opened:0, closed:0, png:0, json:0, uploads:[] as number[][] }
+  const matches = (url:string,ext:string)=>atlas==='all'
+    ? url.includes('/production/morningstar-castle/morningstar-') && url.includes('-atlas.'+ext+'?')
+    : url.includes('/'+atlas+'-atlas.'+ext+'?')
   const request = window.fetch
   window.fetch = function(input,init) {
     const url = input instanceof Request ? input.url : String(input)
-    if (url.includes('/'+atlas+'-atlas.png?')) decoded.png++
-    if (url.includes('/'+atlas+'-atlas.json?')) decoded.json++
+    if (matches(url,'png')) decoded.png++
+    if (matches(url,'json')) decoded.json++
     return request.call(this,input,init)
   }
   const blob = Response.prototype.blob
   Response.prototype.blob = async function() {
     const result = await blob.call(this)
-    if (this.url.includes('/'+atlas+'-atlas.png?')) blobs.add(result)
+    if (matches(this.url,'png')) blobs.add(result)
     return result
   }
   const decode = window.createImageBitmap
@@ -83,14 +89,16 @@ function watchCity({rects,atlas}:{rects:{id:string,u:number,v:number,r:number,b:
 }
 
 export type Probe = Window & {cityProbe:ReturnType<typeof watchCity>}
-export async function checkDecodes({page,record}:Session,label:string) {
+export async function checkDecodes({page,record}:Session,label:string,all=false) {
   const counts = await page.evaluate(()=>(window as unknown as Probe).cityProbe.decoded)
   record('bitmap',{label,...counts})
-  assert.equal(counts.opened, label==='opening' ? 1 : label==='exit' ? 4 : Number(label.at(-1))+Number(label.startsWith('city')))
+  const pages = all ? Object.values(manifest.innerCity.atlases) : [manifest.innerCity.atlases['morningstar-c2d']]
+  const visits = label==='opening' ? 1 : label==='exit' ? 4 : Number(label.at(-1))+Number(label.startsWith('city'))
+  assert.equal(counts.opened, visits*pages.length)
   assert.deepEqual([counts.png,counts.json],[counts.opened,counts.opened])
   // Each decoded city page has one level-zero RGBA / UNSIGNED_BYTE upload.
-  assert.deepEqual(counts.uploads,Array.from({length:counts.opened},()=>[1024,512,0,6408,5121]))
-  assert.equal(counts.closed, counts.opened-Number(label==='opening'||label.startsWith('city')))
+  assert.deepEqual(counts.uploads.sort(), Array.from({length:visits},()=>pages.map(p=>[p.width,p.height,0,6408,5121])).flat().sort())
+  assert.equal(counts.closed, counts.opened-pages.length*Number(label==='opening'||label.startsWith('city')))
 }
 
 export async function clearance({page,record}:Session) {

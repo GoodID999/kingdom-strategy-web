@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { cancellationRefund, type HeroState, type BuildingAction, type BuildingSite } from '@kingdom/shared'
 import { GameError } from '../../api/game-client'
-import { paintSite } from '../../pixi/site-art'
 import { resolveBuildingStageAsset } from '../../assets'
 import { formatFullNumber as number } from '../../display-format'
 import { interpolate } from '../../i18n/interpolate'
@@ -26,15 +25,7 @@ const job = computed(() => props.city.queues.construction.find(j => j.slotId ===
 const empty = computed(() => !props.site.current && !job.value)
 const target = computed(() => props.site.target)
 const level = (n: number) => interpolate(t.level, { level: n })
-const preview = computed(() => resolveBuildingStageAsset(props.site.type, props.site.current?.level ?? 1).art?.id)
-const miniature = useTemplateRef<HTMLCanvasElement>('miniature')
-watchEffect(() => {
-  const element = miniature.value
-  const ctx = element?.getContext('2d')
-  if (!element || !ctx) return
-  ctx.clearRect(0, 0, element.width, element.height)
-  paintSite(ctx, props.site.type, element.width, element.height)
-})
+const preview = computed(() => resolveBuildingStageAsset(props.site.type, props.site.current?.level ?? 1).art!.id)
 const governing = ref(false)
 const confirming = ref(false)
 const title = computed(() => confirming.value ? t.confirm : empty.value ? t.empty + ' · ' + name.value : name.value)
@@ -160,8 +151,7 @@ function submit() {
         </div>
         <div class="overview">
           <div class="art">
-            <BuildingPreview v-if="preview" :asset-id="preview" :alt="name" />
-            <canvas v-else ref="miniature" width="320" height="224" :aria-label="name" />
+            <BuildingPreview :asset-id="preview" :alt="name" />
             <strong>{{ name }} · {{ site.current ? level(site.current.level) : interpolate(t.target, { level: 1 }) }}</strong>
           </div>
           <div class="details">
@@ -240,7 +230,7 @@ function submit() {
   border: var(--ks-hud-frame);
   color: var(--ks-gold-bright);
 }
-.art .building-preview, .art canvas { width: 94%; height: 112px; object-fit: contain }
+.art .building-preview { width: 94%; height: 112px; object-fit: contain }
 .art strong { width: 100%; border-top: var(--ks-hud-frame); padding-top: var(--ks-space-2); text-align: center }
 .details { align-content: center; gap: var(--ks-space-2); color: var(--ks-text-secondary) }
 .details p, h3 { color: var(--ks-gold-bright); font-size: var(--ks-font-sm) }

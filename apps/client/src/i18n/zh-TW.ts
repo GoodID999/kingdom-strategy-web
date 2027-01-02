@@ -34,7 +34,6 @@ export const zhTW = {
   game: '王國戰略',
   city: '晨星城',
   subtitle: 'Morningstar Castle',
-  prototype: '城景原型',
   show: '顯示建築名稱',
   hide: '隱藏建築名稱',
   syncing: '對時中',
@@ -62,6 +61,9 @@ export const zhTW = {
     'morningstar.building.farm.lv1': '農田',
   },
   innerCity: {
+    market: '市場預定地',
+    monastery: '修道院預定地',
+    plannedInfo: '此處展示預定建築的外觀，尚未開放施工。',
     wall: '城牆預定地',
     wallInfo: '政務廳已達 Lv.3，虛線標出城牆範圍。城牆施工尚未開放。',
     reset: '重置視角',

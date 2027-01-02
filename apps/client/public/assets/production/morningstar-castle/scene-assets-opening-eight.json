@@ -1,0 +1,156 @@
+{
+  "schemaVersion": 1,
+  "packageId": "morningstar.castle.opening-art.eight.v1",
+  "camera": {
+    "sizePx": [
+      1440,
+      810
+    ],
+    "originPx": [
+      0,
+      0
+    ],
+    "zoom": 1,
+    "coordinates": "same_camera_preview_pixels"
+  },
+  "textureScale": 2,
+  "scope": "opening_art_batches_1_and_2",
+  "terrain": {
+    "assetId": "morningstar.terrain.opening",
+    "file": "morningstar-terrain-opening.webp",
+    "bytes": 2528654,
+    "sha256": "c99ba5e2f3b958c36d73dcbbd18b08b433da389210c4872ab021730919288729",
+    "texturePx": [
+      1920,
+      1080
+    ]
+  },
+  "drawOrder": [
+    "terrain",
+    "groundShadows",
+    "buildingBodies"
+  ],
+  "buildings": [
+    {
+      "slotId": "morningstar.quarry.01",
+      "assetId": "morningstar.building.quarry.lv1",
+      "level": 1,
+      "sceneAnchorPx": [
+        843,
+        206
+      ],
+      "body": {
+        "frame": "morningstar.building.quarry.lv1"
+      },
+      "groundShadow": {
+        "frame": "morningstar.building.quarry.lv1.shadow"
+      }
+    },
+    {
+      "slotId": "morningstar.warehouse.01",
+      "assetId": "morningstar.building.warehouse.lv1",
+      "level": 1,
+      "sceneAnchorPx": [
+        601,
+        255
+      ],
+      "body": {
+        "frame": "morningstar.building.warehouse.lv1"
+      },
+      "groundShadow": {
+        "frame": "morningstar.building.warehouse.lv1.shadow"
+      }
+    },
+    {
+      "slotId": "morningstar.granary.01",
+      "assetId": "morningstar.building.granary.lv1",
+      "level": 1,
+      "sceneAnchorPx": [
+        704,
+        271
+      ],
+      "body": {
+        "frame": "morningstar.building.granary.lv1"
+      },
+      "groundShadow": {
+        "frame": "morningstar.building.granary.lv1.shadow"
+      }
+    },
+    {
+      "slotId": "town-hall",
+      "assetId": "morningstar.building.town-hall.lv1",
+      "level": 1,
+      "sceneAnchorPx": [
+        326,
+        278
+      ],
+      "body": {
+        "frame": "morningstar.building.town-hall.lv1"
+      },
+      "groundShadow": {
+        "frame": "morningstar.building.town-hall.lv1.shadow"
+      }
+    },
+    {
+      "slotId": "morningstar.forge.01",
+      "assetId": "morningstar.building.forge.lv1",
+      "level": 1,
+      "sceneAnchorPx": [
+        843,
+        292
+      ],
+      "body": {
+        "frame": "morningstar.building.forge.lv1"
+      },
+      "groundShadow": {
+        "frame": "morningstar.building.forge.lv1.shadow"
+      }
+    },
+    {
+      "slotId": "morningstar.house.01",
+      "assetId": "morningstar.building.house.lv1",
+      "level": 1,
+      "sceneAnchorPx": [
+        205,
+        420
+      ],
+      "body": {
+        "frame": "morningstar.building.house.lv1"
+      },
+      "groundShadow": {
+        "frame": "morningstar.building.house.lv1.shadow"
+      }
+    },
+    {
+      "slotId": "morningstar.lumberyard.01",
+      "assetId": "morningstar.building.lumberyard.lv1",
+      "level": 1,
+      "sceneAnchorPx": [
+        1081,
+        429
+      ],
+      "body": {
+        "frame": "morningstar.building.lumberyard.lv1"
+      },
+      "groundShadow": {
+        "frame": "morningstar.building.lumberyard.lv1.shadow"
+      }
+    },
+    {
+      "slotId": "morningstar.farm.01",
+      "assetId": "morningstar.building.farm.lv1",
+      "level": 1,
+      "sceneAnchorPx": [
+        747,
+        674
+      ],
+      "body": {
+        "frame": "morningstar.building.farm.lv1"
+      },
+      "groundShadow": {
+        "frame": "morningstar.building.farm.lv1.shadow"
+      }
+    }
+  ],
+  "previousManifest": "scene-assets.json"
+}

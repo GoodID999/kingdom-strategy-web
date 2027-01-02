@@ -34,7 +34,6 @@
     {
       "slotId": "town-hall",
       "assetId": "morningstar.building.town-hall.lv1",
-      "name": "政務廳",
       "level": 1,
       "sceneAnchorPx": [
         326,
@@ -50,7 +49,6 @@
     {
       "slotId": "morningstar.house.01",
       "assetId": "morningstar.building.house.lv1",
-      "name": "民房",
       "level": 1,
       "sceneAnchorPx": [
         205,
@@ -66,63 +64,16 @@
     {
       "slotId": "morningstar.lumberyard.01",
       "assetId": "morningstar.building.lumberyard.lv1",
-      "name": "伐木場",
       "level": 1,
       "sceneAnchorPx": [
-        1101,
-        445
+        1081,
+        429
       ],
-      "artDisplayRectPx": {
-        "x": 1073,
-        "y": 408,
-        "width": 55,
-        "height": 37
-      },
       "body": {
-        "file": "lumberyard-lv1.png",
-        "bytes": 17897,
-        "sha256": "e37966cbbd498074fcd62637ae72ea8c31c0b5f10718404b8063cec84fee2de0",
-        "displayRectPx": {
-          "x": 1071,
-          "y": 406,
-          "width": 59,
-          "height": 41
-        },
-        "texturePx": [
-          118,
-          82
-        ],
-        "anchorPx": [
-          60,
-          78
-        ]
+        "frame": "morningstar.building.lumberyard.lv1"
       },
       "groundShadow": {
-        "file": "lumberyard-lv1-shadow.png",
-        "bytes": 1005,
-        "sha256": "6f39229e2d607b129d3b53feac10c7c852bf47b29ea10138202a954067e3ad90",
-        "displayRectPx": {
-          "x": 1068,
-          "y": 431,
-          "width": 69,
-          "height": 22
-        },
-        "texturePx": [
-          138,
-          44
-        ],
-        "anchorPx": [
-          66,
-          28
-        ]
-      },
-      "source": {
-        "file": "lumberyard-lv1-master.png",
-        "bytes": 886113,
-        "sha256": "e04432f6b975905bd55439ebb1916911268a68d474dd5660c80b0a65de7737e3",
-        "art_source": "existing",
-        "origin": "exec-4c516d93-6473-4173-b2bc-d17ce2d63f0e.png",
-        "reference": "77a-morningstar-resource-first-two-stages-concepts.png"
+        "frame": "morningstar.building.lumberyard.lv1.shadow"
       }
     }
   ]

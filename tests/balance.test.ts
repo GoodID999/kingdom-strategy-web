@@ -21,7 +21,7 @@ it('checks the immutable delivery, queries only the registered version and match
   expect(config.rules.opening.resources).toEqual({ wood: 620, stone: 500, iron: 380, food: 720 })
   expect(config.rules.opening.gold).toBe(9000)
   const { buildings } = JSON.parse(readFileSync(
-    'apps/client/public/assets/prototype/morningstar-castle/scene-assets-opening-eight.json', 'utf8'))
+    'apps/client/public/assets/production/morningstar-castle/scene-assets-opening-eight.json', 'utf8'))
   expect(buildings).toHaveLength(8)
   const hall = 'morningstar.building.town-hall.lv1'
   expect(buildings).toContainEqual(expect.objectContaining({ slotId: 'town-hall', assetId: hall, level: 1,
