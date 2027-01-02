@@ -126,7 +126,7 @@ export async function changeHeroes(db: PoolClient, owner: Owner, player: Player,
     'SELECT candidate_id,terms,hero_id FROM hero_candidates WHERE world_id=$3 AND snapshot_id=$1 AND slot_index=$2 FOR UPDATE',
     [snapshotId, slotIndex, owner.worldId])
   if (!row || row.hero_id) throw new CityActionError('CANDIDATE_UNAVAILABLE')
-  const owned = await db.query('SELECT count(*)::int AS n FROM heroes WHERE world_id=$1 AND player_id=$2',
+  const owned = await db.query('SELECT count(*)::int AS n FROM heroes WHERE world_id=$1 AND player_id=$2 AND is_epic=false AND dismissed_at IS NULL',
     [owner.worldId,owner.playerId])
   if (owned.rows[0].n>=rankFor(player.level).heroCap) throw new CityActionError('HERO_CAP_REACHED')
   const c = row.terms

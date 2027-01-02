@@ -13,6 +13,7 @@
   "scripts": {
     "config:sync": "node tools/config-sync.ts",
     "combat:sim": "node tools/combat-sim.ts",
+    "audit:epic": "node --env-file-if-exists=.env tests/transport-browser.ts --epic",
     "audit:lord": "node --env-file-if-exists=.env tests/transport-browser.ts --lord",
     "audit:world": "node --env-file-if-exists=.env tools/phase4-browser.ts",
     "audit:impact": "node --env-file-if-exists=.env tools/impact-browser.ts",

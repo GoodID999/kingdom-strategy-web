@@ -233,7 +233,7 @@ onUnmounted(() => {
   <template v-else>
     <GameShell :cities="cities" :city="city" :ruler="hud.ruler" :wallet="hud.wallet" :now="now"
       :snapshot-at="status === 'online' ? snapshotAt : undefined" :config-version="configVersion"
-      :marches="marches" :clock="clock.now" :reader="client" :lord="client?.lord" :shop="client?.shop" :market="client?.market" :academy="client?.academy" @purchased="apply" :timezone="timezone" :feedback="feedback"
+      :marches="marches" :clock="clock.now" :reader="client" :epic="client?.epic" :lord="client?.lord" :shop="client?.shop" :market="client?.market" :academy="client?.academy" @purchased="apply" :timezone="timezone" :feedback="feedback"
       :unread-report-count="unreadReportCount" :field-refresh="fieldRefresh" @unread="unreadReportCount = $event"
       :tutorial="tutorial" :extra-quests="extraQuests" :reset-at-ms="resetAtMs"
       :quests="quests" :targets="targets" :command="command" :prepare-building="live ? prepareBuilding : undefined"

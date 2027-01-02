@@ -67,9 +67,18 @@ it('binds both daily quest grades to Version C rarity tokens and uses tabular re
   expect(await readFile('apps/client/src/i18n/zh-TW.ts','utf8')).not.toMatch(/台北時間|UTC\+8|台灣時間|有效(?:攻擊|防禦|內政)/)
 })
 
-it('locks the WO-019 reference directory to 136 original images plus eight shop, eight market six academy and eight lord screenshots and their recorded digests', async () => {
+it('locks the WO-019 reference directory to 136 original images plus eight shop, eight market, six academy, eight lord and eight epic screenshots and their recorded digests', async () => {
   const root = 'docs/ui-references'
   const approvedFiles = new Map([
+    ['phase5b3-epic-heroes/01-epic-hall-grid.png','3448dc68438cb82f70ad453998e018f890b6a736b0f24613979a2b2dfb87c0fb'],
+    ['phase5b3-epic-heroes/02-epic-detail-active-skill.png','1737821247fa1a3c9e6668c4cec1535440e284c9f51c5676b21a978b99dd10b6'],
+    ['phase5b3-epic-heroes/03-epic-detail-3000-submitting.png','e26e3d11fbd7e962f14032b10fcab72b2e247d381b1b857bbaa5e99efe9ef5b7'],
+    ['phase5b3-epic-heroes/04-epic-detail-disabled-quota-shop.png','ea9fe5cbd18a1f7dd6d55a4f4dbcff65c7e1d50b643e5fa164a7cae372333376'],
+    ['phase5b3-epic-heroes/05-epic-detail-talked-persuade-cap.png','99190d490cc3a23cafabe109c8e0f73df551c479d8a3c6342220333827082a54'],
+    ['phase5b3-epic-heroes/06-epic-lv5-locked.png','602e2df0b4b2d94042614015614c41202eecf958a5b440181eb8ffc4bdb69f6e'],
+    ['phase5b3-epic-heroes/07-my-heroes-epic-recruited.png','f61b3a9ee67ce1c6aca778d6690e93bbe5ff327409ad181e559eefbaf9fd27d4'],
+    ['phase5b3-epic-heroes/08-epic-retryable-error.png','ca3045903bf576207e085fa937e0a81e143ca732731545a6aa25c79469ca83bb'],
+    ['phase5b3-epic-heroes/UX_CONTRACT.md','91730b227a5a4ea250ca8154e4b880bad601348ae5fad6ae49063d3682cd0c88'],
     ['p5b-2-lord-overview/01-salary-claimable.png','8762851d0c4472650d6dac897500f5b55c4a7c38afc619d855600f07e0061973'],
     ['p5b-2-lord-overview/02-salary-submitting.png','5532863d2f05d9473947b5ae204be93fed4923feb3c005a1e0fe1fc8ca0a971e'],
     ['p5b-2-lord-overview/03-salary-claimed-success.png','47baeb8b793db2abc08d29a7ca33f21f2cf906dfa984cf595c41df00ed865ec4'],
@@ -237,7 +246,7 @@ it('locks the WO-019 reference directory to 136 original images plus eight shop,
     'scenes/field-stages.png', 'scenes/gold-stages.png',
   ]
   const entries = await readdir(root, { recursive: true, withFileTypes: true })
-  expect(entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort()).toEqual(['hud', 'modals', 'p5-ui-1-shop', 'p5-ui-2-city-market', 'p5-ui-3-academy-tech', 'p5b-2-lord-overview', 'scenes'])
+  expect(entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort()).toEqual(['hud', 'modals', 'p5-ui-1-shop', 'p5-ui-2-city-market', 'p5-ui-3-academy-tech', 'p5b-2-lord-overview', 'phase5b3-epic-heroes', 'scenes'])
   const files = entries.filter(entry => !entry.isDirectory())
   expect(files.every(file => file.isFile())).toBe(true)
   expect(files.map(file => [file.parentPath.replaceAll('\\', '/').slice(root.length + 1), file.name].filter(Boolean).join('/')).sort())
@@ -264,7 +273,9 @@ it('locks the WO-019 reference directory to 136 original images plus eight shop,
   expect(createHash('sha256').update(shop.join('\n')).digest('hex')).toBe('a7c80e686a43472d170d0640abb12a100ee830f706f54fe52b9b69f7b687c42b')
   const contract = await readFile(join(root,'p5-ui-1-shop/UX_CONTRACT.md'),'utf8')
   expect(createHash('sha256').update(contract.replaceAll('\r\n','\n')).digest('hex')).toBe('17caedda6fdf4632e33d78211403685e92e6eb3e7fb13d2163f74da70be8df15')
-  expect(expected.filter(file=>!file.endsWith('.md'))).toHaveLength(166)
+  expect(expected.filter(file=>!file.endsWith('.md'))).toHaveLength(174)
+  const epic = 'phase5b3-epic-heroes/UX_CONTRACT.md'
+  expect(createHash('sha256').update(await readFile(join(root,epic))).digest('hex')).toBe(approvedFiles.get(epic))
   const lord = 'p5b-2-lord-overview/UX_CONTRACT.md'
   expect(createHash('sha256').update(await readFile(join(root,lord))).digest('hex')).toBe(approvedFiles.get(lord))
   const academy = 'p5-ui-3-academy-tech/UX_CONTRACT.md'

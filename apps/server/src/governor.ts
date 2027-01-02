@@ -53,7 +53,7 @@ export async function changeGovernor(db:PoolClient, owner:Owner, cityId:string, 
       `SELECT unassigned_carry_ms AS carry,
         EXISTS(SELECT FROM teams WHERE world_id=$1 AND hero_id=$3 AND status<>'disbanded') AS assigned,
         EXISTS(SELECT FROM cities WHERE world_id=$1 AND governor_hero_id=$3) AS governing
-        FROM heroes WHERE world_id=$1 AND player_id=$2 AND hero_id=$3 FOR UPDATE`,[...args,heroId])
+        FROM heroes WHERE world_id=$1 AND player_id=$2 AND hero_id=$3 AND dismissed_at IS NULL FOR UPDATE`,[...args,heroId])
     if (!hero) throw new CityActionError('HERO_OWNERSHIP')
     if (hero.assigned) throw new CityActionError('HERO_ASSIGNED')
     if (hero.governing) throw new CityActionError('HERO_IS_GOVERNOR')

@@ -46,7 +46,7 @@ beforeAll(async () => {
   expect(database).toMatch(/^kingdom_impact_[a-f0-9]{32}$/)
   await admin.query('CREATE DATABASE '+database+' TEMPLATE template0')
   created = true
-  expect(await migrate(pool,clock)).toHaveLength(18)
+  expect(await migrate(pool,clock)).toHaveLength(19)
   // Subtransactions (notably SAVEPOINT user_order) have distinct xmin values.
   // Observe the top-level commit ID only inside this disposable database.
   await pool.query(`CREATE TABLE impact_commits (event_id uuid PRIMARY KEY,tx xid8 NOT NULL);

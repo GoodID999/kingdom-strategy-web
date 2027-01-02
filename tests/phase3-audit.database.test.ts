@@ -82,6 +82,8 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
     'market/orders/:orderId/cancel':{},
     'lord/salary/claim': {}, 'lord/skills/allocate': {allocations:[{skillId:'infantry-atk',delta:1}]},
     'lord/skills/reset': {},
+    'epic-heroes/:namedHeroId/talk':{}, 'epic-heroes/:namedHeroId/gift':{itemTypeId:'epic-pearl'},
+    'epic-heroes/:namedHeroId/persuade':{},
     'shop/purchase': { skuId:'food',quantity:1,expectedCurrency:'gold',expectedUnitPrice:1500,expectedCycleKey:'expired' },
     guests: { region: 'A' }, 'guests/bind': {}, 'internal/cities/hibernate': {}, 'cities/return': { region: 'A' },
     [city+'buildings/construct']: plaza, [city+'buildings/upgrade']: f.upgrade('town-hall'),
@@ -107,7 +109,7 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
     'world/aoi': { x: 0, y: 0, width: 1, height: 1 },
   }
   expect(routes.sort()).toEqual(Object.keys(matrix).map(p => 'POST /api/'+p).sort())
-  expect(routes).toHaveLength(48)
+  expect(routes).toHaveLength(51)
   for (const [route, fields] of Object.entries(matrix)) {
     const guest = route === 'guests', worker = route === 'internal/cities/hibernate', bind = route === 'guests/bind'
     const requestId = uuid(), expectedRevision = guest ? 0 : order.revision
@@ -115,8 +117,8 @@ it('S01 covers the complete POST registry over loopback HTTP including worker an
     const shop = route==='shop/purchase'
     const academy = route.startsWith('academy/')
     const market = route.startsWith('market/') || academy
-    const payload = route.startsWith('lord/') ? {...fields,requestId,expectedRevision} : market ? { ...fields,expectedRevision } : shop ? fields : { ...owner, ...(guest && { playerId: undefined }), ...fields }
-    const path = route.replace(':orderId',uuid()).replace(':cityId',f.cityId).replace(':formationId',formationId).replace(':questId','B01')
+    const payload = route.startsWith('lord/') || route.startsWith('epic-heroes/') ? {...fields,requestId,expectedRevision} : market ? { ...fields,expectedRevision } : shop ? fields : { ...owner, ...(guest && { playerId: undefined }), ...fields }
+    const path = route.replace(':namedHeroId','aurelian').replace(':orderId',uuid()).replace(':cityId',f.cityId).replace(':formationId',formationId).replace(':questId','B01')
       .replace(':reportId',uuid()).replace(':battleId',uuid()).replace(':heroId',heroId).replace(':targetId',targetId)
     const ticket = guest ? await admissions.guest({ worldId, requestId, expectedRevision: 0, region: 'A', subjectHash }, '127.0.0.1', true)
       : worker ? await admissions.hibernate(owner)

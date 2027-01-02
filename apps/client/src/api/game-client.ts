@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import type { BattleReportPayload } from '@kingdom/shared/combat'
-import type { LordAction, LordOverview, GrowthAction, FieldAction, FieldDetail, BuildingAction, ShelterAction, QuestAction, MilitaryAction, HeroAction, FormationAction, PlayerSnapshot, WorldCell, WorldConfig } from '@kingdom/shared'
+import type { EpicOverview, EpicOrder, LordAction, LordOverview, GrowthAction, FieldAction, FieldDetail, BuildingAction, ShelterAction, QuestAction, MilitaryAction, HeroAction, FormationAction, PlayerSnapshot, WorldCell, WorldConfig } from '@kingdom/shared'
 import type { Academy, ResearchIntent } from '../../../server/src/modules/academy/contract'
 import type { Intent, Overview, Plaza, Resource, Sort } from '../../../server/src/modules/market/contract'
 import type { Catalog, Purchase, QueueCapacity, ShopReceipt } from '../../../server/src/modules/shop/contract'
@@ -19,6 +19,7 @@ export interface ReportEntry {
 type Inbox = { reports: ReportEntry[], nextCursor: string | null }
 export type AcademyApi = ReturnType<typeof createGameClient>['academy']
 export type MarketApi = ReturnType<typeof createGameClient>['market']
+export type EpicApi = ReturnType<typeof createGameClient>['epic']
 export type LordApi = ReturnType<typeof createGameClient>['lord']
 export type ShopApi = ReturnType<typeof createGameClient>['shop']
 export type WorldReader = Pick<ReturnType<typeof createGameClient>, 'field' | 'reports' | 'report' | 'prepareRead'>
@@ -245,6 +246,10 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
         { beneficiaryCityId: action.beneficiaryCityId, replaceTargetId: action.replaceTargetId }
     } else if (kind === 'heal' || kind === 'expand-slots') route = city + 'shelter/' + kind
     else if (kind === 'dismiss' || kind === 'reopen') route = 'tutorial/' + kind
+    else if (kind === 'rename' || kind === 'dismiss-hero') {
+      route = 'heroes/state'
+      body = {...payload,action:kind==='rename' ? 'rename' : 'dismiss'}
+    }
     else if (kind === 'governor') {
       route = city + kind
       body = { heroId:action.heroId }
@@ -429,6 +434,17 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
         configVersion:result.snapshot.configVersion }
     },
   }
+  const epic = {
+    async read(signal:AbortSignal) {
+      return (await revisionRequest<EpicOverview>('epic-heroes',AbortSignal.any([signal,AbortSignal.timeout(6000)]))).data
+    },
+    async submit({action,namedHeroId,...fields}:EpicOrder,signal:AbortSignal) {
+      const path='epic-heroes/'+encodeURIComponent(namedHeroId)+'/'+action
+      return (await revisionRequest<{recruitedHeroId?:string,affinity:number}>(path,
+        AbortSignal.any([signal,AbortSignal.timeout(6000)]),{key:fields.idempotencyKey,fields})).data
+    },
+    sync:market.sync,
+  }
   const lord = {
     async read(signal:AbortSignal) {
       return (await revisionRequest<LordOverview>('lord/overview',AbortSignal.any([signal,AbortSignal.timeout(6000)]))).data
@@ -472,7 +488,7 @@ export function createGameClient(storage: StoragePort = sessionStorage, getGrant
       },
     },chunk)
   }
-  return { sync, prepare, localControl, prepareRead, shop, market, academy, lord, connect, disconnect,
+  return { sync, prepare, localControl, prepareRead, shop, market, academy, epic, lord, connect, disconnect,
     field: (id: string, signal: AbortSignal) => get<FieldDetail>('world/fields/' + id, signal),
     reports: (cursor: string | null, signal: AbortSignal) => get<Inbox>('reports?limit=20' +
       (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), signal),

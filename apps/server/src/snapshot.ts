@@ -3,6 +3,7 @@ import { readMarches } from './march-target.ts'
 import { questSnapshot } from './quests.ts'
 import { subscribeQuests } from './quest-events.ts'
 import { treatmentOrders, treatments } from './shelter.ts'
+import { epicPending } from './epic-heroes.ts'
 import { readCommand } from './heroes.ts'
 import { trainingQueue } from './military.ts'
 import { resetSchedule } from './game-time.ts'
@@ -10,7 +11,7 @@ import { DEFAULT_WORLD_TIMEZONE, type PlayerSnapshot } from '@kingdom/shared'
 import { resources } from '@kingdom/shared/config'
 import type { PoolClient } from 'pg'
 import { lordSummary } from './lord.ts'
-import { configFor, lordPack } from './balance.ts'
+import { configFor, epicPack, lordPack } from './balance.ts'
 import { readBatch } from './database.ts'
 import { baseMarchSlots } from './march-target.ts'
 import type { QueueCapacity } from './modules/shop/contract.ts'
@@ -114,6 +115,7 @@ export async function readSnapshot(db: PoolClient, owner: { worldId: string, pla
     questSnapshot(db, owner, config, now, player.world_timezone), readMarches(db, owner),
     unreadReportCount(db, owner), readCommand(db, owner, player.world_timezone, now), lordSummary(db,owner,now),
   )
+  if (summary.level>=epicPack.unlockLevel) command.epicPending=await epicPending(db,owner,now)
   return { ...quests, resetAtMs, salaryResetAtMs, configVersion: config.configVersion, level: summary.level,
     marches, unreadReportCount: unread,
     lordSummary:summary, nextRenown: lordPack.levels[summary.level]?.renown, constructionSlots: config.rules.opening.constructionSlots,

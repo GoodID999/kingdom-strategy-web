@@ -16,7 +16,7 @@ function client(f:Guest) {
   }
   async function buy(quantity:number,skuId='lord-skill-reset') {
     const {items} = await get('shop/catalog')
-    expect(items).toHaveLength(23)
+    expect(items).toHaveLength(31)
     const item = items.find((i:{skuId:string})=>i.skuId===skuId)
     if (skuId==='lord-skill-reset') expect(item).toMatchObject({unitPrice:2000,currency:'gold',limitType:'weekly',limitMax:3,
       iconAssetId:'ui.icon.item.lord-skill-reset-ticket'})

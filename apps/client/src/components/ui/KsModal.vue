@@ -70,7 +70,7 @@ function onKey(event: KeyboardEvent) {
             <i aria-hidden="true" />
           </div>
           <slot name="header" />
-          <KsButton class="ks-modal__close" size="sm" :aria-label="t.ui.close" @click="open = false">
+          <KsButton class="ks-modal__close" size="sm" :aria-label="t.ui.close" :disabled="size==='heroes' && preventDismiss" @click="open = false">
             <span v-if="size==='shop' || size==='market'">×</span>
             <HudIcon v-else name="close" tone="mist" :asset-id="size==='academy' ? 'ui.icon.common.close' : undefined" />
           </KsButton>
@@ -145,7 +145,10 @@ function onKey(event: KeyboardEvent) {
 .ks-modal-scrim:has(.ks-modal:is([data-size=heroes],[data-size=quest],[data-size=report])) {
   background: color-mix(in srgb, var(--ks-bg-scrim) 60%, transparent);
 }
-.ks-modal[data-size=heroes] { inline-size: min(100%, 966px) }
+.ks-modal-scrim:has([data-size=heroes]) { padding: 0 }
+.ks-modal[data-size=heroes] { inline-size: min(100%,1160px); height:664px; top:5px; border-color:var(--ks-gold-muted) }
+.ks-modal[data-size=heroes] .ks-modal__body { padding:0 20px 12px }
+.ks-modal[data-size=heroes] .ks-modal__close { min-height:44px; width:44px }
 .ks-modal[data-size=quest] { inline-size: min(100%, 890px) }
 .ks-modal[data-size=report] {
   inline-size: min(100%, 986px); top: max(-20px, (640px - 100vh) / 2);
@@ -212,4 +215,6 @@ function onKey(event: KeyboardEvent) {
 .ks-modal[data-size=lord] .ks-modal__header { height:56px; grid-template-columns:auto 1fr 44px; background:var(--ks-bg-obsidian) }
 .ks-modal[data-size=lord] .ks-modal__title h2 { font:bold 20px var(--ks-font-body); letter-spacing:0 }
 .ks-modal[data-size=lord] .ks-modal__close { grid-column:3; min-height:44px }
+.ks-modal[data-size=heroes] .ks-modal__header { height:48px; padding-block:0; background:var(--ks-bg-card) }
+.ks-modal[data-size=heroes] :deep(.ks-tabs button) { height:44px; padding-inline:18px }
 </style>

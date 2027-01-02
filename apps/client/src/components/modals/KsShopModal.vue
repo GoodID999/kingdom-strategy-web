@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import type { Category, ShopItem } from '../../../../server/src/modules/shop/contract'
 import type { ShopApi } from '../../api/game-client'
 import { truncateDisplayName } from '../../display-format'
@@ -10,7 +10,7 @@ import ShopArt from './ShopArt.vue'
 import ShopCurrency from './ShopCurrency.vue'
 import ShopDrawer from './ShopDrawer.vue'
 
-const props = defineProps<{ api?:ShopApi, cityId?:string, wallet:{ gold:number,gem:number } }>()
+const props = defineProps<{ api?:ShopApi, offerId?:string, cityId?:string, wallet:{ gold:number,gem:number } }>()
 const emit = defineEmits<{ close:[], purchased:[state:Awaited<ReturnType<ShopApi['sync']>>],error:[error:unknown] }>()
 const { catalog,failed,category,selected,slots,items,active,now,load,purchase } =
   useShop(props.api,state=>emit('purchased',state),error=>emit('error',error),props.cityId)
@@ -19,6 +19,13 @@ const categories: Category[] = ['gold_shop','gem_bundles','healing_expansion']
 const track = useTemplateRef<HTMLElement>('track')
 const page = ref(0)
 const pages = computed(()=>Math.ceil(items.value.length/8))
+watch(track,el=>{
+  if (!el || !props.offerId) return
+  const index=items.value.findIndex(i=>i.skuId===props.offerId)
+  if (index<0) return
+  selected.value=props.offerId
+  el.children[index]?.scrollIntoView({block:'nearest',inline:'center'})
+},{flush:'post'})
 function switchTo(key:Category) {
   category.value=key
   selected.value=''

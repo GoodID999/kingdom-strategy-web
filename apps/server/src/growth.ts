@@ -1,6 +1,7 @@
 import { heroBonuses, statTotal } from '@kingdom/shared'
 import type { Equipment, GrowthAction, Hero, HeroState } from '@kingdom/shared'
 import type { PoolClient } from 'pg'
+import { epicIdentity } from './epic-heroes.ts'
 import { activeConfig } from './balance.ts'
 import { CityActionError, readBatch, type PlayerRequest } from './database.ts'
 import { prepareLines } from './settlement.ts'
@@ -63,7 +64,7 @@ export const progressionColumns = `growth_milli AS "growthMilli",
   json_build_object('attack',talent_attack,'defense',talent_defense,'internal',talent_internal) AS talents,
   json_build_object('attack',allocated_attack,'defense',allocated_defense,'internal',allocated_internal) AS "allocatedStats"`
 
-// Candidate terms already include the tier-one innate effect at recruitment.
+// Recruitment terms include the original innate effect. Later book upgrades keep this baseline.
 export function baseStats(hero: Pick<Hero,'attack'|'defense'|'administration'|'skills'|
   'level'|'growthMilli'|'talents'|'allocatedStats'>) {
   const { current, nextTalentBonus, freePoints, earnedFreePoints } = heroBonuses(hero,pack.heroProgression)
@@ -73,14 +74,14 @@ export function baseStats(hero: Pick<Hero,'attack'|'defense'|'administration'|'s
   for (const s of hero.skills) {
     if (s?.source !== 'innate') continue
     if (s.family === 'attack' || s.family === 'guard' || s.family === 'administration') {
-      base[s.family === 'guard' ? 'defense' : s.family] -= activeConfig.skill(s.family,1).perLevel
+      base[s.family === 'guard' ? 'defense' : s.family] -= s.name ? s.perLevel : activeConfig.skill(s.family,1).perLevel
     }
   }
   return base
 }
 
 function effective(hero: Hero, pieces: Equipment[]) {
-  const result = { ...hero,...baseStats(hero) }
+  const result = { ...hero,...baseStats(hero),...(hero.namedHeroId && epicIdentity(hero.namedHeroId)) }
   result.equipment = slots.map(slot => pieces.find(g => g.slotType === slot)?.equipmentInstanceId ?? null)
   for (const g of pieces) {
     result.attack += g.attack
@@ -95,16 +96,16 @@ function effective(hero: Hero, pieces: Equipment[]) {
     if (family === 'attack' || family === 'guard' || family === 'administration') {
       result[family === 'guard' ? 'defense' : family] += hero.level * perLevel
     }
-    return { family,tier,perLevel,percent,source: s.source }
+    return { family,tier,perLevel,percent,source: s.source,...(s.name && {name:s.name}) }
   })
   return result
 }
 
 async function heroesFor(db: PoolClient, owner: Owner, heroId?: string) {
   const { rows } = await db.query<Hero>(`SELECT hero_id AS "heroId",template_id AS template,display_name AS name,
-    role,level,xp::int,attack,defense,administration::float,command::float,capacity,skills,${progressionColumns},
+    is_epic AS "isEpic",named_hero_id AS "namedHeroId",role,level,xp::int,attack,defense,administration::float,command::float,capacity,skills,${progressionColumns},
     (SELECT city_id FROM cities c WHERE c.governor_hero_id=heroes.hero_id AND c.world_id=heroes.world_id) AS "governorCityId" FROM heroes
-    WHERE world_id=$1 AND player_id=$2 AND ($3::uuid IS NULL OR hero_id=$3) ORDER BY hero_id ${heroId ? 'FOR UPDATE' : ''}`,
+    WHERE world_id=$1 AND player_id=$2 AND dismissed_at IS NULL AND ($3::uuid IS NULL OR hero_id=$3) ORDER BY hero_id ${heroId ? 'FOR UPDATE' : ''}`,
   [owner.worldId,owner.playerId,heroId])
   return rows
 }
@@ -147,10 +148,30 @@ export async function changeGrowth(db: PoolClient, owner: Owner, intent: Exclude
   const { heroId } = intent
   const [hero] = await heroesFor(db,owner,heroId)
   if (!hero) throw new CityActionError('HERO_OWNERSHIP')
+  if (hero.isEpic && (intent.kind==='rename' || intent.kind==='dismiss-hero')) throw new CityActionError('EPIC_PERMANENT')
   const { rows: [team] } = await db.query<{ status: string,team_id: string }>(`SELECT status,team_id FROM teams
     WHERE world_id=$1 AND player_id=$2 AND hero_id=$3 AND status<>'disbanded' FOR UPDATE`,[...params,heroId])
   if (team && team.status !== 'idle') throw new CityActionError('HERO_LOCKED_IN_DEPLOYMENT')
   const evidence = { heroId, growthVersion: pack.version }
+  if (intent.kind==='rename') {
+    const name=intent.name.trim().normalize('NFC')
+    if (!name || /[\p{Cc}\p{Cf}]/u.test(name) || [...new Intl.Segmenter().segment(name)].length>30) {
+      throw new CityActionError('INVALID_HERO_NAME')
+    }
+    await db.query(`UPDATE heroes SET display_name=$4,updated_at=$5,revision=revision+1
+      WHERE world_id=$1 AND player_id=$2 AND hero_id=$3`,[...params,heroId,name,now])
+    return {...evidence,before:hero.name,name,reasonCode:'HERO_RENAMED'}
+  }
+  if (intent.kind==='dismiss-hero') {
+    if (team) throw new CityActionError('HERO_ASSIGNED')
+    if (hero.governorCityId) throw new CityActionError('HERO_IS_GOVERNOR')
+    await db.query(`UPDATE hero_equipment SET equipped_hero_id=NULL
+      WHERE world_id=$1 AND player_id=$2 AND equipped_hero_id=$3`,[...params,heroId])
+    // Preserve hired-candidate links and battle evidence after departure.
+    await db.query(`UPDATE heroes SET dismissed_at=$4,updated_at=$4,revision=revision+1
+      WHERE world_id=$1 AND player_id=$2 AND hero_id=$3`,[...params,heroId,now])
+    return {...evidence,name:hero.name,reasonCode:'HERO_DISMISSED'}
+  }
   if (intent.kind === 'allocate' || intent.kind === 'reset') {
     const before = hero.allocatedStats
     const after = { attack:0, defense:0, internal:0 }
@@ -188,7 +209,7 @@ export async function changeGrowth(db: PoolClient, owner: Owner, intent: Exclude
     if (!stock) throw new CityActionError('SKILL_BOOK_REQUIRED')
     const { lines } = await prepareLines(db,owner,[{ assetId: stock.id, delta: -1 }],uuid,now)
     const source = prior?.source ?? 'learned'
-    hero.skills[index] = { family,tier,source,perLevel: book.perLevel,percent: book.percent }
+    hero.skills[index] = { family,tier,source,...(prior?.name && {name:prior.name}),perLevel: book.perLevel,percent: book.percent }
     await db.query('UPDATE heroes SET skills=$2,revision=revision+1,updated_at=$3 WHERE world_id=$4 AND hero_id=$1',
       [heroId,JSON.stringify(hero.skills),now, owner.worldId])
     return { ...evidence,lines,index,family,tier,source,itemId,reasonCode: 'HERO_SKILL_LEARNED' }

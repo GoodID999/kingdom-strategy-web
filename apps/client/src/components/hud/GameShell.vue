@@ -4,7 +4,7 @@ import LordBadge from '../modals/LordBadge.vue'
 import { lordCopy } from '../../i18n/zh-TW'
 import KsShopModal from '../modals/KsShopModal.vue'
 import KsAcademyTechModal from '../academy/KsAcademyTechModal.vue'
-import type { LordApi, AcademyApi, MarketApi, ShopApi, WorldReader } from '../../api/game-client'
+import type { EpicApi, LordApi, AcademyApi, MarketApi, ShopApi, WorldReader } from '../../api/game-client'
 import CityPlaza from '../../views/city/CityPlaza.vue'
 import KsMarketModal from '../market/KsMarketModal.vue'
 import BattleReportModal from '../modals/BattleReportModal.vue'
@@ -22,7 +22,6 @@ import QuestModal from '../modals/QuestModal.vue'
 import ShelterModal from '../modals/ShelterModal.vue'
 import KsActionFeedback from '../ui/KsActionFeedback.vue'
 import { duration, useMilitaryOrder } from '../modals/military-action'
-import HeroModal from '../modals/HeroModal.vue'
 import FormationModal from '../modals/FormationModal.vue'
 import PlazaModal from '../modals/PlazaModal.vue'
 import BarracksModal from '../modals/BarracksModal.vue'
@@ -42,6 +41,7 @@ import TopResourceBar from './TopResourceBar.vue'
 import WorldMapControls from './WorldMapControls.vue'
 import { remainingSeconds, cityCoordinates, type Destination, type HudCity, type HudRuler, type PrepareCityAction, type QueueAction, type Scene } from './hud-model'
 
+const HeroModal = defineAsyncComponent(()=>import('../modals/HeroModal.vue'))
 const LordOverviewModal = defineAsyncComponent(()=>import('../modals/LordOverviewModal.vue'))
 
 const props = defineProps<{
@@ -65,6 +65,7 @@ const props = defineProps<{
   targets?: QuestTarget[]
   command?: HeroState
   reader?: WorldReader
+  epic?: EpicApi
   lord?: LordApi
   shop?: ShopApi
   market?: MarketApi
@@ -144,7 +145,13 @@ function enterCastle(cityId: string) {
   scene.value = 'castle'
 }
 
+const giftOffer=ref<string>()
+function openGift(offerId:string) {
+  openDestination('shop')
+  giftOffer.value=offerId
+}
 function openDestination(target: Destination) {
+  giftOffer.value=undefined
   if (target === 'barracks' && props.prepareBuilding && props.city.military && props.city.status === 'on_map') {
     const { batches, units } = props.city.military
     militaryUnit.value = batches[0]?.unitId ?? units.find(u => props.city.sites?.some(s =>
@@ -327,7 +334,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
 </script>
 
 <template>
-  <main class="game-shell" :class="{ overview:lordOpen }" :data-config-version="configVersion">
+  <main class="game-shell" :class="{ overview:lordOpen, 'hero-open':modalOpen && destination==='heroes' }" :data-config-version="configVersion">
     <section id="game-canvas" class="canvas" :data-scene="scene"
       :aria-label="interpolate(t.canvas, { scene: t.scenes[scene], city: city.name,
         coordinates: cityCoordinates(city), status: t.cityStatus[city.status] })">
@@ -397,7 +404,7 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
       <p v-if="message" role="alert">{{ message }}</p>
       <p v-else><span>{{ t.system }}</span>{{ t.noMessages }}</p>
     </KsPanel>
-    <BottomNavBar :unread-reports="unreadReportCount" :gem="wallet.gem" :reward-ready="current?.status === 'claimable' || !!extraQuests?.some(row => row.status === 'claimable')" :active="modalOpen ? destination : undefined" @open="openDestination" />
+    <BottomNavBar :epic-pending="command?.epicPending" :unread-reports="unreadReportCount" :gem="wallet.gem" :reward-ready="current?.status === 'claimable' || !!extraQuests?.some(row => row.status === 'claimable')" :active="modalOpen ? destination : undefined" @open="openDestination" />
 
     <BarracksModal v-if="militaryUnit && prepareBuilding && city.military" :city="city" :initial="militaryUnit"
       :prepare="prepareBuilding" :pending="pending" :now="now" @close="militaryUnit = undefined" @upgrade="upgradeFacility" />
@@ -418,13 +425,13 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
       @sync="emit('purchased',$event)" @close="marketTab=undefined" @error="emit('error',$event)" />
     <KsAcademyTechModal v-else-if="modalOpen && destination==='research'" :api="academy" :wake="wake"
       @close="modalOpen=false" @sync="emit('purchased',$event)" @deadline="researchEnd=$event" @manage="manageAcademy" />
-    <KsShopModal v-else-if="modalOpen && destination === 'shop'" :api="shop" :city-id="city.isCapital ? undefined : city.id" :wallet="wallet"
+    <KsShopModal v-else-if="modalOpen && destination === 'shop'" :offer-id="giftOffer" :api="shop" :city-id="city.isCapital ? undefined : city.id" :wallet="wallet"
       @purchased="emit('purchased',$event)" @close="modalOpen=false" @error="emit('error',$event)" />
     <QuestModal v-else-if="modalOpen && destination === 'quests' && quests" :quests="quests" :busy="busy" :locked="locked"
       :extra="extraQuests" :server-time-ms="now" :reset-at-ms="resetAtMs"
       @claim="send({ kind: 'claim', questId: $event.id, resetWindow: $event.resetWindow, entrySource: 'quest-panel' })"
       :countdown="countdown" :retry="!!retry" :error="error" @activate="guide(true)" @resend="resend" @close="modalOpen = false" />
-    <HeroModal :recruit-first="recruitFirst" v-else-if="modalOpen && destination === 'heroes' && command && prepareBuilding"
+    <HeroModal :epic-api="epic" :wake="wake" @shop="openGift" @sync="emit('purchased',$event)" :recruit-first="recruitFirst" v-else-if="modalOpen && destination === 'heroes' && command && prepareBuilding"
       :command="command" :city="city" :cities="cities" :gold="wallet.gold" :now="now" :pending="pending"
       :prepare="prepareBuilding" @success="success" @close="modalOpen = false" />
     <FormationModal v-else-if="modalOpen && destination === 'army' && command && prepareBuilding && city.military"
@@ -450,6 +457,14 @@ async function queueAction(_cityId: string, _jobId: string, action: QueueAction)
 
 <style scoped>
 .ticket-stock { display:flex; align-items:center; gap:12px; color:var(--ks-gold-bright) }
+.hero-open :deep(.main-nav) { bottom:8px; height:56px; padding-block:2px }
+.hero-open :deep(.main-nav .ks-button) { grid-template-rows:28px 20px; min-height:44px }
+.hero-open :deep(.main-nav .caption) { line-height:18px }
+.hero-open :deep(.main-nav .art) { font-size:24px }
+.hero-open .messages { bottom:8px; height:56px; min-height:0; padding-block:4px }
+.hero-open .messages p { padding-block:2px }
+.hero-open .canvas { filter:brightness(.48) }
+.hero-open :deep(.quick-quest),.hero-open :deep(.castle-strip),.hero-open .castle-info > :not(.identity) { visibility:hidden }
 .overview .canvas { opacity:.07 }
 .game-shell.overview { background:var(--ks-bg-recessed) }
 .overview :deep(.identity:has(.lord-dot)) { border-color:var(--ks-gold-primary); box-shadow:var(--ks-shop-glow) }

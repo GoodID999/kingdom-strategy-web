@@ -1,3 +1,5 @@
+import { grantItems } from '../apps/server/src/growth.ts'
+import { inTransaction } from '../apps/server/src/database.ts'
 import { serveClient } from './serve-client.ts'
 import { clearTransport } from './transport-fixture.ts'
 import type { GameClock } from '@kingdom/shared'
@@ -71,7 +73,7 @@ export async function auditWorld(clock: GameClock, seed = 42, area = false, buil
     await pool.query('CREATE SCHEMA '+schema)
     created = true
     const migrations = await migrate(pool,clock)
-    if (migrations.length!==18 || migrations[17]!=='0018_lord_overview.sql') throw new Error('Migration mismatch')
+    if (migrations.length!==19 || migrations[18]!=='0019_epic_heroes.sql') throw new Error('Migration mismatch')
     const worldId = area ? uuid() : await createTestWorld(pool)
     if (area) {
       const { right, bottom } = activeConfig.areaA!
@@ -111,21 +113,22 @@ export async function auditWorld(clock: GameClock, seed = 42, area = false, buil
       await createSettlementService(pool,redis,clock,()=>[])({...owner,requestId:uuid()},
         {kind:'post',reasonCode:'AUDIT_INVITATIONS',changes:[{assetId,delta:2}]})
     }
-    async function lordSeed() {
+    async function lordSeed(renown=1540,gifts:{itemId:string,quantity:number}[]=[]) {
       const {rows:[owner]} = await pool.query(`SELECT p.world_id AS "worldId",p.player_id AS "playerId",
         s.session_id AS "sessionId",p.revision AS "expectedRevision",asset_id AS "assetId" FROM players p
         JOIN player_sessions s USING(world_id,player_id) JOIN assets USING(world_id,player_id)
         WHERE s.revoked_at IS NULL AND bucket='renown'`)
+      const items=await inTransaction(pool,db=>grantItems(db,owner,worldId,gifts,clock.now(),uuid))
       await createSettlementService(pool,redis,clock,()=>[])({...owner,requestId:uuid()},
-        {kind:'post',reasonCode:'AUDIT_LORD',changes:[{assetId:owner.assetId,delta:1540}]})
+        {kind:'post',reasonCode:'AUDIT_LORD',changes:[{assetId:owner.assetId,delta:renown},...items]})
     }
-    async function shopFunds() {
+    async function shopFunds(currency:'premium'|'gold'='premium') {
       const { rows:[owner] } = await pool.query(`SELECT p.world_id AS "worldId",p.player_id AS "playerId",
         s.session_id AS "sessionId",p.revision AS "expectedRevision",asset_id AS "assetId" FROM players p
         JOIN player_sessions s USING(world_id,player_id) JOIN assets USING(world_id,player_id)
-        WHERE s.revoked_at IS NULL AND bucket='currency' AND asset_key='premium'`)
+        WHERE s.revoked_at IS NULL AND bucket='currency' AND asset_key=$1`,[currency])
       await createSettlementService(pool,redis,clock,()=>[])({...owner,requestId:uuid()},
-        {kind:'post',reasonCode:'AUDIT_SHOP',changes:[{assetId:owner.assetId,delta:420}]})
+        {kind:'post',reasonCode:'AUDIT_SHOP',changes:[{assetId:owner.assetId,delta:currency==='premium'?420:15000}]})
     }
     const advance = (seed?: () => number) => createMarchService(pool,redis,clock).advanceWorldByClock(worldId,seed)
     const fight = (battleId:string) => createBattleService(pool,redis,clock).advanceBattleSegments({worldId,battleId})

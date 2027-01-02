@@ -2,6 +2,7 @@ import { authorizeEntities } from './scope.ts'
 import { worldKey } from './world-keys.ts'
 import { lockQueue } from './modules/academy/settlement.ts'
 import { changeGovernor } from './governor.ts'
+import { changeEpic, type EpicIntent } from './epic-heroes.ts'
 import { changeGrowth } from './growth.ts'
 import { checkClaim, claimQuest, unlockNext, viewGoldField } from './quests.ts'
 import { changeShelter } from './shelter.ts'
@@ -90,7 +91,7 @@ export function createGuestService(pool: Pool, redis: Redis, clock: GameClock, c
 }
 
 type PlayerIntent = Exclude<MapIntent, { kind: 'hibernate' }> | Binding | BuildingIntent | MilitaryIntent
-  | GrowthAction | QuestAction | (ShelterAction & { cityId: string }) | FormationIntent | Exclude<HeroAction, { kind: 'state' }> | { kind: 'catchUp' }
+  | EpicIntent | GrowthAction | QuestAction | (ShelterAction & { cityId: string }) | FormationIntent | Exclude<HeroAction, { kind: 'state' }> | { kind: 'catchUp' }
 type Operation =
   | { request: PlayerRequest, intent: PlayerIntent }
   | { request: OwnerRequest, intent: { kind: 'hibernate' }, policy: IdlePolicy }
@@ -150,7 +151,7 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
       const formation = intent.kind === 'create' || intent.kind === 'update' || intent.kind === 'disband'
       const governor = intent.kind === 'governor'
       const stats = intent.kind === 'allocate' || intent.kind === 'reset'
-      const growth = stats || intent.kind === 'dismiss' || intent.kind === 'reopen' || intent.kind === 'equip' ||
+      const growth = stats || intent.kind === 'rename' || intent.kind === 'dismiss-hero' || intent.kind === 'dismiss' || intent.kind === 'reopen' || intent.kind === 'equip' ||
         intent.kind === 'unequip' || intent.kind === 'learn'
       const withSnapshot = governor || growth || quest || shelter || heroes || formation || building || military || intent.kind === 'catchUp'
       if (!previous && (intent.kind === 'update' || intent.kind === 'disband')) await guardCombat(db, request, intent)
@@ -173,7 +174,7 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
       if (governor || growth || quest || intent.kind === 'hibernate') await db.query(
         'SELECT city_id FROM cities WHERE world_id=$1 AND player_id=$2 ORDER BY city_id ASC FOR UPDATE',[worldId,playerId])
       const completed = intent.kind !== 'bind' && await settleCityEvents(db, request, player, now, uuid,
-        formation || building || military || shelter ? intent : intent.kind === 'catchUp' ? 'catchUp' : heroes || quest || growth || governor ? 'view' : 'map',
+        formation || building || military || shelter ? intent : intent.kind === 'catchUp' ? 'catchUp' : intent.kind==='epic' || heroes || quest || growth || governor ? 'view' : 'map',
         undefined, governor || stats || intent.kind==='hibernate' ? intent : undefined)
       const result: Result = {
         eventId: uuid(), requestId, configVersion: player.config_version, committedRevision: player.revision + 1,
@@ -183,7 +184,11 @@ export function createWorldCommands(pool: Pool, redis: Redis, clock: GameClock,
       let kind: string
       let cityIds: string[] = []
       let nextQuest: string | undefined
-      if (governor) {
+      if (intent.kind==='epic') {
+        const change=await changeEpic(db,request,player,intent,now,uuid,options.draw)
+        Object.assign(result,change)
+        kind=change.reasonCode
+      } else if (governor) {
         const change = await changeGovernor(db,request,intent.cityId,intent.heroId,now)
         Object.assign(result,change)
         cityIds = [intent.cityId]

@@ -16,6 +16,14 @@ function freeze<T>(object: T): T {
 
 const digest = (data: string) => createHash('sha256').update(data).digest('hex')
 
+export function loadEpicPack(file = new URL('./generated/release/p5b3-epic-hero-pack.json',import.meta.url)) {
+  const raw = readFileSync(file,'utf8')
+  if (digest(raw)!=='4dd5b985f26566bb41746738429c10fc5885341c71cba24d4e62b18be2bf7906') {
+    throw new Error('Epic pack checksum mismatch')
+  }
+  return freeze(JSON.parse(raw) as typeof import('./generated/release/p5b3-epic-hero-pack.json'))
+}
+
 export function loadLordPack(file = new URL('./generated/release/p5b2-lord-pack.json',import.meta.url)) {
   const raw = readFileSync(file,'utf8')
   if (digest(raw)!=='afa4a729044ecfd906e71d3b577bca059566244224dcfd24ac72293a6d5a32e0') {

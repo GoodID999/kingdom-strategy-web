@@ -134,3 +134,54 @@
   --ks-report-header-rule: #5f5444;
   --ks-report-socket: #161a1e;
 }
+
+:root {
+  /* Epic portrait and gift illustrations */
+  --ks-epic-sky: #2b354b;
+  --ks-epic-hair: #d3aa59;
+  --ks-epic-skin: #e5b995;
+  --ks-epic-shade: #cb9777;
+  --ks-epic-mantle: #802e28;
+  --ks-epic-trim: #ceab65;
+  --ks-epic-violet: #302e48;
+  --ks-epic-hair-gold: #cba45e;
+  --ks-epic-blue: #344e69;
+  --ks-epic-linen: #f2dfbd;
+  --ks-epic-night: #1e3542;
+  --ks-epic-silver: #ccdbe5;
+  --ks-epic-pine: #214f44;
+  --ks-epic-ice: #88acbf;
+  --ks-epic-ivory: #ead0b9;
+  --ks-epic-iris: #38324a;
+  --ks-epic-smoke: #938798;
+  --ks-epic-plum: #442f51;
+  --ks-epic-lilac: #c7adcb;
+  --ks-epic-umber: #392b25;
+  --ks-epic-chestnut: #59301e;
+  --ks-epic-rust: #804525;
+  --ks-epic-copper: #d2894a;
+  --ks-epic-walnut: #392e29;
+  --ks-epic-auburn: #753629;
+  --ks-epic-leather: #683f2f;
+  --ks-epic-brass: #ddad63;
+  --ks-epic-clay: #392920;
+  --ks-epic-coffee: #30221b;
+  --ks-epic-earth: #51392b;
+  --ks-epic-ochre: #bc6939;
+  --ks-epic-sienna: #cb936e;
+  --ks-epic-forest: #213834;
+  --ks-epic-ink: #211d1d;
+  --ks-epic-teal: #215044;
+  --ks-epic-sand: #d5af6a;
+  --ks-epic-bronze: #ba825c;
+  --ks-epic-eyes: #231d1b;
+  --ks-epic-agate: #cb5938;
+  --ks-epic-pearl: #dce4ef;
+  --ks-epic-pearl-shade: #73889f;
+  --ks-epic-dew: #559fda;
+  --ks-epic-leaf: #99b2c7;
+  --ks-epic-amber: #cd8230;
+  --ks-epic-sun: #f6c347;
+  --ks-epic-feather: #977353;
+  --ks-epic-iron: #8f77b6;
+}

@@ -6,7 +6,7 @@ import KsButton from '../ui/KsButton.vue'
 import HudIcon from './HudIcon.vue'
 import type { Destination } from './hud-model'
 
-defineProps<{ gem: number, rewardReady: boolean, active?: Destination, unreadReports?: number }>()
+defineProps<{ gem: number, epicPending?: boolean, rewardReady: boolean, active?: Destination, unreadReports?: number }>()
 defineEmits<{ open: [destination: Destination] }>()
 
 const navigation = [
@@ -29,6 +29,7 @@ const navigation = [
           <span class="ks-visually-hidden">{{ interpolate(t.unreadReports, { count: formatFullNumber(unreadReports) }) }}</span>
         </span>
         <HudIcon v-else-if="item === 'guild' || item === 'ranking'" class="lock" name="lock" tone="mist" />
+        <span v-if="item==='heroes' && epicPending" class="reward epic-dot" aria-hidden="true" />
         <span v-if="item === 'quests' && rewardReady" class="reward">
           <span class="ks-visually-hidden">{{ t.rewardReady }}</span>
         </span>

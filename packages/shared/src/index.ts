@@ -36,6 +36,8 @@ export type Equipment = Gear & { equipmentInstanceId: string, equippedHeroId: st
 export type GrowthAction =
   | { kind: 'governor', cityId: string, heroId: string | null }
   | ({ kind: 'allocate', heroId: string } & HeroStats)
+  | { kind: 'rename', heroId: string, name: string }
+  | { kind: 'dismiss-hero', heroId: string }
   | { kind: 'reset', heroId: string }
   | { kind: 'dismiss', completed?: boolean } | { kind: 'reopen' }
   | { kind: 'equip', heroId: string, equipmentInstanceId: string, slotType: string }
@@ -72,9 +74,10 @@ export type FormationAction =
   | { kind: 'disband', formationId: string }
 
 export interface HeroProfile extends Pick<CombatBalance['heroes'], 'rarity' | 'exclusiveSkillId' | 'equipmentSlots'> {
+  isEpic?: boolean, namedHeroId?: string | null, assetId?: string, epithet?: string, biography?: string
   template: string, name: string, role: 'vanguard' | 'guard' | 'admin'
   attack: number, defense: number, administration: number, command: number, capacity: number
-  skills: (null | (Omit<Book,'itemId'> & { source: 'innate' | 'learned' }))[]
+  skills: (null | (Omit<Book,'itemId'> & { source: 'innate' | 'learned', name?:string }))[]
 }
 interface HeroPotential {
   talents: HeroStats, growth: number, growthMilli: number, nextTalentBonus: HeroStats | null
@@ -88,7 +91,20 @@ export interface Formation {
   status: 'idle' | 'marching' | 'marching_outbound' | 'returning' | 'garrisoned' | 'battling'
 }
 type HeroProgress = { level: number, xp: number, nextLevelXp: number | null }
+export interface EpicOverview {
+  revision:number, serverNow:string, nextDailyResetAt:string, dayId:string, lordLevel:number, unlocked:boolean
+  remaining:number, talkLimit:number, talkGain:number, persuadeLimit:number, threshold:number, maximum:number, failureGain:number
+  heroes:(HeroProfile & HeroPotential & HeroProgress & {
+    namedHeroId:string, assetId:string, affinity:number, talkedToday:boolean, persuadeCountToday:number,
+    persuadeChance:number, recruited:boolean, recruitedHeroId:string|null,
+    gifts:{itemTypeId:string,offerId:string,name:string,assetId:string,affinity:number,quantity:number}[]
+  })[]
+}
+export type EpicOrder = {
+  namedHeroId:string, action:'talk'|'gift'|'persuade', itemTypeId?:string, idempotencyKey:string, expectedRevision:number
+}
 export interface HeroState {
+  epicPending?: boolean
   governorXpPerHour: number, statResetScrolls: number
   equipment?: Equipment[], books?: (Book & { count: number })[], slots?: Gear['slotType'][]
   heroes: (Hero & HeroProgress)[], maxLevel: number, invitations: number, leaderlessCapacity: number, formations: Formation[]

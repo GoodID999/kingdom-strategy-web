@@ -41,7 +41,7 @@ export async function authorizeEntities(db: Pool | PoolClient, owner: Pick<Playe
   }
   check('jobId','city_jobs','job_id','JOB_NOT_ACTIVE')
   check('formationId','teams','team_id','FORMATION_NOT_FOUND')
-  check('heroId','heroes','hero_id','HERO_OWNERSHIP')
+  check('heroId','heroes','hero_id','HERO_OWNERSHIP','player_id=$2 AND dismissed_at IS NULL')
   check('equipmentInstanceId','hero_equipment','equipment_instance_id','EQUIPMENT_NOT_OWNED')
   check('snapshotId','hero_snapshots','snapshot_id','HERO_SNAPSHOT_EXPIRED')
   check('marchId','marches','march_id','MARCH_NOT_OUTBOUND')

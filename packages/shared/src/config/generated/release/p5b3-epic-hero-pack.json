@@ -1,0 +1,408 @@
+{
+  "version": "p5b3-epic-hero",
+  "unlockLevel": 5,
+  "talkLimit": 3,
+  "talkGain": 5,
+  "persuadeLimit": 3,
+  "failureGain": 3,
+  "threshold": 300,
+  "maximum": 3000,
+  "startPercent": 5,
+  "endPercent": 60,
+  "heroes": [
+    {
+      "namedHeroId": "aurelian",
+      "name": "奧雷安",
+      "role": "vanguard",
+      "assetId": "ui.icon.hero.epic-aurelian",
+      "epithet": "破曉騎士團前鋒統領",
+      "biography": "出身邊境戍衛世家，曾率三百長槍兵在黎明濃霧中擊潰北境鐵騎。他不愛繁文縟節，唯獨賞識敢於親臨前線、言出必行的領主。",
+      "attack": 14,
+      "defense": 11,
+      "administration": 10,
+      "capacity": 38,
+      "talents": {
+        "attack": 1420,
+        "defense": 940,
+        "internal": 880
+      },
+      "growthMilli": 1200,
+      "skills": [
+        {
+          "name": "破曉貫陣",
+          "family": "formation",
+          "tier": 3
+        },
+        {
+          "name": "槍陣指揮",
+          "family": "infantry",
+          "tier": 2
+        },
+        {
+          "name": "堅壁律令",
+          "family": "defense",
+          "tier": 2
+        }
+      ],
+      "giftIds": [
+        "epic-pearl",
+        "epic-agate"
+      ]
+    },
+    {
+      "namedHeroId": "seraphina",
+      "name": "塞拉菲娜",
+      "role": "admin",
+      "assetId": "ui.icon.hero.epic-seraphina",
+      "epithet": "聖堂書記官與城務總管",
+      "biography": "執掌聖堂典籍與糧倉帳冊二十年，擅長重整稅制與修築水利。她相信穩固的城邦治理遠勝一時捷報，願將畢生所學託付予仁明之主。",
+      "attack": 9,
+      "defense": 10,
+      "administration": 13,
+      "capacity": 35,
+      "talents": {
+        "attack": 880,
+        "defense": 980,
+        "internal": 1420
+      },
+      "growthMilli": 1180,
+      "skills": [
+        {
+          "name": "聖堂賦稅",
+          "family": "administration",
+          "tier": 3
+        },
+        {
+          "name": "豐穰策令",
+          "family": "command",
+          "tier": 2
+        },
+        {
+          "name": "營建協同",
+          "family": "fortification",
+          "tier": 2
+        }
+      ],
+      "giftIds": [
+        "epic-pearl",
+        "epic-agate"
+      ]
+    },
+    {
+      "namedHeroId": "lyara",
+      "name": "莉雅拉",
+      "role": "guard",
+      "assetId": "ui.icon.hero.epic-lyara",
+      "epithet": "月霧林境守望長",
+      "biography": "長駐高塔與迷霧邊境的守望長，熟稔地勢防禦與夜間伏擊。她對外來領主一向謹慎，唯有持續以誠意往來，方能敞開心扉。",
+      "attack": 11,
+      "defense": 14,
+      "administration": 10,
+      "capacity": 40,
+      "talents": {
+        "attack": 1000,
+        "defense": 1410,
+        "internal": 890
+      },
+      "growthMilli": 1190,
+      "skills": [
+        {
+          "name": "月華障壁",
+          "family": "dodge",
+          "tier": 3
+        },
+        {
+          "name": "林霧警戒",
+          "family": "archery",
+          "tier": 2
+        },
+        {
+          "name": "反擊箭雨",
+          "family": "precision",
+          "tier": 2
+        }
+      ],
+      "giftIds": [
+        "epic-moon-dew",
+        "epic-silver-leaf"
+      ]
+    },
+    {
+      "namedHeroId": "eldrich",
+      "name": "埃爾德里奇",
+      "role": "vanguard",
+      "assetId": "ui.icon.hero.epic-eldrich",
+      "epithet": "灰燼高塔首席術士",
+      "biography": "他在灰燼中找到失傳的符文，將古老咒文編成精準的戰場號令。想得到他的信賴，得先證明自己懂得何時收兵。",
+      "attack": 14,
+      "defense": 10,
+      "administration": 11,
+      "capacity": 37,
+      "talents": {
+        "attack": 1440,
+        "defense": 920,
+        "internal": 900
+      },
+      "growthMilli": 1200,
+      "skills": [
+        {
+          "name": "灰燼風暴",
+          "family": "spell",
+          "tier": 3
+        },
+        {
+          "name": "星火引導",
+          "family": "mage",
+          "tier": 2
+        },
+        {
+          "name": "靜默穹頂",
+          "family": "luck",
+          "tier": 2
+        }
+      ],
+      "giftIds": [
+        "epic-moon-dew",
+        "epic-silver-leaf"
+      ]
+    },
+    {
+      "namedHeroId": "marco",
+      "name": "馬爾科",
+      "role": "admin",
+      "assetId": "ui.icon.hero.epic-marco",
+      "epithet": "長河商道巡察使",
+      "biography": "他熟記沿岸每一座穀倉的存糧，曾在河道封凍前替三城備妥冬糧。只要領主願意信守契約，他便樂於傾囊相授。",
+      "attack": 10,
+      "defense": 9,
+      "administration": 13,
+      "capacity": 36,
+      "talents": {
+        "attack": 900,
+        "defense": 970,
+        "internal": 1400
+      },
+      "growthMilli": 1180,
+      "skills": [
+        {
+          "name": "河運調度",
+          "family": "administration",
+          "tier": 3
+        },
+        {
+          "name": "護航旗語",
+          "family": "command",
+          "tier": 2
+        },
+        {
+          "name": "遠岸砲擊",
+          "family": "ballistics",
+          "tier": 2
+        }
+      ],
+      "giftIds": [
+        "epic-amber",
+        "epic-sunstone"
+      ]
+    },
+    {
+      "namedHeroId": "vera",
+      "name": "薇拉",
+      "role": "guard",
+      "assetId": "ui.icon.hero.epic-vera",
+      "epithet": "赤銅關隘衛隊長",
+      "biography": "守關十年，她總在日暮時親自巡過每一段城牆。她珍惜士兵的性命，尤其敬重在危難時仍與部屬同進退的領主。",
+      "attack": 10,
+      "defense": 14,
+      "administration": 11,
+      "capacity": 40,
+      "talents": {
+        "attack": 980,
+        "defense": 1420,
+        "internal": 900
+      },
+      "growthMilli": 1190,
+      "skills": [
+        {
+          "name": "赤銅盾牆",
+          "family": "defense",
+          "tier": 3
+        },
+        {
+          "name": "重甲步陣",
+          "family": "infantry",
+          "tier": 2
+        },
+        {
+          "name": "固守號令",
+          "family": "command",
+          "tier": 2
+        }
+      ],
+      "giftIds": [
+        "epic-amber",
+        "epic-sunstone"
+      ]
+    },
+    {
+      "namedHeroId": "kargan",
+      "name": "卡爾剛",
+      "role": "vanguard",
+      "assetId": "ui.icon.hero.epic-kargan",
+      "epithet": "荒原重騎先鋒",
+      "biography": "他曾帶著僅存的騎手穿越風雪，趕在天亮前打通圍城的道路。每次出征，他都親自挑選能並肩衝鋒的夥伴。",
+      "attack": 14,
+      "defense": 11,
+      "administration": 10,
+      "capacity": 38,
+      "talents": {
+        "attack": 1410,
+        "defense": 950,
+        "internal": 870
+      },
+      "growthMilli": 1200,
+      "skills": [
+        {
+          "name": "奔雷突襲",
+          "family": "charge",
+          "tier": 3
+        },
+        {
+          "name": "疾風馬術",
+          "family": "cavalry",
+          "tier": 2
+        },
+        {
+          "name": "破陣號角",
+          "family": "command",
+          "tier": 2
+        }
+      ],
+      "giftIds": [
+        "epic-falcon-feather",
+        "epic-star-iron"
+      ]
+    },
+    {
+      "namedHeroId": "zara",
+      "name": "扎拉",
+      "role": "guard",
+      "assetId": "ui.icon.hero.epic-zara",
+      "epithet": "沙海驛站護衛長",
+      "biography": "從星宿辨認歸途，從沙紋讀出敵情。她護送的車隊從未在沙海中迷失，唯有尊重旅人承諾的領主才能請她領兵。",
+      "attack": 11,
+      "defense": 14,
+      "administration": 10,
+      "capacity": 40,
+      "talents": {
+        "attack": 1010,
+        "defense": 1390,
+        "internal": 910
+      },
+      "growthMilli": 1190,
+      "skills": [
+        {
+          "name": "流沙伏兵",
+          "family": "trap",
+          "tier": 3
+        },
+        {
+          "name": "沙海騎陣",
+          "family": "cavalry",
+          "tier": 2
+        },
+        {
+          "name": "星夜哨戒",
+          "family": "dodge",
+          "tier": 2
+        }
+      ],
+      "giftIds": [
+        "epic-falcon-feather",
+        "epic-star-iron"
+      ]
+    }
+  ],
+  "gifts": [
+    {
+      "itemTypeId": "epic-pearl",
+      "offerId": "epic-pearl",
+      "name": "珍珠",
+      "assetId": "ui.icon.item.epic-pearl",
+      "affinity": 5,
+      "unitPrice": 2000,
+      "limitMax": 5,
+      "description": "贈予奧雷安或塞拉菲娜，好感增加 5。"
+    },
+    {
+      "itemTypeId": "epic-agate",
+      "offerId": "epic-agate",
+      "name": "瑪瑙",
+      "assetId": "ui.icon.item.epic-agate",
+      "affinity": 12,
+      "unitPrice": 5000,
+      "limitMax": 2,
+      "description": "贈予奧雷安或塞拉菲娜，好感增加 12。"
+    },
+    {
+      "itemTypeId": "epic-moon-dew",
+      "offerId": "epic-moon-dew",
+      "name": "月光露",
+      "assetId": "ui.icon.item.epic-moon-dew",
+      "affinity": 5,
+      "unitPrice": 2000,
+      "limitMax": 5,
+      "description": "贈予莉雅拉或埃爾德里奇，好感增加 5。"
+    },
+    {
+      "itemTypeId": "epic-silver-leaf",
+      "offerId": "epic-silver-leaf",
+      "name": "銀葉徽記",
+      "assetId": "ui.icon.item.epic-silver-leaf",
+      "affinity": 12,
+      "unitPrice": 5000,
+      "limitMax": 2,
+      "description": "贈予莉雅拉或埃爾德里奇，好感增加 12。"
+    },
+    {
+      "itemTypeId": "epic-amber",
+      "offerId": "epic-amber",
+      "name": "琥珀",
+      "assetId": "ui.icon.item.epic-amber",
+      "affinity": 5,
+      "unitPrice": 2000,
+      "limitMax": 5,
+      "description": "贈予馬爾科或薇拉，好感增加 5。"
+    },
+    {
+      "itemTypeId": "epic-sunstone",
+      "offerId": "epic-sunstone",
+      "name": "日曜石",
+      "assetId": "ui.icon.item.epic-sunstone",
+      "affinity": 12,
+      "unitPrice": 5000,
+      "limitMax": 2,
+      "description": "贈予馬爾科或薇拉，好感增加 12。"
+    },
+    {
+      "itemTypeId": "epic-falcon-feather",
+      "offerId": "epic-falcon-feather",
+      "name": "隼羽",
+      "assetId": "ui.icon.item.epic-falcon-feather",
+      "affinity": 5,
+      "unitPrice": 2000,
+      "limitMax": 5,
+      "description": "贈予卡爾剛或扎拉，好感增加 5。"
+    },
+    {
+      "itemTypeId": "epic-star-iron",
+      "offerId": "epic-star-iron",
+      "name": "星隕鐵",
+      "assetId": "ui.icon.item.epic-star-iron",
+      "affinity": 12,
+      "unitPrice": 5000,
+      "limitMax": 2,
+      "description": "贈予卡爾剛或扎拉，好感增加 12。"
+    }
+  ]
+}

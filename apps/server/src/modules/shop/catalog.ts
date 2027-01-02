@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg'
 import type { GameClock } from '@kingdom/shared'
 import manifest from '@kingdom/shared/asset-manifest.json' with { type: 'json' }
 import { maxMarchBonus } from '../../march-target.ts'
-import { activeConfig, lordPack } from '../../balance.ts'
+import { activeConfig, epicPack, lordPack } from '../../balance.ts'
 import type { PlayerRequest } from '../../database.ts'
 import { digest } from '../../request-lock.ts'
 import { SystemGameClock } from '../../system-game-clock.ts'
@@ -11,7 +11,8 @@ import type { Catalog, ShopItem, ShopReceipt } from './contract.ts'
 
 type Owner = Pick<PlayerRequest,'worldId'|'playerId'>
 const {ticket} = lordPack
-const icons = new Set([...manifest.assets.map(a => a.id),ticket.assetId])
+const icons = new Set([...manifest.assets.map(a => a.id),ticket.assetId,...epicPack.gifts.map(g=>g.assetId)])
+for (const g of epicPack.gifts) details.set(g.itemTypeId,[g.name,g.assetId.slice('ui.icon.'.length),g.description])
 
 function describe(grants: ShopReceipt['grantedItems']) {
   const seen = new Set<string>()
@@ -88,6 +89,11 @@ export async function offers(db: PoolClient, owner: Owner, zone: string, now: Da
         row.limitType!==ticket.limitType || row.currency!==ticket.currency || row.name!==ticket.name ||
         row.iconAssetId!==ticket.assetId || row.maxPerPurchase!==ticket.limitMax || grants.length!==1 ||
         grants[0]?.itemId!==ticket.skuId || grants[0].quantity!==1)) throw new Error('Lord ticket mismatch')
+    const gift = epicPack.gifts.find(g=>g.offerId===row.skuId)
+    if (gift && (row.category!=='gold_shop' || row.currency!=='gold' || row.limitType!=='weekly' ||
+        row.unitPrice!==gift.unitPrice || row.limitMax!==gift.limitMax || row.maxPerPurchase!==gift.limitMax ||
+        row.name!==gift.name || row.iconAssetId!==gift.assetId || grants.length!==1 ||
+        grants[0]?.itemId!==gift.itemTypeId || grants[0].quantity!==1)) throw new Error('Epic gift mismatch')
     const rewards = describe(grants)
     let remaining = row.limitMax === null ? null : Math.max(0,row.limitMax-row.purchasedCount)
     for (const { itemId,quantity } of rewards) {

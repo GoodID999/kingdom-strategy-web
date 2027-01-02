@@ -9,6 +9,7 @@ import type { Intent } from './modules/market/contract.ts'
 import type { Query } from './modules/market/overview.ts'
 import type { Purchase } from './modules/shop/contract.ts'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
+import { epicOverview } from './epic-heroes.ts'
 import { createLord } from './lord.ts'
 import type { LordAction } from '@kingdom/shared'
 import { activeConfig, lordPack } from './balance.ts'
@@ -156,6 +157,35 @@ export function registerGameApi(
     const result = await realtime.sync(bearer(req),new URL(req.url,'http://localhost').searchParams)
     return reply.code(result.status).send(result.body)
   })
+  api.get('/epic-heroes',async (req,reply)=>{
+    const data=await inTransaction(pool,async db=>{
+      await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+      const actor=await sessionOwner(db,bearer(req),clock)
+      return epicOverview(db,actor,clock.now())
+    })
+    return reply.header('X-Player-Revision',data.revision).send(data)
+  })
+  for (const action of ['talk','gift','persuade'] as const) {
+    type Order={requestId?:string,idempotencyKey?:string,expectedRevision:number,itemTypeId?:string}
+    const item=action==='gift' ? {itemTypeId:region} : {}
+    const {body}=schema({requestId:common.requestId,idempotencyKey:common.requestId,expectedRevision:revision,...item},
+      ['expectedRevision',...Object.keys(item)]).schema
+    api.post<{Params:{namedHeroId:string},Body:Order}>('/epic-heroes/:namedHeroId/'+action,
+      {schema:{body:{...body,anyOf:[{required:['requestId']},{required:['idempotencyKey']}]}}},
+      async (req,reply)=>{
+        const {requestId,idempotencyKey,itemTypeId,expectedRevision}=req.body
+        const key=idempotencyKey ?? requestId
+        if (!key || (requestId && requestId!==key) ||
+            (req.headers['x-idempotency-key'] && req.headers['x-idempotency-key']!==key)) {
+          return reply.code(400).send({error:'INVALID_REQUEST'})
+        }
+        const sessionId=bearer(req)
+        const {worldId,playerId}=await sessionOwner(pool,sessionId,clock)
+        const receipt=await commands.player({worldId,playerId,sessionId,requestId:key,expectedRevision},
+          {kind:'epic',action,namedHeroId:req.params.namedHeroId,itemTypeId})
+        return reply.header('X-Player-Revision',receipt.committedRevision).send(receipt)
+      })
+  }
   const lord = createLord(game,clock)
   api.get('/lord/overview',async (req,reply)=>{
     const data = await lord.overview(bearer(req))
@@ -298,7 +328,19 @@ export function registerGameApi(
     async req => commands.submit({ request: player(req),
       intent: { kind: 'enqueue', cityId: req.params.cityId, quantity: req.body.quantity, unitId: req.body.unitId } }))
 
-  api.post<{ Body: Owner }>('/heroes/state', schema(owner), async req => commands.heroState(player(req)))
+  type Management = {action?:'rename'|'dismiss',heroId:string,name:string}
+  const management=schema({...owner,action:{enum:['rename','dismiss']},heroId:id,
+    name:{type:'string',minLength:1,maxLength:256}},Object.keys(owner)).schema.body
+  api.post<{ Body: Owner & Management }>('/heroes/state',{schema:{body:{...management,oneOf:[
+    {not:{anyOf:[{required:['action']},{required:['heroId']},{required:['name']}]}},
+    {required:['action','heroId','name'],properties:{action:{const:'rename'}}},
+    {required:['action','heroId'],properties:{action:{const:'dismiss'}},not:{required:['name']}},
+  ]}}},async req=>{
+    const request=player(req)
+    const {action,heroId,name}=req.body
+    if (!action) return commands.heroState(request)
+    return commands.submit({request,intent:action==='rename' ? {kind:'rename',heroId,name} : {kind:'dismiss-hero',heroId}})
+  })
   api.post<{ Body: Owner & { snapshotId: string } }>('/heroes/refresh', schema({ ...owner, snapshotId: id }),
     async req => commands.submit({ request: player(req), intent: { kind: 'refresh', snapshotId: req.body.snapshotId } }))
   api.post<{ Body: Owner & { snapshotId: string, slotIndex: number } }>('/heroes/recruit',

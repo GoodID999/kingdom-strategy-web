@@ -194,6 +194,23 @@ export const heroStories: Record<string, { epithet: string, biography: string }>
   ORD_ADMIN_03: { epithet: '金秤典吏', biography: '他曾帶著一桿銅秤走遍七座市鎮，查出糧商私換的空心砝碼。如今每逢開市，他都在廣場替百姓校秤。' },
 }
 
+export const epicCopy = {
+  title:'史詩英雄', quota:'今日免費交談剩餘 {n}/{limit}（00:00 重置）', back:'← 返回史詩英雄',
+  joined:'✓ {name}已加入麾下', recruited:'已納入麾下', locked:'領主達 Lv.5 解鎖史詩英雄結識',
+  affinity:'結識好感', chance:'預估說服機率', certain:'100% 必中', unavailable:'未開放',
+  visit:'登門交談', talk:'交談 +{n} 好感', gifting:'贈禮賞賜', gift:'贈送', shop:'前往商店',
+  persuade:'說服招募', today:'今日說服 {n}/{limit}（失敗 +{gain} 好感）', fail:'說服未成，好感 +{n}',
+  sending:{talk:'交談中...',gift:'贈送中...',persuade:'說服中...'},
+  retry:'連線異常，重試不會重複扣減', again:'重試', changed:'資料已更新，請重新確認。',
+  rename:'輸入新名稱', dismiss:'確定解僱{name}？裝備會退回背包，此操作無法復原。', departed:'英雄已離隊', renamed:'英雄已改名',
+  errors:{
+    EPIC_TALK_DAILY_CAP:'今日額度 3/3 已用盡', EPIC_TALK_HERO_DONE:'今日已與此英雄交談',
+    EPIC_AFFINITY_MAXED:'好感已滿', EPIC_GIFT_INSUFFICIENT:'背包 0', EPIC_GIFT_INVALID:'請選擇專屬贈禮',
+    EPIC_PERSUADE_THRESHOLD:'好感達 300 開放說服', EPIC_PERSUADE_DAILY_CAP:'今日說服次數已用盡',
+    EPIC_HERO_LOCKED_LV5:'領主達 Lv.5 解鎖史詩英雄結識', EPIC_ALREADY_RECRUITED:'已納入麾下',
+  },
+}
+
 export const commandCopy = {
   learn: '學習技能書', study: '學習', improve: '升階', equip: '穿戴', remove: '卸下', swap: '替換',
   bookBag: '技能書', bag: '背包', noGear: '背包中沒有此部位的裝備', noBooks: '從支線與日常任務取得技能書',
@@ -232,6 +249,7 @@ export const commandCopy = {
   status: { idle: '在城', marching: '行軍中', marching_outbound: '行軍中', returning: '返程中', garrisoned: '駐守中', battling: '交戰中' },
   pool: '本城待命兵池', members: '部隊成員', cost: '每名 {cost} 人口', remaining: '編組後待命 {count}',
   errors: {
+    INVALID_HERO_NAME:'請輸入 1 至 30 個字的英雄名稱。', EPIC_PERMANENT:'史詩英雄永久留任，無法改名或解僱。',
     HERO_CAP_REACHED:'英雄人數已達爵位上限。',
     HERO_IS_GOVERNOR:'英雄執政中，請先至政務廳離任。', GOVERNOR_UNCHANGED:'執政官未變更。',
     HERO_NO_ALLOCATED_STATS:'沒有已分配的點數。', STAT_RESET_SCROLL_REQUIRED:'請先到金幣商店購買屬性重置券。',
